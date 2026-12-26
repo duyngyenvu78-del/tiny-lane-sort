@@ -1,9 +1,11 @@
 import type { CSSProperties } from 'react';
-import { IconCheck, IconClock, IconCoin, IconPause, IconSound } from '../components/Icons';
+import { IconCheck, IconClock, IconPause, IconSound } from '../components/Icons';
 import { nextUp, TRAY_SIZE } from '../game/engine';
 import type { CategoryId, GameState, Mood } from '../game/types';
 import { useI18n } from '../i18n';
 import { spriteUrl } from '../render/spriteAtlas';
+import type { AccessoryId } from '../game/prices';
+import { CoinPill } from './CoinPill';
 import { Mascot } from './Mascot';
 
 export interface Flash {
@@ -14,6 +16,8 @@ export interface Flash {
 interface Props {
   game: GameState;
   coins: number;
+  accessory: AccessoryId | null;
+  onShop(): void;
   flashes: (Flash | null)[];
   incoming: Set<number>;
   combo: number;
@@ -22,7 +26,7 @@ interface Props {
   onPause(): void;
 }
 
-export function TopHud({ game, coins, flashes, incoming, combo, muted, onSound, onPause }: Props) {
+export function TopHud({ game, coins, accessory, onShop, flashes, incoming, combo, muted, onSound, onPause }: Props) {
   const { t, formatNumber } = useI18n();
   const nervous = game.waiting.length >= game.capacity - 2;
   const danger = game.waiting.length >= game.capacity - 1;
@@ -32,7 +36,7 @@ export function TopHud({ game, coins, flashes, incoming, combo, muted, onSound, 
   return (
     <>
       <header className="hud-top">
-        <div className="hud-bar">
+        <div className={`hud-bar ${game.mode === 'rush' ? 'is-rush' : ''}`}>
           <button className="btn-round" onClick={onPause} aria-label={t('hud.menu')}>
             <IconPause />
           </button>
@@ -56,17 +60,13 @@ export function TopHud({ game, coins, flashes, incoming, combo, muted, onSound, 
               </span>
             )}
           </div>
-          {game.mode === 'rush' ? (
+          {game.mode === 'rush' && (
             <div className={`chip ${hurry ? 'chip-hot' : ''}`}>
               <IconClock />
               {formatNumber(Math.ceil(game.timeLeft))}
             </div>
-          ) : (
-            <div className="chip chip-coin">
-              <IconCoin />
-              {formatNumber(coins)}
-            </div>
           )}
+          <CoinPill coins={coins} onClick={onShop} />
         </div>
         <div className="trays">
           {game.trays.map((tray, i) => {
@@ -75,8 +75,8 @@ export function TopHud({ game, coins, flashes, incoming, combo, muted, onSound, 
             const count = flash ? TRAY_SIZE : tray.count;
             const mood: Mood = flash ? 'cheer' : nervous || hurry ? 'impatient' : count >= 3 ? 'happy' : 'idle';
             return (
-              <div key={i} className={`tray ${cat ? '' : 'tray-empty'} ${flash ? 'tray-done' : ''}`} data-tray={i} data-cat={cat ?? ''}>
-                <Mascot className={`mood-${mood}`} id={tray.mascot} mood={mood} label={t(`mascot.${tray.mascot}`)} />
+              <div key={i} className={`tray ${accessory === 'lanternFrame' ? 'tray-lantern' : ''} ${cat ? '' : 'tray-empty'} ${flash ? 'tray-done' : ''}`} data-tray={i} data-cat={cat ?? ''}>
+                <Mascot className={`mood-${mood}`} id={tray.mascot} mood={mood} accessory={accessory} label={t(`mascot.${tray.mascot}`)} />
                 {cat ? (
                   <>
                     <img className="tray-sample" src={spriteUrl(`${cat}-0`)} alt="" />

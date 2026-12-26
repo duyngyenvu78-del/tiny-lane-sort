@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { afterAd, ads, canShowInterstitial, type Placement } from './game/ads';
 import { audio, type TrackId } from './game/audio';
 import { BUILDINGS, DESIGNED_LEVELS } from './game/buildings';
+import { UNLOCK_PRICE } from './game/prices';
 import { clearSave, defaultSave, loadSave, writeSave } from './game/storage';
 import type { SaveData } from './game/types';
 import { useI18n } from './i18n';
@@ -15,7 +16,7 @@ import { LanguageModal } from './ui/LanguageModal';
 import { PlayScreen } from './ui/PlayScreen';
 import { RotateHint } from './ui/RotateHint';
 import { SettingsModal } from './ui/SettingsModal';
-import { ShopModal } from './ui/ShopModal';
+import { ShopModal, type ShopTab } from './ui/ShopModal';
 import { SplashScreen } from './ui/SplashScreen';
 import { TitleScreen } from './ui/TitleScreen';
 
@@ -29,6 +30,11 @@ export function App() {
   const [save, setSave] = useState<SaveData>(loadSave);
   const [screen, setScreen] = useState<Screen>({ name: 'splash' });
   const [modal, setModal] = useState<'lang' | 'settings' | 'shop' | null>(null);
+  const [shopTab, setShopTab] = useState<ShopTab>('boosters');
+  const openShop = (tab: ShopTab = 'boosters') => {
+    setShopTab(tab);
+    setModal('shop');
+  };
   const saveRef = useRef(save);
   saveRef.current = save;
 
@@ -156,7 +162,7 @@ export function App() {
             onMap={() => setScreen({ name: 'map' })}
             onMode={(mode) => update({ mode })}
             onSound={toggleSound}
-            onShop={() => setModal('shop')}
+            onShop={() => openShop()}
             onLanguage={() => setModal('lang')}
             onSettings={() => setModal('settings')}
             onIntro={showIntro}
@@ -169,7 +175,9 @@ export function App() {
             onPick={(i) => isUnlocked(save, i) && play(i)}
             onBonus={bonus}
             onMode={(mode) => update({ mode })}
-            onShop={() => setModal('shop')}
+            onShop={() => openShop()}
+            onUnlock={(i) => update((s) => (s.coins < UNLOCK_PRICE || isUnlocked(s, i) ? {} : { coins: s.coins - UNLOCK_PRICE, unlockedEarly: [...s.unlockedEarly, i] }))}
+            onEarn={() => openShop('coins')}
           />
         )}
         {screen.name === 'play' && (
@@ -187,13 +195,17 @@ export function App() {
             onLevelEnd={levelEnd}
             onSound={toggleSound}
             onMap={() => setScreen({ name: 'map' })}
+            onHome={() => setScreen({ name: 'title' })}
+            onIntro={showIntro}
+            onShop={openShop}
+            overlay={modal !== null}
           />
         )}
         <RotateHint />
         {modal === 'settings' && (
           <SettingsModal save={save} update={update} onClose={() => setModal(null)} onLanguage={() => setModal('lang')} onReset={reset} onIntro={showIntro} />
         )}
-        {modal === 'shop' && <ShopModal save={save} update={update} onRewarded={rewarded} onClose={() => setModal(null)} />}
+        {modal === 'shop' && <ShopModal save={save} initialTab={shopTab} update={update} onRewarded={rewarded} onClose={() => setModal(null)} />}
         {modal === 'lang' && <LanguageModal onClose={() => setModal(null)} />}
         </div>
         <AdBanner height={banner} />

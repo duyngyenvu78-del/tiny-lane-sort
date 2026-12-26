@@ -34,7 +34,9 @@ export function BottomBar({ boosters, clean, bagUsed, onUse }: Props) {
               <Icon />
             </span>
             <span className="booster-name">{t(`booster.${id}`)}</span>
-            <span className="badge">{boosters[id] > 0 ? formatNumber(boosters[id]) : '+'}</span>
+            <span key={boosters[id]} className={`badge bump ${boosters[id] > 0 ? '' : 'badge-plus'}`}>
+              {boosters[id] > 0 ? formatNumber(boosters[id]) : '+'}
+            </span>
           </button>
         ))}
       </div>

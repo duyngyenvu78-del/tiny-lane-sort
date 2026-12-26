@@ -10,7 +10,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "smoke": "node scripts/smoke.mjs",
-    "smoke:ads": "node scripts/smoke-ads.mjs"
+    "smoke:ads": "node scripts/smoke-ads.mjs",
+    "smoke:home": "node scripts/smoke-home.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",

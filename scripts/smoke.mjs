@@ -270,7 +270,7 @@ async function main() {
       assert(await evaluate(`JSON.parse(localStorage.getItem('tls.save')).stars['0']>0`), 'chưa lưu sao');
       const cut = await evaluate(`[...document.querySelectorAll('.modal button')].filter(b=>b.scrollWidth>b.clientWidth+1).length`);
       assert(!cut, 'chữ tràn nút kết quả');
-      await click('.modal .stack .btn3d:last-child');
+      await click('.result-map');
       await waitFor(`document.querySelectorAll('.floor').length===9`);
       await sleep(600);
       await shot(`${tag}-map-stars`);
@@ -589,7 +589,7 @@ async function main() {
     for (const [w, h] of [[390, 844], [1440, 900], [1024, 768]]) {
       await open(`${base}?lang=vi`, w, h);
       await shot(`${w}x${h}-title-extra`);
-      await click('.title-bottom > .btn3d.wide');
+      await click('.title-map');
       await waitFor(`document.querySelectorAll('.floor').length===9`);
       await shot(`${w}x${h}-map`);
     }

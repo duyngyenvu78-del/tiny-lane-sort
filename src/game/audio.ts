@@ -357,6 +357,8 @@ export const audio = {
   }),
   /** cao dần theo thang ngũ cung khi gom đúng liên tiếp */
   combo: (n: number) => tune([degree(Math.min(n, 12)), degree(Math.min(n, 12)) + 7], 523, 0.04, 0.22, 0.08),
+  /** leng keng khi mua / nhận xu */
+  coin: () => tune([12, 19], 659, 0.08, 0.35, 0.16, 'triangle'),
   chime: () => tune([0, 4, 7, 12, 16], 659, 0.07, 0.7, 0.14),
   fever: () => tune(PENTA, 784, 0.035, 0.25, 0.07),
   /** nhạc nền ngắt êm → đoạn chúc mừng → nhạc quay lại */

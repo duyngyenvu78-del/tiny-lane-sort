@@ -1,3 +1,4 @@
+import type { AccessoryId } from './prices';
 export type CategoryId =
   | 'bakery' | 'drinks' | 'stationery' | 'plush' | 'ceramics' | 'plants'
   | 'sea' | 'tools' | 'lanterns' | 'fruits' | 'sweets' | 'retro';
@@ -148,6 +149,10 @@ export interface SaveData {
   removeAds: boolean;
   adStats: AdStats;
   adConsent: AdConsent;
+  ownedAccessories: AccessoryId[];
+  equippedAccessory: AccessoryId | null;
+  /** tầng đã bỏ xu mở sớm */
+  unlockedEarly: number[];
   haptics: boolean;
   mode: GameMode;
   coins: number;

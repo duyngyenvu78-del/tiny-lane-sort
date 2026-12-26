@@ -1,7 +1,12 @@
-import { IconBack, IconCoin, IconGift, IconLock, IconStar } from '../components/Icons';
+import { useState } from 'react';
+import { IconCoin, IconGift, IconHome, IconLock, IconStar } from '../components/Icons';
+import { audio } from '../game/audio';
 import { BUILDINGS, DIFFICULTY } from '../game/buildings';
+import { UNLOCK_PRICE } from '../game/prices';
 import type { GameMode, SaveData } from '../game/types';
 import { useI18n } from '../i18n';
+import { CoinPill } from './CoinPill';
+import { Modal } from './Modal';
 
 interface Props {
   save: SaveData;
@@ -10,33 +15,37 @@ interface Props {
   onBonus(): void;
   onMode(m: GameMode): void;
   onShop(): void;
+  onUnlock(index: number): void;
+  onEarn(): void;
 }
 
-export const isUnlocked = (save: SaveData, i: number) => i === 0 || (save.stars[i - 1] ?? 0) > 0;
+export const isUnlocked = (save: SaveData, i: number) => i === 0 || (save.stars[i - 1] ?? 0) > 0 || save.unlockedEarly.includes(i);
 
-export function BuildingMap({ save, onBack, onPick, onBonus, onMode, onShop }: Props) {
+export function BuildingMap({ save, onBack, onPick, onBonus, onMode, onShop, onUnlock, onEarn }: Props) {
   const { t, formatNumber } = useI18n();
+  const [locked, setLocked] = useState<number | null>(null);
   return (
     <div className="map">
       <div className="hud-bar">
-        <button className="btn-round" onClick={onBack} aria-label={t('common.back')}>
-          <IconBack />
+        <button className="btn-round go-home" onClick={onBack} aria-label={t('home.title')}>
+          <IconHome />
         </button>
         <div className="hud-title">
           <b>{t('map.title')}</b>
         </div>
-        <button className="chip coin-btn" onClick={onShop} aria-label={t('shop.title')}>
-          <IconCoin />
-          {formatNumber(save.coins)}
-          <IconGift />
-        </button>
+        <CoinPill coins={save.coins} onClick={onShop} />
       </div>
-      <div className="seg seg-wide">
-        {(['chill', 'rush'] as const).map((m) => (
-          <button key={m} className={save.mode === m ? 'on' : ''} onClick={() => onMode(m)}>
-            {t(`mode.${m}`)}
-          </button>
-        ))}
+      <div className="map-tools">
+        <div className="seg seg-wide">
+          {(['chill', 'rush'] as const).map((m) => (
+            <button key={m} className={save.mode === m ? 'on' : ''} onClick={() => onMode(m)}>
+              {t(`mode.${m}`)}
+            </button>
+          ))}
+        </div>
+        <button className="btn3d shop-btn" onClick={onShop}>
+          <IconGift /> {t('shop.title')}
+        </button>
       </div>
       <div className="map-scroll">
         {BUILDINGS.map((b) => (
@@ -49,7 +58,7 @@ export function BuildingMap({ save, onBack, onPick, onBonus, onMode, onShop }: P
               const open = isUnlocked(save, index);
               const stars = save.stars[index] ?? 0;
               return (
-                <button key={f} className="floor" disabled={!open} onClick={() => onPick(index)}>
+                <button key={f} className="floor" data-locked={!open || undefined} onClick={() => (open ? onPick(index) : setLocked(index))}>
                   <span className="floor-num">{formatNumber(index + 1)}</span>
                   <span className="window" aria-hidden="true" />
                   <span className="floor-name">
@@ -59,7 +68,12 @@ export function BuildingMap({ save, onBack, onPick, onBonus, onMode, onShop }: P
                         <i key={n} className={n <= DIFFICULTY[index] ? 'on' : ''} />
                       ))}
                     </span>
-                    {!open && <small>{t('map.locked')}</small>}
+                    {!open && (
+                      <small>
+                        {t('map.locked')} · <IconCoin />
+                        {formatNumber(UNLOCK_PRICE)}
+                      </small>
+                    )}
                   </span>
                   <span className="floor-stars">{open ? [1, 2, 3].map((n) => <IconStar key={n} on={n <= stars} />) : <IconLock />}</span>
                 </button>
@@ -72,6 +86,35 @@ export function BuildingMap({ save, onBack, onPick, onBonus, onMode, onShop }: P
           <small>{t('map.bonusDesc')}</small>
         </button>
       </div>
+      {locked !== null && (
+        <Modal title={t('hud.level', { n: locked + 1 })} onClose={() => setLocked(null)}>
+          <p className="note">{t('map.unlockBody')}</p>
+          <div className="stack">
+            <button
+              className="btn3d btn-primary wide unlock-early"
+              disabled={save.coins < UNLOCK_PRICE}
+              onClick={() => {
+                audio.coin();
+                onUnlock(locked);
+                setLocked(null);
+              }}
+            >
+              {t('map.unlockEarly', { price: UNLOCK_PRICE })}
+            </button>
+            {save.coins < UNLOCK_PRICE && (
+              <button
+                className="btn3d wide unlock-earn"
+                onClick={() => {
+                  setLocked(null);
+                  onEarn();
+                }}
+              >
+                {t('booster.noCoins')} · {t('shop.earn')}
+              </button>
+            )}
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

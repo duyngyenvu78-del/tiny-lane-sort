@@ -1,4 +1,5 @@
-import { IconCoin, IconStar } from '../components/Icons';
+import { IconCoin, IconHome, IconMap, IconStar } from '../components/Icons';
+import type { AccessoryId } from '../game/prices';
 import type { Outcome } from '../game/types';
 import { useI18n } from '../i18n';
 import { Mascot } from './Mascot';
@@ -21,6 +22,9 @@ interface Props {
   canRevive: boolean;
   price: number;
   coins: number;
+  accessory: AccessoryId | null;
+  onShop(): void;
+  onHome(): void;
   onRevive(kind: 'push' | 'slot', coins: boolean): void;
   onNext(): void;
   onReplay(): void;
@@ -29,7 +33,7 @@ interface Props {
   onDouble(): void;
 }
 
-export function ResultModal({ result, canRevive, price, coins, onRevive, onNext, onReplay, onMap, canAd, onDouble }: Props) {
+export function ResultModal({ result, canRevive, price, coins, accessory, onShop, onHome, onRevive, onNext, onReplay, onMap, canAd, onDouble }: Props) {
   const { t, formatNumber } = useI18n();
   const win = result.outcome === 'win';
   const title = win ? t('result.win') : result.outcome === 'full' ? t('result.full', { n: result.capacity }) : t('result.time');
@@ -42,7 +46,7 @@ export function ResultModal({ result, canRevive, price, coins, onRevive, onNext,
           ))}
         </div>
       )}
-      <Mascot className={`result-mascot ${win ? '' : 'result-lose'}`} id={win ? 'bunny' : 'bear'} mood={win ? 'cheer' : 'impatient'} />
+      <Mascot className={`result-mascot ${win ? '' : 'result-lose'}`} id={win ? 'bunny' : 'bear'} mood={win ? 'cheer' : 'impatient'} accessory={accessory} />
       {win && (
         <div className="stars">
           {[1, 2, 3].map((n) => (
@@ -81,23 +85,35 @@ export function ResultModal({ result, canRevive, price, coins, onRevive, onNext,
         {win && <button className="btn3d btn-primary wide result-next" onClick={onNext}>{t('result.next')}</button>}
         {!win && canRevive && (
           <>
-            <div className="revive">
-              {canAd && (result.outcome === 'full' ? (['push', 'slot'] as const) : (['push'] as const)).map((kind) => (
-                <button key={kind} className="btn3d btn-primary" data-revive={kind} onClick={() => onRevive(kind, false)}>
-                  <b>{t(result.outcome === 'time' ? 'result.time45' : kind === 'push' ? 'result.push' : 'result.slot')}</b>
-                  <small>{t('booster.watch')}</small>
-                </button>
-              ))}
-            </div>
-            {coins >= price && (
-              <button className="btn3d btn-sky wide" onClick={() => onRevive('push', true)}>
-                {result.outcome === 'time' ? `${t('result.time45')} · ${t('booster.buy', { price })}` : t('result.coinRevive', { price })}
+            <button className="btn3d btn-primary wide coin-revive" disabled={coins < price} onClick={() => onRevive('push', true)}>
+              {result.outcome === 'time' ? `${t('result.time45')} · ${t('booster.buy', { price })}` : t('result.coinRevive', { price })}
+            </button>
+            {coins < price && (
+              <button className="btn3d wide revive-earn" onClick={onShop}>
+                {t('booster.noCoins')} · {t('shop.earn')}
               </button>
+            )}
+            {canAd && (
+              <div className="revive">
+                {(result.outcome === 'full' ? (['push', 'slot'] as const) : (['push'] as const)).map((kind) => (
+                  <button key={kind} className="btn3d btn-sky" data-revive={kind} onClick={() => onRevive(kind, false)}>
+                    <b>{t(result.outcome === 'time' ? 'result.time45' : kind === 'push' ? 'result.push' : 'result.slot')}</b>
+                    <small>{t('booster.watch')}</small>
+                  </button>
+                ))}
+              </div>
             )}
           </>
         )}
-        <button className="btn3d wide result-replay" onClick={onReplay}>{t('result.replay')}</button>
-        <button className="btn3d wide" onClick={onMap}>{t('result.map')}</button>
+        <div className="result-nav">
+          <button className="btn3d result-replay" onClick={onReplay}>{t('result.replay')}</button>
+          <button className="btn3d result-map" onClick={onMap}>
+            <IconMap /> {t('result.map')}
+          </button>
+          <button className="btn3d result-home" onClick={onHome} aria-label={t('home.title')}>
+            <IconHome />
+          </button>
+        </div>
       </div>
     </Modal>
   );

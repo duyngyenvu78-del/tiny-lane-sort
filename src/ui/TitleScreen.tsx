@@ -8,6 +8,7 @@ import { dprCap } from '../render/device';
 import { drawMascot } from '../render/mascots';
 import { drawMotes, drawRoomMood, drawRoomStatic } from '../render/roomThemes';
 import { INK, sprite } from '../render/spriteAtlas';
+import { CoinPill } from './CoinPill';
 import { Awning, Logo } from './Logo';
 import { Mascot } from './Mascot';
 
@@ -15,7 +16,7 @@ const VERSION = 'v1.0';
 const CREW = ['fox', 'cat', 'bunny'] as const;
 
 /** diorama sống: phòng zoom cận, mascot đi lại nhún nhảy, ngăn kéo hé sáng nhấp nháy */
-function Diorama({ levelIndex }: { levelIndex: number }) {
+function Diorama({ levelIndex, accessory }: { levelIndex: number; accessory: SaveData['equippedAccessory'] }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const cv = ref.current!;
@@ -90,12 +91,12 @@ function Diorama({ levelIndex }: { levelIndex: number }) {
         g.beginPath();
         g.ellipse(x, y + size * 0.44, size * 0.3, size * 0.07, 0, 0, Math.PI * 2);
         g.fill();
-        drawMascot(g, m, i === 1 ? 'cheer' : 'happy', x, y - hop, size, t);
+        drawMascot(g, m, i === 1 ? 'cheer' : 'happy', x, y - hop, size, t, accessory);
       });
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, [levelIndex]);
+  }, [levelIndex, accessory]);
   return <canvas ref={ref} className="diorama" />;
 }
 
@@ -117,12 +118,10 @@ export function TitleScreen({ save, levelIndex, onPlay, onMap, onMode, onSound, 
   const started = Object.keys(save.stars).length > 0;
   return (
     <div className="title screen">
-      <Diorama levelIndex={levelIndex} />
+      <Diorama levelIndex={levelIndex} accessory={save.equippedAccessory} />
       <div className="title-top">
+        <CoinPill coins={save.coins} onClick={onShop} />
         <span className="spacer" />
-        <button className="btn-round shop-btn" onClick={onShop} aria-label={t('shop.title')}>
-          <IconGift />
-        </button>
         <button className="btn-round quick-sound" onClick={onSound} aria-label={t('settings.sound')} aria-pressed={save.musicEnabled || save.sfxEnabled}>
           <IconSound off={!save.musicEnabled && !save.sfxEnabled} />
         </button>
@@ -138,8 +137,8 @@ export function TitleScreen({ save, levelIndex, onPlay, onMap, onMode, onSound, 
       </div>
       <div className="title-head">
         <div className="marquee">
-          <Mascot id="owl" mood="happy" className="peek peek-l" />
-          <Mascot id="duck" mood="happy" className="peek peek-r" />
+          <Mascot id="owl" mood="happy" className="peek peek-l" accessory={save.equippedAccessory} />
+          <Mascot id="duck" mood="happy" className="peek peek-r" accessory={save.equippedAccessory} />
           <Awning />
           <div className="sign">
             <Logo />
@@ -163,9 +162,14 @@ export function TitleScreen({ save, levelIndex, onPlay, onMap, onMode, onSound, 
         >
           <IconPlay /> {started ? t('title.continue', { n: levelIndex + 1 }) : t('title.play')}
         </button>
-        <button className="btn3d btn-sky wide" onClick={onMap}>
-          <IconMap /> {t('title.map')}
-        </button>
+        <div className="title-links">
+          <button className="btn3d btn-sky title-map" onClick={onMap}>
+            <IconMap /> {t('title.map')}
+          </button>
+          <button className="btn3d shop-btn" onClick={onShop}>
+            <IconGift /> {t('shop.title')}
+          </button>
+        </div>
         <div className="modes candy-toggle" data-mode={save.mode}>
           {(['chill', 'rush'] as const).map((m) => (
             <button key={m} className={`btn3d ${save.mode === m ? 'btn-on' : ''}`} aria-pressed={save.mode === m} onClick={() => onMode(m)}>

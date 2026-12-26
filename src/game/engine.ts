@@ -402,5 +402,7 @@ export function starsFor(s: GameState): number {
 }
 
 export function coinsFor(s: GameState): number {
-  return 20 + starsFor(s) * 10 + (s.mode === 'rush' ? 30 + starsFor(s) * 5 + Math.floor(s.timeLeft / 8) : 0);
+  const base = [40, 40, 65, 95][starsFor(s)];
+  // thưởng liên hoàn nhỏ; chế độ Thử Thách thêm một ít
+  return base + Math.min(20, Math.max(0, s.maxCombo - 1) * 2) + (s.mode === 'rush' ? 20 : 0);
 }

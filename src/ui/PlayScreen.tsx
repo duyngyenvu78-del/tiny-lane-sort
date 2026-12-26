@@ -5,6 +5,7 @@ import { audio } from '../game/audio';
 import { makeLevel } from '../game/buildings';
 import * as engine from '../game/engine';
 import { BOOSTER_PRICE, REVIVE_PRICE } from '../game/prices';
+import type { ShopTab } from './ShopModal';
 import { legalActions, smartMove } from '../game/solver';
 import type { BoosterId, CategoryId, GameEvent, GameState, SaveData } from '../game/types';
 import { useI18n, type TKey } from '../i18n';
@@ -33,6 +34,11 @@ interface Props {
   onRewarded(p: Placement): Promise<boolean>;
   onLevelEnd(): void;
   onSound(): void;
+  onHome(): void;
+  onIntro(): void;
+  onShop(tab?: ShopTab): void;
+  /** App đang mở hộp nào đó (cửa hàng, ngôn ngữ): dừng đồng hồ */
+  overlay: boolean;
 }
 
 function elementSpot(selector: string): Spot | null {
@@ -43,7 +49,7 @@ function elementSpot(selector: string): Spot | null {
 }
 
 export function PlayScreen(props: Props) {
-  const { index, save, update, onLanguage, onReset, onReplay, onNext, onRetry, onMap, onRewarded, onLevelEnd, onSound } = props;
+  const { index, save, update, onLanguage, onReset, onReplay, onNext, onRetry, onMap, onRewarded, onLevelEnd, onSound, onHome, onIntro, onShop, overlay } = props;
   const adActive = useSyncExternalStore(ads.subscribe, ads.isShowingAd);
   const { t } = useI18n();
   const [game] = useState<GameState>(() => {
@@ -87,6 +93,7 @@ export function PlayScreen(props: Props) {
   const say = useCallback((key: TKey) => setToast({ text: t(key), key: performance.now() }), [t]);
 
   const counted = useRef(false);
+  const acted = useRef(false);
   const refresh = () => {
     audio.setDanger(!game.over && game.waiting.length >= game.capacity - 1);
     scene.current?.refresh();
@@ -118,6 +125,7 @@ export function PlayScreen(props: Props) {
   const play = (events: GameEvent[]) => {
     const settings = saveRef.current;
     let delay = 0;
+    if (events.some((e) => e.t === 'tray' || e.t === 'wait' || e.t === 'container')) acted.current = true;
     for (const ev of events) {
       if (ev.t === 'blocked') {
         scene.current?.shake(ev.uid);
@@ -275,7 +283,7 @@ export function PlayScreen(props: Props) {
 
   useEffect(updateTutorial, [save.tutorialDone]);
 
-  const paused = menu || shop !== null || result !== null || adActive;
+  const paused = menu || shop !== null || result !== null || adActive || overlay;
   useEffect(() => {
     if (game.mode !== 'rush' || paused) return;
     let last = performance.now();
@@ -323,6 +331,7 @@ export function PlayScreen(props: Props) {
       const to = scene.current?.spotOf(uid);
       if (from && to) fx.current?.fly(sprite(game.level.items[uid].itemId), from, to);
       scene.current?.popIn(uid);
+      acted.current = true;
       audio.park();
       refresh();
     } else {
@@ -339,9 +348,19 @@ export function PlayScreen(props: Props) {
     if (runBooster(id)) update((s) => ({ boosters: { ...s.boosters, [id]: s.boosters[id] - 1 } }));
   };
 
-  const grant = (id: BoosterId, cost: number) => {
-    update((s) => ({ coins: s.coins - cost, boosters: { ...s.boosters, [id]: s.boosters[id] + 1 } }));
+  /** nhận 1 booster từ quảng cáo */
+  const grant = (id: BoosterId) => {
+    update((s) => ({ boosters: { ...s.boosters, [id]: s.boosters[id] + 1 } }));
     setShop(null);
+  };
+  /** mua rồi dùng luôn; nếu lúc này chưa dùng được thì cất vào túi */
+  const buyAndUse = (id: BoosterId) => {
+    const price = BOOSTER_PRICE[id];
+    if (saveRef.current.coins < price) return;
+    setShop(null);
+    audio.coin();
+    const used = runBooster(id);
+    update((s) => ({ coins: s.coins - price, boosters: used ? s.boosters : { ...s.boosters, [id]: s.boosters[id] + 1 } }));
   };
 
   const revive = async (kind: engine.ReviveKind, coins: boolean) => {
@@ -361,6 +380,8 @@ export function PlayScreen(props: Props) {
       <TopHud
         game={game}
         coins={save.coins}
+        accessory={save.equippedAccessory}
+        onShop={() => onShop()}
         flashes={flashes}
         incoming={incoming.current}
         combo={game.combo}
@@ -379,22 +400,44 @@ export function PlayScreen(props: Props) {
       <BottomBar boosters={save.boosters} clean={engine.cleanliness(game)} bagUsed={game.capacity > engine.BASE_CAPACITY} onUse={useBooster} />
       <canvas ref={fxRef} className="fx" />
       {menu && (
-        <SettingsModal save={save} update={update} onClose={() => setMenu(false)} onLanguage={onLanguage} onReset={onReset} onRestart={onReplay} onMap={onMap} />
+        <SettingsModal
+          save={save}
+          update={update}
+          onClose={() => setMenu(false)}
+          onLanguage={onLanguage}
+          onReset={onReset}
+          onRestart={onReplay}
+          onMap={onMap}
+          onHome={onHome}
+          onIntro={onIntro}
+          dirty={acted.current && !game.over}
+        />
       )}
       {shop && (
         <Modal title={t('booster.get', { name: t(`booster.${shop}`) })} onClose={() => setShop(null)}>
           <div className="stack">
-            <button className="btn3d btn-primary wide" disabled={save.coins < BOOSTER_PRICE[shop]} onClick={() => grant(shop, BOOSTER_PRICE[shop])}>
-              {save.coins < BOOSTER_PRICE[shop] ? t('booster.noCoins') : t('booster.buy', { price: BOOSTER_PRICE[shop] })}
+            <button className="btn3d btn-primary wide booster-buy" disabled={save.coins < BOOSTER_PRICE[shop]} onClick={() => buyAndUse(shop)}>
+              {t('shop.buyUse', { price: BOOSTER_PRICE[shop] })}
             </button>
-            {ads.canReward() && (
+            {save.coins < BOOSTER_PRICE[shop] && (
               <button
-                className="btn3d wide booster-watch"
-                onClick={async () => {
-                  if (await onRewarded(shop)) grant(shop, 0);
+                className="btn3d wide booster-earn"
+                onClick={() => {
+                  setShop(null);
+                  onShop('coins');
                 }}
               >
-                {t('booster.watch')}
+                {t('booster.noCoins')} · {t('shop.earn')}
+              </button>
+            )}
+            {ads.canReward() && (
+              <button
+                className="btn3d btn-sky wide booster-watch"
+                onClick={async () => {
+                  if (await onRewarded(shop)) grant(shop);
+                }}
+              >
+                {t('booster.watch')} · +1
               </button>
             )}
           </div>
@@ -406,6 +449,9 @@ export function PlayScreen(props: Props) {
           canRevive={result.outcome !== 'win' && !game.revived}
           price={REVIVE_PRICE}
           coins={save.coins}
+          accessory={save.equippedAccessory}
+          onShop={() => onShop('coins')}
+          onHome={onHome}
           onRevive={revive}
           onNext={onNext}
           onReplay={onRetry}

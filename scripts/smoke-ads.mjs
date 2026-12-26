@@ -27,7 +27,7 @@ await run(process.env.SHOTS_DIR ?? '', async ({ base, send, evaluate, waitFor, t
   const stars = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [i, 3]));
   /** vào màn `index` từ bản đồ */
   const enter = async (index) => {
-    await click('.title-bottom > .btn3d.wide');
+    await click('.title-map');
     await waitFor(`document.querySelectorAll('.floor').length===9`);
     await evaluate(`[...document.querySelectorAll('.floor')].find(f=>f.querySelector('.floor-num').textContent==='${index + 1}').scrollIntoView({block:'center'})`);
     await sleep(200);
@@ -204,6 +204,7 @@ await run(process.env.SHOTS_DIR ?? '', async ({ base, send, evaluate, waitFor, t
   await step('quà xu mỗi ngày: +40, còn 4/5, cooldown, hết lượt, sang ngày mới', async () => {
     await boot({ coins: 0 });
     await click('.shop-btn');
+    await click('[data-tab="coins"]');
     await shot('shop');
     await click('.shop-gift');
     await claim();
@@ -213,15 +214,18 @@ await run(process.env.SHOTS_DIR ?? '', async ({ base, send, evaluate, waitFor, t
     const today = new Date().toLocaleDateString('sv');
     await boot({ adStats: { rewardedToday: 5, rewardedDate: today } });
     await click('.shop-btn');
+    await click('[data-tab="coins"]');
     assert(await evaluate(`document.querySelector('.shop-gift').disabled && document.querySelector('.shop-left').dataset.left==='0'`), 'vượt 5 lượt');
     await boot({ adStats: { rewardedToday: 5, rewardedDate: '2000-01-01' } });
     await click('.shop-btn');
+    await click('[data-tab="coins"]');
     assert(await evaluate(`!document.querySelector('.shop-gift').disabled`), 'ngày mới không reset');
   });
 
   await step('No Ads: ẩn banner, chặn interstitial, vẫn còn rewarded', async () => {
     await boot({ stars: stars(3), adStats: { levelsSinceInterstitial: 5 } });
     await click('.shop-btn');
+    await click('[data-tab="coins"]');
     await click('.shop-noads-btn');
     assert((await save()).removeAds === true, 'không lưu removeAds');
     await click('[aria-label="Đóng"]');
@@ -261,7 +265,7 @@ await run(process.env.SHOTS_DIR ?? '', async ({ base, send, evaluate, waitFor, t
       }
       await boot({ stars: stars(1) }, { w, h });
       assert(!(await exists('.ad-banner-slot')), 'banner ở Title');
-      await click('.title-bottom > .btn3d.wide');
+      await click('.title-map');
       await waitFor(`document.querySelector('.ad-banner')`);
       await sleep(400);
       await shot(`${tag}-map`);
@@ -270,7 +274,7 @@ await run(process.env.SHOTS_DIR ?? '', async ({ base, send, evaluate, waitFor, t
       await shot(`${tag}-shop`);
       let bad = await overflow('.scrim');
       await click('[aria-label="Đóng"]');
-      await click('[aria-label="Quay lại"]');
+      await click('.map .go-home');
       await enter(1);
       await shot(`${tag}-play`);
       const m = await evaluate(`(()=>{const r=s=>document.querySelector(s).getBoundingClientRect();const boosters=[...document.querySelectorAll('.booster')].map(b=>b.getBoundingClientRect());

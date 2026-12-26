@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { IconGlobe } from '../components/Icons';
+import { IconGlobe, IconHome, IconMap } from '../components/Icons';
 import { ads } from '../game/ads';
 import { audio } from '../game/audio';
 import type { SaveData } from '../game/types';
 import { useI18n } from '../i18n';
 import { NATIVE_NAMES } from '../i18n/detectLocale';
+import { LeaveConfirm } from './LeaveConfirm';
 import { Modal } from './Modal';
 
 interface Props {
@@ -16,11 +17,13 @@ interface Props {
   /** chỉ có khi đang trong màn chơi */
   onRestart?(): void;
   onMap?(): void;
-  /** không có khi đang chơi, để khỏi mất màn đang dở */
-  onIntro?(): void;
+  onHome?(): void;
+  onIntro(): void;
+  /** đã thao tác trong màn: rời đi phải hỏi lại */
+  dirty?: boolean;
 }
 
-export function SettingsModal({ save, update, onClose, onLanguage, onReset, onRestart, onMap, onIntro }: Props) {
+export function SettingsModal({ save, update, onClose, onLanguage, onReset, onRestart, onMap, onHome, onIntro, dirty }: Props) {
   const { t, lang } = useI18n();
   const [confirming, setConfirming] = useState(false);
   const [privacy, setPrivacy] = useState(false);
@@ -44,6 +47,12 @@ export function SettingsModal({ save, update, onClose, onLanguage, onReset, onRe
       onPointerUp={() => key === 'sfxVolume' && audio.combo(4)}
     />
   );
+  const [leaving, setLeaving] = useState<'home' | 'intro' | null>(null);
+  const leave = (to: 'home' | 'intro') => (to === 'home' ? onHome?.() : onIntro());
+  if (leaving) {
+    return <LeaveConfirm title={leaving === 'home' ? t('home.confirm') : t('intro.replay')} onStay={() => setLeaving(null)} onLeave={() => leave(leaving)} />;
+  }
+  const ask = (to: 'home' | 'intro') => (dirty ? setLeaving(to) : leave(to));
   return (
     <Modal title={t('settings.title')} onClose={onClose}>
       <div className="audio-block">
@@ -95,7 +104,13 @@ export function SettingsModal({ save, update, onClose, onLanguage, onReset, onRe
       {onRestart ? (
         <div className="stack">
           <button className="btn3d btn-primary wide" onClick={onRestart}>{t('settings.restart')}</button>
-          <button className="btn3d wide" onClick={onMap}>{t('result.map')}</button>
+          <button className="btn3d wide go-map" onClick={onMap}>
+            <IconMap /> {t('result.map')}
+          </button>
+          <button className="btn3d wide go-home" onClick={() => ask('home')}>
+            <IconHome /> {t('home.title')}
+          </button>
+          <button className="btn3d wide replay-intro" onClick={() => ask('intro')}>{t('intro.replay')}</button>
         </div>
       ) : confirming ? (
         <div className="stack">

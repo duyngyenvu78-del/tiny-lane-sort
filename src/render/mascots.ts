@@ -1,5 +1,7 @@
 // 6 mascot chibi nguyên bản: đầu tròn to, mắt long lanh biết chớp, tai/đuôi nhún theo sin(t).
+import type { AccessoryId } from '../game/prices';
 import type { MascotId, Mood } from '../game/types';
+import { drawAccessory, replacesTop } from './accessories';
 import { celFill, INK } from './spriteAtlas';
 
 const TAU = Math.PI * 2;
@@ -172,7 +174,7 @@ const LOOKS: Record<MascotId, Look> = {
 };
 
 /** time = 0: hình tĩnh (mắt mở) */
-export function drawMascot(g: CanvasRenderingContext2D, id: MascotId, mood: Mood, x: number, y: number, size: number, time = 0) {
+export function drawMascot(g: CanvasRenderingContext2D, id: MascotId, mood: Mood, x: number, y: number, size: number, time = 0, accessory: AccessoryId | null = null) {
   const look = LOOKS[id];
   const phase = id.charCodeAt(0) * 137 + id.charCodeAt(1) * 53;
   const sway = time ? Math.sin(time / (mood === 'cheer' ? 110 : 380) + phase) * (mood === 'cheer' ? 0.14 : 0.06) : 0;
@@ -230,7 +232,8 @@ export function drawMascot(g: CanvasRenderingContext2D, id: MascotId, mood: Mood
     } else if (mood === 'impatient') line(g, 'M43 74q3.5-4 7 0t7 0', 2.8);
     else line(g, 'M41 69q4.5 6.5 9 0q4.5 6.5 9 0', 2.8);
   }
-  look.top?.(g, sway);
+  if (!accessory || !replacesTop(accessory)) look.top?.(g, sway);
+  if (accessory) drawAccessory(g, accessory);
 
   // hai bàn tay tròn
   for (const s of [-1, 1]) {
