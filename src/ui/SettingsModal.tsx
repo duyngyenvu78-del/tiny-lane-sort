@@ -14,9 +14,11 @@ interface Props {
   /** chỉ có khi đang trong màn chơi */
   onRestart?(): void;
   onMap?(): void;
+  /** không có khi đang chơi, để khỏi mất màn đang dở */
+  onIntro?(): void;
 }
 
-export function SettingsModal({ save, update, onClose, onLanguage, onReset, onRestart, onMap }: Props) {
+export function SettingsModal({ save, update, onClose, onLanguage, onReset, onRestart, onMap, onIntro }: Props) {
   const { t, lang } = useI18n();
   const [confirming, setConfirming] = useState(false);
   const toggle = (key: 'sound' | 'music' | 'haptics') => (
@@ -62,6 +64,7 @@ export function SettingsModal({ save, update, onClose, onLanguage, onReset, onRe
       ) : (
         <div className="stack">
           <button className="btn3d wide" onClick={() => { update({ tutorialDone: false }); onClose(); }}>{t('settings.tutorial')}</button>
+          <button className="btn3d wide replay-intro" onClick={onIntro}>{t('intro.replay')}</button>
           <button className="btn3d wide" onClick={() => setConfirming(true)}>{t('settings.reset')}</button>
         </div>
       )}

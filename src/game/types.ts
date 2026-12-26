@@ -113,4 +113,5 @@ export interface SaveData {
   stars: Record<string, number>;
   best: Record<string, number>;
   tutorialDone: boolean;
+  hasSeenIntro: boolean;
 }

@@ -97,6 +97,23 @@ const ko: TranslationSchema = {
   'mascot.bear': '차 곰',
   'mascot.owl': '책 부엉이',
   'mascot.duck': '안개 오리',
+  'splash.loading': '선반을 채우는 중…',
+  'title.continue': '이어하기 — {n}층',
+  'title.about': '게임 소개',
+  'intro.skip': '건너뛰기',
+  'intro.next': '다음',
+  'intro.back': '이전',
+  'intro.enter': '골목으로 가기',
+  'intro.replay': '소개 다시 보기',
+  'intro.mood1': '아침 햇살',
+  'intro.mood2': '등불',
+  'intro.mood3': '바다 추억',
+  'intro.title1': '가게 세 곳, 아홉 층',
+  'intro.text1': '층마다 다른 빛과 예쁜 물건들.',
+  'intro.title2': '열고, 여섯 개 모으기',
+  'intro.text2': '위의 것부터 집어 알맞은 쟁반에.',
+  'intro.title3': '치울수록 환하게',
+  'intro.text3': '먼지가 걷히고 꽃이 펴요. 속도를 골라요.',
 };
 
 export default ko;

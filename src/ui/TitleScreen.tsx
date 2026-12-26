@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { IconGear, IconGlobe, IconMap, IconPlay, IconSound } from '../components/Icons';
+import { IconBroom, IconDrawer, IconGear, IconGlobe, IconHelp, IconLayers, IconMap, IconPlay, IconSound } from '../components/Icons';
 import { makeLevel, WORLD_H, WORLD_W } from '../game/buildings';
 import type { GameMode, SaveData } from '../game/types';
 import { useI18n } from '../i18n';
@@ -8,6 +8,8 @@ import { dprCap } from '../render/device';
 import { drawMascot } from '../render/mascots';
 import { drawMotes, drawRoomMood, drawRoomStatic } from '../render/roomThemes';
 import { sprite } from '../render/spriteAtlas';
+
+const VERSION = 'v1.0';
 
 /** diorama sống: zoom cận, trôi nhẹ, mascot nhún, ngăn kéo hé sáng */
 function Diorama({ levelIndex }: { levelIndex: number }) {
@@ -66,7 +68,7 @@ function Diorama({ levelIndex }: { levelIndex: number }) {
       const size = Math.min(84, seen * 0.34);
       (['fox', 'cat', 'bunny'] as const).forEach((m, i) => {
         const bob = Math.sin(t / 380 + i * 1.8) * 4;
-        drawMascot(g, m, i === 2 ? 'cheer' : i ? 'happy' : 'idle', at(0.18 + i * 0.32), 190 + bob, size);
+        drawMascot(g, m, i === 2 ? 'cheer' : i ? 'happy' : 'idle', at(0.18 + i * 0.32), 208 + bob, size);
       });
       drawMotes(g, level.theme, t, 18);
     };
@@ -85,12 +87,14 @@ interface Props {
   onSound(): void;
   onLanguage(): void;
   onSettings(): void;
+  onIntro(): void;
 }
 
-export function TitleScreen({ save, levelIndex, onPlay, onMap, onMode, onSound, onLanguage, onSettings }: Props) {
+export function TitleScreen({ save, levelIndex, onPlay, onMap, onMode, onSound, onLanguage, onSettings, onIntro }: Props) {
   const { t, lang } = useI18n();
+  const started = Object.keys(save.stars).length > 0;
   return (
-    <div className="title">
+    <div className="title screen">
       <Diorama levelIndex={levelIndex} />
       <div className="title-top">
         <button className="btn-round lang-btn" onClick={onLanguage} aria-label={t('lang.title')}>
@@ -101,22 +105,27 @@ export function TitleScreen({ save, levelIndex, onPlay, onMap, onMode, onSound, 
         <button className="btn-round" onClick={onSound} aria-label={t('settings.sound')} aria-pressed={save.sound}>
           <IconSound off={!save.sound} />
         </button>
+        <button className="btn-round intro-btn" onClick={onIntro} aria-label={t('title.about')}>
+          <IconHelp />
+        </button>
         <button className="btn-round" onClick={onSettings} aria-label={t('settings.title')}>
           <IconGear />
         </button>
       </div>
-      <div className="sign">
-        <h1>{t('app.name')}</h1>
-        <p>{t('title.tagline')}</p>
+      <div className="title-head">
+        <div className="sign">
+          <h1>{t('app.name')}</h1>
+          <p>{t('title.tagline')}</p>
+        </div>
+        <div className="pills">
+          <span><IconLayers />{t('title.pill1')}</span>
+          <span><IconDrawer />{t('title.pill2')}</span>
+          <span><IconBroom />{t('title.pill3')}</span>
+        </div>
       </div>
       <div className="title-bottom">
-        <div className="pills">
-          <span>{t('title.pill1')}</span>
-          <span>{t('title.pill2')}</span>
-          <span>{t('title.pill3')}</span>
-        </div>
         <button className="btn3d btn-primary play-btn" onClick={onPlay}>
-          <IconPlay /> {t('title.play')}
+          <IconPlay /> {started ? t('title.continue', { n: levelIndex + 1 }) : t('title.play')}
         </button>
         <button className="btn3d wide" onClick={onMap}>
           <IconMap /> {t('title.map')}
@@ -129,6 +138,7 @@ export function TitleScreen({ save, levelIndex, onPlay, onMap, onMode, onSound, 
             </button>
           ))}
         </div>
+        <span className="version">{VERSION}</span>
       </div>
     </div>
   );

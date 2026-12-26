@@ -27,4 +27,8 @@ export const IconMap = () => <Svg><path d="M3 10l9-7 9 7v11H3Z" fill="#fbeecb" /
 export const IconPlay = () => <Svg><path d="M7 4l13 8-13 8Z" fill="#fff8ea" /></Svg>;
 export const IconCoin = () => <Svg><circle cx="12" cy="12" r="9" fill="#f2b949" /><path d="M12 7v10M9 9.500h4.500M9 14.500h6" /></Svg>;
 export const IconClock = () => <Svg><circle cx="12" cy="13" r="8" fill="#fbf4e4" /><path d="M12 9v4l3 2M9 2h6" /></Svg>;
+export const IconHelp = () => <Svg><path d="M8.5 9a3.5 3.5 0 1 1 5 3.2c-1.1.6-1.5 1.200-1.500 2.300" strokeWidth="3" /><path d="M12 19.500v.1" strokeWidth="3.6" /></Svg>;
+export const IconLayers = () => <Svg><path d="M12 3l9 5-9 5-9-5Z" fill="#f2b949" /><path d="M3 12.500l9 5 9-5M3 16.500l9 5 9-5" /></Svg>;
+export const IconDrawer = () => <Svg><rect x="3" y="4" width="18" height="16" rx="2" fill="#d99a55" /><path d="M3 12h18M10 8h4M10 16h4" /></Svg>;
+export const IconBroom = () => <Svg><path d="M20 3l-7 8" strokeWidth="2.6" /><path d="M10 9l6 6-3 6c-4 0-8-3-9-7Z" fill="#f2b949" /><path d="M7 14l4 4" /></Svg>;
 export const IconCheck = () => <Svg><path d="M4 12.500l5 5L20 7" stroke="#fff8ea" strokeWidth="4" /></Svg>;

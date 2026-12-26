@@ -97,6 +97,23 @@ const ptBR: TranslationSchema = {
   'mascot.bear': 'Urso Chá',
   'mascot.owl': 'Coruja Livro',
   'mascot.duck': 'Pato Névoa',
+  'splash.loading': 'Arrumando as prateleiras…',
+  'title.continue': 'Continuar — Andar {n}',
+  'title.about': 'Apresentação',
+  'intro.skip': 'Pular',
+  'intro.next': 'Próximo',
+  'intro.back': 'Voltar',
+  'intro.enter': 'Entrar na rua',
+  'intro.replay': 'Rever a apresentação',
+  'intro.mood1': 'Sol da Manhã',
+  'intro.mood2': 'Lanternas',
+  'intro.mood3': 'Mar e Memórias',
+  'intro.title1': 'Três lojas, nove andares',
+  'intro.text1': 'Cada andar tem sua luz e seus tesouros.',
+  'intro.title2': 'Abra e junte seis',
+  'intro.text2': 'Pegue o de cima e encha a bandeja certa.',
+  'intro.title3': 'Arrume e ilumine',
+  'intro.text3': 'A poeira some, flores brotam. Escolha o ritmo.',
 };
 
 export default ptBR;

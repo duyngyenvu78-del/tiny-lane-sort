@@ -97,6 +97,23 @@ const th: TranslationSchema = {
   'mascot.bear': 'หมีน้ำชา',
   'mascot.owl': 'ฮูกหนังสือ',
   'mascot.duck': 'เป็ดหมอก',
+  'splash.loading': 'กำลังจัดของขึ้นชั้น…',
+  'title.continue': 'เล่นต่อ — ชั้น {n}',
+  'title.about': 'แนะนำเกม',
+  'intro.skip': 'ข้าม',
+  'intro.next': 'ถัดไป',
+  'intro.back': 'กลับ',
+  'intro.enter': 'เข้าสู่ตรอก',
+  'intro.replay': 'ดูแนะนำเกมอีกครั้ง',
+  'intro.mood1': 'แสงเช้า',
+  'intro.mood2': 'โคมไฟ',
+  'intro.mood3': 'ทะเลความหลัง',
+  'intro.title1': 'สามร้าน เก้าชั้น',
+  'intro.text1': 'แต่ละชั้นมีแสงและของน่ารักต่างกัน',
+  'intro.title2': 'เปิดตู้ เก็บให้ครบหก',
+  'intro.text2': 'หยิบชิ้นบนก่อน ใส่ถาดให้ถูก',
+  'intro.title3': 'ยิ่งเก็บ ยิ่งสว่าง',
+  'intro.text3': 'ฝุ่นจาง ดอกไม้บาน เลือกจังหวะของคุณ',
 };
 
 export default th;

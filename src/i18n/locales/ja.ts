@@ -97,6 +97,23 @@ const ja: TranslationSchema = {
   'mascot.bear': 'おちゃグマ',
   'mascot.owl': 'ほんフクロウ',
   'mascot.duck': 'きりアヒル',
+  'splash.loading': '棚に品物を並べています…',
+  'title.continue': '続きから — {n}階',
+  'title.about': 'ゲーム紹介',
+  'intro.skip': 'スキップ',
+  'intro.next': '次へ',
+  'intro.back': '戻る',
+  'intro.enter': '路地へ行く',
+  'intro.replay': '紹介をもう一度見る',
+  'intro.mood1': '朝の光',
+  'intro.mood2': 'ちょうちん',
+  'intro.mood3': '海の思い出',
+  'intro.title1': '3つのお店、9つの階',
+  'intro.text1': '階ごとに違う光と、かわいい品々。',
+  'intro.title2': '開けて、6個そろえる',
+  'intro.text2': '上の物から取って、合うトレイへ。',
+  'intro.title3': '片づくほど明るく',
+  'intro.text3': 'ほこりが消え、花が咲く。ペースを選ぼう。',
 };
 
 export default ja;

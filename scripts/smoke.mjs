@@ -91,9 +91,51 @@ async function open(url, w, h, fresh = true) {
   await send('Page.navigate', { url: 'about:blank' });
   if (fresh) await send('Storage.clearDataForOrigin', { origin: new URL(url).origin, storageTypes: 'local_storage' });
   await send('Page.navigate', { url });
-  await waitFor(`document.querySelector('.play-btn')`);
+  await waitFor(`document.querySelector('.splash, .play-btn, .intro')`);
+  if (await evaluate(`!!document.querySelector('.splash')`)) {
+    await evaluate(`document.querySelector('.splash').click()`);
+    await waitFor(`document.querySelector('.play-btn, .intro')`);
+  }
+  if (await evaluate(`!!document.querySelector('.intro')`)) {
+    await click('.skip-btn');
+    await waitFor(`document.querySelector('.play-btn')`);
+  }
   await sleep(350);
 }
+
+/** tải mới, KHÔNG tự bỏ qua intro */
+async function load(url, w, h, fresh = true) {
+  await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: w < 1000 });
+  await send('Page.navigate', { url: 'about:blank' });
+  if (fresh) await send('Storage.clearDataForOrigin', { origin: new URL(url).origin, storageTypes: 'local_storage' });
+  await send('Page.navigate', { url });
+}
+const pageNow = () => evaluate(`[...document.querySelectorAll('.intro-card')].findIndex(c=>!c.inert)+1`);
+async function onCard(n) {
+  await waitFor(`document.querySelector('.intro-card[data-card="${n}"]:not([inert])')`, 3000);
+  await sleep(380);
+}
+async function key(k) {
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: k, windowsVirtualKeyCode: { ArrowLeft: 37, ArrowRight: 39, Enter: 13 }[k], text: k === 'Enter' ? '\r' : undefined });
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: k });
+}
+async function swipe(dir) {
+  const b = await evaluate(`(()=>{const r=document.querySelector('.intro-view').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height*.35,w:r.width}})()`);
+  const mouse = (type, x) => send('Input.dispatchMouseEvent', { type, x, y: b.y, button: 'left', buttons: 1, clickCount: 1 });
+  const from = b.x + dir * b.w * 0.25;
+  await mouse('mousePressed', from);
+  for (let i = 1; i <= 6; i++) await mouse('mouseMoved', from - dir * b.w * 0.08 * i);
+  await mouse('mouseReleased', from - dir * b.w * 0.48);
+}
+/** các thẻ intro không được tràn/chồng chữ */
+const cardProblems = `(()=>{const out=[];const c=[...document.querySelectorAll('.intro-card')].find(c=>!c.inert);const f=document.querySelector('.frame').getBoundingClientRect();
+  const parts=[...c.children].filter(e=>e.offsetHeight);for(let i=1;i<parts.length;i++){if(parts[i-1].getBoundingClientRect().bottom>parts[i].getBoundingClientRect().top+0.5)out.push('chồng lấn trong thẻ')}
+  if(c.scrollHeight>c.clientHeight+1)out.push('thẻ tràn dọc '+(c.scrollHeight-c.clientHeight));
+  if(c.querySelector('.intro-art').offsetHeight<90)out.push('minh hoạ quá thấp '+c.querySelector('.intro-art').offsetHeight);
+  for(const el of document.querySelectorAll('.intro-top button,.intro-nav button:not(:disabled),.intro-card:not([inert]) button,.intro-dots button')){const b=el.getBoundingClientRect();
+    if(b.height<43.5||b.width<43.5)out.push('hitbox nhỏ '+el.className);if(b.left<f.left-1||b.right>f.right+1||b.bottom>innerHeight+1)out.push('lọt ngoài '+el.className);
+    if(el.scrollWidth>el.clientWidth+1)out.push('chữ tràn nút '+el.textContent)}
+  return out})()`;
 
 const layoutProblems = `(()=>{const out=[];const f=document.querySelector('.frame').getBoundingClientRect();
   if(document.documentElement.scrollWidth>innerWidth) out.push('tràn ngang trang');
@@ -104,8 +146,8 @@ const layoutProblems = `(()=>{const out=[];const f=document.querySelector('.fram
   for(const el of document.querySelectorAll('.badge')){for(let p=el.parentElement;p&&!p.classList.contains('frame');p=p.parentElement){if(getComputedStyle(p).overflow==='hidden'){const b=el.getBoundingClientRect(),q=p.getBoundingClientRect();if(b.top<q.top||b.right>q.right)out.push('badge bị cắt');}}}
   for(const el of document.querySelectorAll('.tray-label,.booster-name,.hud-title span')){if(el.scrollWidth>el.clientWidth+1) out.push('chữ bị cắt: '+el.textContent);}
   const box=(s)=>{const el=document.querySelector(s);return el&&el.getBoundingClientRect()};
-  for(const [a,b] of [['.hud-bar','.trays'],['.tray','.wait-row'],['.wait-row','.fever'],['.fever','.playfield'],['.playfield','.boosters'],['.title-top','.sign'],['.sign','.pills']]){
-    const A=box(a),B=box(b); if(A&&B&&A.bottom>B.top+0.5) out.push('chồng lấn '+a+' / '+b+' '+Math.round(A.bottom-B.top)+'px');}
+  for(const [a,b] of [['.hud-bar','.trays'],['.tray','.wait-row'],['.wait-row','.fever'],['.fever','.playfield'],['.playfield','.boosters'],['.title-top','.sign'],['.sign','.pills'],['.pills','.title-bottom']]){
+    const A=box(a),B=box(b); if(A&&B&&A.height&&B.height&&A.bottom>B.top+0.5) out.push('chồng lấn '+a+' / '+b+' '+Math.round(A.bottom-B.top)+'px');}
   return out})()`;
 
 async function main() {
@@ -218,6 +260,123 @@ async function main() {
       });
     }
   }
+
+  for (const [w, h] of [[375, 667], [390, 844], [768, 1024], [1280, 720]]) {
+    const tag = `${w}x${h}`;
+    const check = async (label) => {
+      const bad = await evaluate(cardProblems);
+      assert(!bad.length, `${label}: ${bad.join('; ')}`);
+    };
+    await step(`${tag} splash → intro: vuốt, chấm, Tiếp/Quay lại, phím`, async () => {
+      await load(`${base}`, w, h);
+      await waitFor(`document.querySelector('.splash')`);
+      const t0 = Date.now();
+      await sleep(500);
+      await shot(`${tag}-splash`);
+      await waitFor(`document.querySelector('.intro')`, 5000);
+      const splashMs = Date.now() - t0;
+      await onCard(1);
+      await sleep(400);
+      await shot(`${tag}-intro1`);
+      await check('thẻ 1');
+      await swipe(1);
+      await onCard(2);
+      await sleep(2400);
+      await shot(`${tag}-intro2`);
+      await check('thẻ 2');
+      await click('.next-btn');
+      await onCard(3);
+      await sleep(2300);
+      await shot(`${tag}-intro3`);
+      await check('thẻ 3');
+      await click('.back-btn');
+      await onCard(2);
+      await swipe(-1);
+      await onCard(1);
+      await click('.intro-dots button:nth-child(3)');
+      await onCard(3);
+      await key('ArrowLeft');
+      await onCard(2);
+      await key('ArrowRight');
+      await onCard(3);
+      await key('ArrowLeft');
+      await onCard(2);
+      await evaluate('document.activeElement.blur()');
+      await key('Enter');
+      await onCard(3);
+      assert((await pageNow()) === 3, 'sai trang');
+      return `splash ~${(splashMs / 1000).toFixed(1)}s`;
+    });
+    await step(`${tag} Skip → Title → ? mở lại → Vào Khu Phố → nhớ đã xem`, async () => {
+      await load(`${base}`, w, h);
+      await click('.splash'); // chạm bỏ qua splash
+      await click('.skip-btn');
+      await waitFor(`document.querySelector('.play-btn')`);
+      await sleep(400);
+      await shot(`${tag}-title`);
+      const bad = await evaluate(layoutProblems);
+      assert(!bad.length, bad.join('; '));
+      await click('.intro-btn');
+      await onCard(1);
+      await click('.intro-dots button:nth-child(3)');
+      await onCard(3);
+      await click('.intro-card:not([inert]) .modes .btn3d:nth-child(2)');
+      await click('.next-btn');
+      await waitFor(`document.querySelector('.play-btn')`);
+      const save = await evaluate(`JSON.parse(localStorage.getItem('tls.save'))`);
+      assert(save.hasSeenIntro === true && save.mode === 'rush', JSON.stringify(save));
+      await load(`${base}`, w, h, false);
+      await waitFor(`document.querySelector('.play-btn')`, 5000);
+      assert(!(await evaluate(`!!document.querySelector('.intro')`)), 'intro hiện lại');
+    });
+    for (const lang of ['en', 'ja', 'de', 'th', 'fr']) {
+      if (w !== 375 && !['en', 'ja'].includes(lang)) continue;
+      await step(`${tag} ?intro=1&lang=${lang}`, async () => {
+        await load(`${base}?intro=1&lang=${lang}`, w, h, false);
+        await click('.splash');
+        for (const n of [1, 2, 3]) {
+          await onCard(n);
+          if (w === 375 && n === 3) await shot(`intro-${lang}`);
+          await check(`thẻ ${n}`);
+          if (n < 3) await click('.next-btn');
+        }
+        assert((await evaluate('document.documentElement.lang')) === lang, 'sai ngôn ngữ');
+      });
+    }
+  }
+
+  await step('save cũ (thiếu hasSeenIntro) + xem lại từ Cài đặt + Chơi tiếp', async () => {
+    await open(`${base}?lang=vi`, 390, 844);
+    await evaluate(`localStorage.setItem('tls.save',JSON.stringify({version:2,coins:300,stars:{0:3,1:2}}))`);
+    await load(`${base}?lang=vi`, 390, 844, false);
+    await click('.splash');
+    await click('.skip-btn');
+    await waitFor(`document.querySelector('.play-btn')`);
+    await sleep(350);
+    assert((await evaluate(`document.querySelector('.play-btn').textContent.trim()`)) === 'Chơi tiếp — Tầng 3', 'nhãn chơi tiếp sai');
+    assert((await evaluate(`JSON.parse(localStorage.getItem('tls.save')).coins`)) === 300, 'mất dữ liệu cũ');
+    await shot('title-continue');
+    await click('[aria-label="Cài đặt"]');
+    await click('.replay-intro');
+    await onCard(1);
+    await click('.lang-btn');
+    await click('.lang-grid [lang="ja"]');
+    assert((await evaluate(`document.querySelector('.skip-btn').textContent`)) === 'スキップ', 'đổi ngôn ngữ trong intro');
+  });
+
+  await step('điện thoại xoay ngang 844x390: title + intro', async () => {
+    await open(`${base}?lang=de`, 844, 390);
+    await shot('landscape-title');
+    let bad = await evaluate(layoutProblems);
+    await click('.intro-btn');
+    await onCard(1);
+    bad = bad.concat(await evaluate(cardProblems));
+    await click('.intro-dots button:nth-child(3)');
+    await onCard(3);
+    await shot('landscape-intro3');
+    bad = bad.concat(await evaluate(cardProblems));
+    assert(!bad.length, bad.join('; '));
+  });
 
   await step('hoàn tác + khay chờ + đầy 7/7 → cứu thua', async () => {
     await open(`${base}?debug=1&lang=vi`, 390, 844);
@@ -345,8 +504,8 @@ async function main() {
     assert((await evaluate('__tls.scene.view.zoom')) === 1, 'double-tap không reset');
   });
 
-  await step('không khí 9 tầng (chụp màn 2–8)', async () => {
-    for (let level = 1; level < 8; level++) {
+  for (const [from, to] of [[1, 4], [5, 7]]) await step(`không khí tầng ${from + 1}–${to + 1}`, async () => {
+    for (let level = from; level <= to; level++) {
       await open(`${base}?debug=1&lang=vi`, 390, 844);
       const stars = Object.fromEntries(Array.from({ length: level }, (_, i) => [i, 3]));
       await evaluate(`localStorage.setItem('tls.save',JSON.stringify({version:2,stars:${JSON.stringify(stars)},tutorialDone:true}))`);
@@ -364,7 +523,7 @@ async function main() {
 
 let fatal = false;
 try {
-  await withTimeout(main(), 'toàn bộ smoke', 420000);
+  await withTimeout(main(), 'toàn bộ smoke', 540000);
 } catch (e) {
   fatal = true;
   console.log('FATAL', e.message);

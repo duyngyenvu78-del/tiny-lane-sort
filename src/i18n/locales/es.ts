@@ -97,6 +97,23 @@ const es: TranslationSchema = {
   'mascot.bear': 'Oso Té',
   'mascot.owl': 'Búho Libro',
   'mascot.duck': 'Pato Niebla',
+  'splash.loading': 'Llenando los estantes…',
+  'title.continue': 'Seguir — Piso {n}',
+  'title.about': 'Presentación',
+  'intro.skip': 'Saltar',
+  'intro.next': 'Siguiente',
+  'intro.back': 'Atrás',
+  'intro.enter': 'Entrar al barrio',
+  'intro.replay': 'Ver la presentación',
+  'intro.mood1': 'Sol Matinal',
+  'intro.mood2': 'Farolillos',
+  'intro.mood3': 'Mar y Recuerdos',
+  'intro.title1': 'Tres tiendas, nueve pisos',
+  'intro.text1': 'Cada piso tiene su luz y sus tesoros.',
+  'intro.title2': 'Abre y junta seis',
+  'intro.text2': 'Toma lo de arriba y llena la bandeja.',
+  'intro.title3': 'Ordena y brilla',
+  'intro.text3': 'Adiós polvo, salen flores. Elige tu ritmo.',
 };
 
 export default es;

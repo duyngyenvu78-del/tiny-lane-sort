@@ -97,6 +97,23 @@ const id: TranslationSchema = {
   'mascot.bear': 'Beruang Teh',
   'mascot.owl': 'Hantu Buku',
   'mascot.duck': 'Bebek Kabut',
+  'splash.loading': 'Menata barang di rak…',
+  'title.continue': 'Lanjut — Lantai {n}',
+  'title.about': 'Tentang game',
+  'intro.skip': 'Lewati',
+  'intro.next': 'Lanjut',
+  'intro.back': 'Kembali',
+  'intro.enter': 'Masuk ke Gang',
+  'intro.replay': 'Lihat intro lagi',
+  'intro.mood1': 'Surya Pagi',
+  'intro.mood2': 'Lampion',
+  'intro.mood3': 'Kenangan Laut',
+  'intro.title1': 'Tiga toko, sembilan lantai',
+  'intro.text1': 'Tiap lantai punya cahaya dan barang unik.',
+  'intro.title2': 'Buka laci, kumpulkan enam',
+  'intro.text2': 'Ambil yang di atas, masukkan ke baki.',
+  'intro.title3': 'Makin rapi, makin terang',
+  'intro.text3': 'Debu hilang, bunga mekar. Pilih gayamu.',
 };
 
 export default id;

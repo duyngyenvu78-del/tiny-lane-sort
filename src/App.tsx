@@ -6,17 +6,22 @@ import { clearSave, defaultSave, loadSave, writeSave } from './game/storage';
 import type { SaveData } from './game/types';
 import { useI18n } from './i18n';
 import { BuildingMap, isUnlocked } from './ui/BuildingMap';
+import { IntroScreen } from './ui/IntroScreen';
 import { LanguageModal } from './ui/LanguageModal';
 import { PlayScreen } from './ui/PlayScreen';
 import { SettingsModal } from './ui/SettingsModal';
+import { SplashScreen } from './ui/SplashScreen';
 import { TitleScreen } from './ui/TitleScreen';
 
-type Screen = { name: 'title' } | { name: 'map' } | { name: 'play'; index: number; run: number };
+type Screen = { name: 'splash' } | { name: 'intro' } | { name: 'title' } | { name: 'map' } | { name: 'play'; index: number; run: number };
+
+// ?intro=1: mỗi lần tải đều đi qua Splash → Intro (để test)
+const forceIntro = new URLSearchParams(location.search).get('intro') === '1';
 
 export function App() {
   const { t } = useI18n();
   const [save, setSave] = useState<SaveData>(loadSave);
-  const [screen, setScreen] = useState<Screen>({ name: 'title' });
+  const [screen, setScreen] = useState<Screen>({ name: 'splash' });
   const [modal, setModal] = useState<'lang' | 'settings' | null>(null);
   const [adShowing, setAdShowing] = useState<Placement | null>(null);
 
@@ -38,6 +43,15 @@ export function App() {
     };
   }, []);
 
+  const showIntro = () => {
+    setModal(null);
+    setScreen({ name: 'intro' });
+  };
+  const finishIntro = () => {
+    update({ hasSeenIntro: true });
+    setScreen({ name: 'title' });
+  };
+
   const play = (index: number) => setScreen({ name: 'play', index, run: Date.now() });
   const nextIndex = Array.from({ length: DESIGNED_LEVELS }, (_, i) => i).find((i) => !save.stars[i]);
   const bonusIndex = DESIGNED_LEVELS + Object.keys(save.stars).filter((k) => Number(k) >= DESIGNED_LEVELS).length;
@@ -58,6 +72,10 @@ export function App() {
   return (
     <div className="stage" data-building={building}>
       <div className="frame">
+        {screen.name === 'splash' && <SplashScreen onDone={() => setScreen(forceIntro || !save.hasSeenIntro ? { name: 'intro' } : { name: 'title' })} />}
+        {screen.name === 'intro' && (
+          <IntroScreen mode={save.mode} paused={modal !== null} onMode={(mode) => update({ mode })} onLanguage={() => setModal('lang')} onDone={finishIntro} />
+        )}
         {screen.name === 'title' && (
           <TitleScreen
             save={save}
@@ -68,6 +86,7 @@ export function App() {
             onSound={() => update({ sound: !save.sound, music: !save.sound })}
             onLanguage={() => setModal('lang')}
             onSettings={() => setModal('settings')}
+            onIntro={showIntro}
           />
         )}
         {screen.name === 'map' && (
@@ -93,7 +112,7 @@ export function App() {
           />
         )}
         {modal === 'settings' && (
-          <SettingsModal save={save} update={update} onClose={() => setModal(null)} onLanguage={() => setModal('lang')} onReset={reset} />
+          <SettingsModal save={save} update={update} onClose={() => setModal(null)} onLanguage={() => setModal('lang')} onReset={reset} onIntro={showIntro} />
         )}
         {modal === 'lang' && <LanguageModal onClose={() => setModal(null)} />}
         {adShowing && (

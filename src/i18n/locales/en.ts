@@ -97,6 +97,23 @@ const en: TranslationSchema = {
   'mascot.bear': 'Tea Bear',
   'mascot.owl': 'Book Owl',
   'mascot.duck': 'Mist Duck',
+  'splash.loading': 'Stocking the shelves...',
+  'title.continue': 'Continue — Floor {n}',
+  'title.about': 'About the game',
+  'intro.skip': 'Skip',
+  'intro.next': 'Next',
+  'intro.back': 'Back',
+  'intro.enter': 'Enter the Lane',
+  'intro.replay': 'Replay the intro',
+  'intro.mood1': 'Morning Sun',
+  'intro.mood2': 'Lanterns',
+  'intro.mood3': 'Sea Memories',
+  'intro.title1': 'Three shops, nine floors',
+  'intro.text1': 'Every floor has its own light and treasures.',
+  'intro.title2': 'Open, pick, fill six',
+  'intro.text2': 'Take the top item first, fill the right tray.',
+  'intro.title3': 'Tidy up, light up',
+  'intro.text3': 'Dust fades, flowers bloom. Pick your pace.',
 };
 
 export default en;

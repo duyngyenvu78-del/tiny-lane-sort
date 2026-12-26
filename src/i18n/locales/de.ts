@@ -97,6 +97,23 @@ const de: TranslationSchema = {
   'mascot.bear': 'Teebär',
   'mascot.owl': 'Bücherkauz',
   'mascot.duck': 'Nebelente',
+  'splash.loading': 'Regale werden gefüllt…',
+  'title.continue': 'Weiter — Etage {n}',
+  'title.about': 'Vorstellung',
+  'intro.skip': 'Überspringen',
+  'intro.next': 'Weiter',
+  'intro.back': 'Zurück',
+  'intro.enter': 'Ab in die Gasse',
+  'intro.replay': 'Vorstellung ansehen',
+  'intro.mood1': 'Morgensonne',
+  'intro.mood2': 'Laternen',
+  'intro.mood3': 'Meerzeit',
+  'intro.title1': 'Drei Läden, neun Etagen',
+  'intro.text1': 'Jede Etage hat ihr eigenes Licht.',
+  'intro.title2': 'Öffnen und sechs sammeln',
+  'intro.text2': 'Erst das Oberste ins richtige Tablett.',
+  'intro.title3': 'Aufräumen bringt Licht',
+  'intro.text3': 'Staub weg, Blumen auf. Wähle dein Tempo.',
 };
 
 export default de;

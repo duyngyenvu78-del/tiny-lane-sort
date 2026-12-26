@@ -10,7 +10,7 @@ export const lowPower = () => (navigator.hardwareConcurrency ?? 4) <= 4;
 export function applyLayout() {
   const vw = document.documentElement.clientWidth;
   const vh = window.innerHeight;
-  const frameW = vw / vh > 0.8 ? Math.min(vw, Math.round(vh * 0.66)) : vw;
+  const frameW = vw / vh > 0.8 ? Math.min(vw, Math.max(400, Math.round(vh * 0.66))) : vw;
   const u = Math.max(0.82, Math.min(1.7, Math.min(frameW / 390, vh / 780)));
   const root = document.documentElement.style;
   root.setProperty('--frame-w', `${frameW}px`);

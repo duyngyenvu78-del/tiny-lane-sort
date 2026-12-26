@@ -97,6 +97,23 @@ const fr: TranslationSchema = {
   'mascot.bear': 'Ours Thé',
   'mascot.owl': 'Hibou Livre',
   'mascot.duck': 'Canard Brume',
+  'splash.loading': 'Mise en rayon…',
+  'title.continue': 'Continuer — Étage {n}',
+  'title.about': 'Présentation',
+  'intro.skip': 'Passer',
+  'intro.next': 'Suivant',
+  'intro.back': 'Retour',
+  'intro.enter': 'Entrer dans la ruelle',
+  'intro.replay': 'Revoir la présentation',
+  'intro.mood1': 'Matin doré',
+  'intro.mood2': 'Lanternes',
+  'intro.mood3': 'Souvenirs',
+  'intro.title1': 'Trois boutiques, neuf étages',
+  'intro.text1': 'Chaque étage a sa lumière et ses trésors.',
+  'intro.title2': 'Ouvrez, réunissez-en six',
+  'intro.text2': 'Prenez le dessus, remplissez le bon plateau.',
+  'intro.title3': 'Rangez, tout s’illumine',
+  'intro.text3': 'La poussière s’envole. Choisissez votre rythme.',
 };
 
 export default fr;

@@ -95,6 +95,23 @@ const vi = {
   'mascot.bear': 'Gấu Trà',
   'mascot.owl': 'Cú Sách',
   'mascot.duck': 'Vịt Sương',
+  'splash.loading': 'Đang bày hàng lên kệ...',
+  'title.continue': 'Chơi tiếp — Tầng {n}',
+  'title.about': 'Giới thiệu',
+  'intro.skip': 'Bỏ qua',
+  'intro.next': 'Tiếp',
+  'intro.back': 'Quay lại',
+  'intro.enter': 'Vào Khu Phố',
+  'intro.replay': 'Xem lại giới thiệu',
+  'intro.mood1': 'Nắng Mai',
+  'intro.mood2': 'Đèn Lồng',
+  'intro.mood3': 'Biển Ký Ức',
+  'intro.title1': 'Ba tòa tiệm, chín tầng',
+  'intro.text1': 'Mỗi tầng một ánh sáng, một kho đồ xinh.',
+  'intro.title2': 'Mở tủ, gom đủ sáu',
+  'intro.text2': 'Nhặt món lớp trên trước, đưa vào đúng khay.',
+  'intro.title3': 'Dọn tới đâu, sáng tới đó',
+  'intro.text3': 'Bụi tan, hoa nở. Chọn nhịp chơi của bạn.',
 };
 
 export type TranslationSchema = typeof vi;

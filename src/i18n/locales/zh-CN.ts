@@ -97,6 +97,23 @@ const zhCN: TranslationSchema = {
   'mascot.bear': '茶茶熊',
   'mascot.owl': '书卷鸮',
   'mascot.duck': '薄雾鸭',
+  'splash.loading': '正在上架货物…',
+  'title.continue': '继续 — 第 {n} 层',
+  'title.about': '游戏介绍',
+  'intro.skip': '跳过',
+  'intro.next': '下一步',
+  'intro.back': '返回',
+  'intro.enter': '走进街区',
+  'intro.replay': '重看游戏介绍',
+  'intro.mood1': '晨光',
+  'intro.mood2': '灯笼',
+  'intro.mood3': '海风记忆',
+  'intro.title1': '三栋小店，九层楼',
+  'intro.text1': '每层都有不同的光影和好物。',
+  'intro.title2': '开抽屉，集满六个',
+  'intro.text2': '先拿上层，放进对应托盘。',
+  'intro.title3': '越整理越明亮',
+  'intro.text3': '灰尘散去，花儿开放。选择节奏吧。',
 };
 
 export default zhCN;

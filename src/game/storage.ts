@@ -13,6 +13,7 @@ export const defaultSave = (): SaveData => ({
   stars: {},
   best: {},
   tutorialDone: false,
+  hasSeenIntro: false,
 });
 
 /** Nâng cấp bản lưu cũ: v1 (chưa có version, booster/best) -> v2. */
