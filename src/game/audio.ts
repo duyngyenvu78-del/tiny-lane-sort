@@ -141,5 +141,10 @@ export const audio = {
   }),
   win: () => play(() => [0, 4, 7, 12, 7, 12, 16, 19].forEach((n, i) => tone(hz(n, 392), { at: ctx!.currentTime + i * 0.12, dur: 0.6, vol: 0.14, type: 'triangle' }))),
   lose: () => play(() => [7, 3, 0, -5].forEach((n, i) => tone(hz(n, 294), { at: ctx!.currentTime + i * 0.16, dur: 0.45, vol: 0.14, type: 'triangle' }))),
+  boing: () => play(() => {
+    tone(220, { to: 520, dur: 0.12, vol: 0.14 });
+    tone(520, { at: ctx!.currentTime + 0.11, to: 360, dur: 0.1, vol: 0.08 });
+  }),
+  sparkle: () => play(() => [0, 4, 9, 12].forEach((n, i) => tone(hz(n, 1046), { at: ctx!.currentTime + i * 0.05, dur: 0.22, vol: 0.07 }))),
   click: () => play(() => tone(660, { to: 520, dur: 0.06, vol: 0.14, type: 'triangle' })),
 };

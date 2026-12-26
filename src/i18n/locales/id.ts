@@ -114,6 +114,12 @@ const id: TranslationSchema = {
   'intro.text2': 'Ambil yang di atas, masukkan ke baki.',
   'intro.title3': 'Makin rapi, makin terang',
   'intro.text3': 'Debu hilang, bunga mekar. Pilih gayamu.',
+  'logo.line1': 'Gang Mungil',
+  'logo.line2': 'Rapi',
+  'intro.bubble1': 'Halo!',
+  'intro.bubble2': 'Ayo rapikan!',
+  'intro.bubble3': 'Lucunya!',
+  'intro.tapDemo': 'Coba ketuk!',
 };
 
 export default id;

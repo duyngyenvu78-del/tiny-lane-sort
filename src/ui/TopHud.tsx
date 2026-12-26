@@ -3,8 +3,8 @@ import { IconCheck, IconClock, IconCoin, IconPause } from '../components/Icons';
 import { TRAY_SIZE } from '../game/engine';
 import type { CategoryId, GameState, Mood } from '../game/types';
 import { useI18n } from '../i18n';
-import { mascotUrl } from '../render/mascots';
 import { spriteUrl } from '../render/spriteAtlas';
+import { Mascot } from './Mascot';
 
 export interface Flash {
   cat: CategoryId;
@@ -56,7 +56,7 @@ export function TopHud({ game, coins, flashes, incoming, combo, onPause }: Props
             const mood: Mood = flash ? 'cheer' : nervous || hurry ? 'impatient' : count >= 3 ? 'happy' : 'idle';
             return (
               <div key={i} className={`tray ${cat ? '' : 'tray-empty'} ${flash ? 'tray-done' : ''}`} data-tray={i} data-cat={cat ?? ''}>
-                <img className={`mascot mood-${mood}`} src={mascotUrl(tray.mascot, mood)} alt={t(`mascot.${tray.mascot}`)} />
+                <Mascot className={`mood-${mood}`} id={tray.mascot} mood={mood} label={t(`mascot.${tray.mascot}`)} />
                 {cat ? (
                   <>
                     <img className="tray-sample" src={spriteUrl(`${cat}-0`)} alt="" />

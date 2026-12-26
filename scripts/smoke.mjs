@@ -249,7 +249,7 @@ async function main() {
       }
       throw new Error('chưa khay nào đầy');
     });
-    if (w === 390) {
+    {
       await step(`${tag} chơi hết màn → thắng`, async () => {
         for (let i = 0; i < 40 && !(await evaluate('__tls.game.over')); i++) await playOne();
         assert((await evaluate('__tls.game.over')) === 'win', 'chưa thắng');
@@ -257,6 +257,12 @@ async function main() {
         await sleep(900);
         await shot(`${tag}-win`);
         assert(await evaluate(`JSON.parse(localStorage.getItem('tls.save')).stars['0']>0`), 'chưa lưu sao');
+        const cut = await evaluate(`(()=>{const m=document.querySelector('.modal-body');return [...m.querySelectorAll('button')].filter(b=>b.scrollWidth>b.clientWidth+1).length})()`);
+        assert(!cut, 'chữ tràn nút kết quả');
+        await click('.modal .stack .btn3d:last-child');
+        await waitFor(`document.querySelectorAll('.floor').length===9`);
+        await sleep(600);
+        await shot(`${tag}-map-stars`);
       });
     }
   }
@@ -329,8 +335,8 @@ async function main() {
       await waitFor(`document.querySelector('.play-btn')`, 5000);
       assert(!(await evaluate(`!!document.querySelector('.intro')`)), 'intro hiện lại');
     });
-    for (const lang of ['en', 'ja', 'de', 'th', 'fr']) {
-      if (w !== 375 && !['en', 'ja'].includes(lang)) continue;
+    for (const lang of ['vi', 'en', 'ja', 'th', 'de', 'fr']) {
+      if (w !== 375 && !['vi', 'en', 'ja', 'th'].includes(lang)) continue;
       await step(`${tag} ?intro=1&lang=${lang}`, async () => {
         await load(`${base}?intro=1&lang=${lang}`, w, h, false);
         await click('.splash');
@@ -441,7 +447,7 @@ async function main() {
   for (const [lang, name] of Object.entries(names)) {
     await step(`?lang=${lang}`, async () => {
       await open(`${base}?debug=1&lang=${lang}`, 375, 667);
-      assert((await evaluate(`document.querySelector('h1').textContent`)) === name, 'sai tiêu đề');
+      assert((await evaluate(`document.querySelector('h1').getAttribute('aria-label')`)) === name, 'sai tiêu đề');
       let bad = await evaluate(layoutProblems);
       if (['vi', 'ja', 'th', 'de'].includes(lang)) await shot(`lang-${lang}-title`);
       await click('.play-btn');
@@ -523,7 +529,7 @@ async function main() {
 
 let fatal = false;
 try {
-  await withTimeout(main(), 'toàn bộ smoke', 540000);
+  await withTimeout(main(), 'toàn bộ smoke', 560000);
 } catch (e) {
   fatal = true;
   console.log('FATAL', e.message);

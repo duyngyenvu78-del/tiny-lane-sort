@@ -114,6 +114,12 @@ const zhTW: TranslationSchema = {
   'intro.text2': '先拿上層，放進對應托盤。',
   'intro.title3': '越整理越明亮',
   'intro.text3': '灰塵散去，花兒綻放。選擇節奏吧。',
+  'logo.line1': '小小街區',
+  'logo.line2': '整理',
+  'intro.bubble1': '你好呀！',
+  'intro.bubble2': '一起整理吧！',
+  'intro.bubble3': '好可愛！',
+  'intro.tapDemo': '點點看！',
 };
 
 export default zhTW;

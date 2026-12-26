@@ -114,6 +114,12 @@ const zhCN: TranslationSchema = {
   'intro.text2': '先拿上层，放进对应托盘。',
   'intro.title3': '越整理越明亮',
   'intro.text3': '灰尘散去，花儿开放。选择节奏吧。',
+  'logo.line1': '小小街区',
+  'logo.line2': '整理',
+  'intro.bubble1': '你好呀！',
+  'intro.bubble2': '一起整理吧！',
+  'intro.bubble3': '好可爱！',
+  'intro.tapDemo': '点点看！',
 };
 
 export default zhCN;

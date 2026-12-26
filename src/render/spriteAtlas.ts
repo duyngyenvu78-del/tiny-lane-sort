@@ -1,13 +1,13 @@
 // 72 vật phẩm Storybook Paper-Craft, vẽ bằng path rồi pre-render một lần vào offscreen canvas.
 import type { CategoryId } from '../game/types';
 
-export const SPRITE_PX = 144;
+export const SPRITE_PX = 160;
 
-export const INK = '#593822';
-const PAPER = '#fff8ea';
-const CLAY = '#d9734a', SAGE = '#6f9c74', SUN = '#f2b949', WOOD = '#a86f43', HONEY = '#d99a55';
-const CREAM = '#fbeecb', SKY = '#86b6c9', NAVY = '#3f5d85', PLUM = '#8a6a9c', RED = '#c2503f';
-const LEAF = '#8fbb62', CHOC = '#7a4a2e', TEAL = '#4f9a94', WHITE = '#fffdf6', GREY = '#a9a39a';
+export const INK = '#492818';
+const PAPER = '#ffffff';
+const CLAY = '#ff7a2f', SAGE = '#44c767', SUN = '#ffc83d', WOOD = '#c07a3e', HONEY = '#f4a44c';
+const CREAM = '#fff0c4', SKY = '#6fd4f7', NAVY = '#4a78d6', PLUM = '#9b7bff', RED = '#ff5b6e';
+const LEAF = '#8ede4e', CHOC = '#8c4f2a', TEAL = '#22c3b6', WHITE = '#fffdf8', GREY = '#c4cfe0';
 
 /** [màu, path] = mảng giấy tô kín; [màu, path, độ dày] = nét vẽ */
 export type Shape = [string, string] | [string, string, number];
@@ -189,13 +189,41 @@ const ART: Record<CategoryId, Shape[][]> = {
   ],
 };
 
+const tones = new Map<string, string>();
+/** bản đậm của một màu hex, ngả ấm (cel shading) */
+function shade(hex: string): string | null {
+  if (hex[0] !== '#' || hex.length !== 7) return null;
+  let out = tones.get(hex);
+  if (!out) {
+    const n = parseInt(hex.slice(1), 16);
+    const f = (v: number, k: number) => Math.round(v * k).toString(16).padStart(2, '0');
+    out = `#${f(n >> 16, 0.88)}${f((n >> 8) & 255, 0.72)}${f(n & 255, 0.68)}`;
+    tones.set(hex, out);
+  }
+  return out;
+}
+
+/** tô 2 tông: nửa đậm lộ ra ở mép dưới-phải */
+export function celFill(ctx: CanvasRenderingContext2D, path: Path2D, color: string, depth = 6) {
+  const dark = shade(color);
+  ctx.fillStyle = dark ?? color;
+  ctx.fill(path);
+  if (!dark) return;
+  ctx.save();
+  ctx.clip(path);
+  ctx.translate(-depth * 0.8, -depth);
+  ctx.fillStyle = color;
+  ctx.fill(path);
+  ctx.restore();
+}
+
 export function drawShapes(ctx: CanvasRenderingContext2D, shapes: Shape[], sticker = true) {
   const paths = shapes.map((s) => new Path2D(s[1]));
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   if (sticker) {
-    // viền giấy cắt: rìa nâu ngoài cùng rồi tới mép giấy kem
-    for (const [color, width] of [[INK, 14], [PAPER, 9]] as const) {
+    // mép die-cut trắng mỏng bọc ngoài viền mực
+    for (const [color, width] of [[PAPER, 14], [INK, 8]] as const) {
       ctx.strokeStyle = color;
       ctx.fillStyle = color;
       shapes.forEach((s, i) => {
@@ -207,16 +235,15 @@ export function drawShapes(ctx: CanvasRenderingContext2D, shapes: Shape[], stick
   }
   shapes.forEach((s, i) => {
     if (s[2] === undefined) {
-      ctx.fillStyle = s[0];
-      ctx.fill(paths[i]);
+      celFill(ctx, paths[i], s[0]);
       ctx.strokeStyle = INK;
-      ctx.lineWidth = 2.6;
+      ctx.lineWidth = 3.4;
       ctx.stroke(paths[i]);
     } else {
-      // nét dày (quai, cán) cũng có viền nâu
+      // nét dày (quai, cán) cũng có viền mực
       if (s[2] >= 5 && s[0] !== INK && s[0] !== WHITE && s[0] !== CREAM) {
         ctx.strokeStyle = INK;
-        ctx.lineWidth = s[2] + 4;
+        ctx.lineWidth = s[2] + 5;
         ctx.stroke(paths[i]);
       }
       ctx.strokeStyle = s[0];
@@ -224,6 +251,76 @@ export function drawShapes(ctx: CanvasRenderingContext2D, shapes: Shape[], stick
       ctx.stroke(paths[i]);
     }
   });
+}
+
+/** vệt bóng hạt đậu trên mảng lớn nhất của món đồ, chỉ tô trong phần đã vẽ */
+function gloss(ctx: CanvasRenderingContext2D, shapes: Shape[]) {
+  let best: { path: Path2D; pts: [number, number][] } | null = null;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  for (const s of shapes) {
+    if (s[2] !== undefined) continue;
+    const path = new Path2D(s[1]);
+    const pts: [number, number][] = [];
+    for (let x = 4; x < 100; x += 4) for (let y = 4; y < 100; y += 4) if (ctx.isPointInPath(path, x, y)) pts.push([x, y]);
+    if (!best || pts.length > best.pts.length) best = { path, pts };
+  }
+  ctx.restore();
+  if (!best || best.pts.length < 6) return;
+  const xs = best.pts.map((p) => p[0]);
+  const ys = best.pts.map((p) => p[1]);
+  const ix = Math.min(...xs) + (Math.max(...xs) - Math.min(...xs)) * 0.26;
+  const iy = Math.min(...ys) + (Math.max(...ys) - Math.min(...ys)) * 0.24;
+  const [x, y] = best.pts.reduce((a, b) => (Math.hypot(b[0] - ix, b[1] - iy) < Math.hypot(a[0] - ix, a[1] - iy) ? b : a));
+  ctx.save();
+  ctx.clip(best.path);
+  ctx.fillStyle = 'rgba(255,255,255,0.72)';
+  ctx.beginPath();
+  ctx.ellipse(x + 1, y + 1, 8, 4.6, -0.75, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(x - 4, y + 10, 2.3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** mặt cười nhỏ cho bánh, đồ uống, trái cây…: [x, y, cỡ] */
+const FACES: Record<string, [number, number, number]> = {
+  'bakery-2': [50, 72, 0.7], 'bakery-3': [51, 56, 1], 'drinks-0': [50, 65, 0.7], 'drinks-1': [48, 42, 0.8],
+  'drinks-2': [51, 64, 0.85], 'drinks-4': [44, 62, 0.6], 'drinks-5': [52, 68, 0.9], 'ceramics-0': [43, 62, 0.9],
+  'ceramics-1': [50, 76, 0.8], 'ceramics-3': [50, 61, 0.65], 'plants-0': [50, 76, 0.7], 'plants-2': [50, 40, 0.65],
+  'plants-5': [50, 57, 0.55], 'sea-0': [50, 58, 0.8], 'tools-5': [52, 70, 0.8], 'lanterns-0': [50, 52, 0.8],
+  'lanterns-2': [50, 53, 0.7], 'lanterns-4': [50, 62, 0.75], 'fruits-0': [50, 62, 1], 'fruits-1': [50, 60, 1],
+  'fruits-3': [50, 56, 0.85], 'sweets-0': [50, 50, 0.7], 'stationery-1': [52, 66, 0.85], 'stationery-4': [50, 66, 0.65],
+};
+
+function face(ctx: CanvasRenderingContext2D, x: number, y: number, k: number) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(k, k);
+  ctx.fillStyle = 'rgba(255,91,110,0.55)';
+  for (const sx of [-1, 1]) {
+    ctx.beginPath();
+    ctx.ellipse(sx * 17, 5, 5.5, 3.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (const sx of [-1, 1]) {
+    ctx.fillStyle = INK;
+    ctx.beginPath();
+    ctx.ellipse(sx * 9, -1, 3.8, 4.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.arc(sx * 9 - 1.2, -3, 1.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2.6;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.arc(0, 3, 4.5, 0.15, Math.PI - 0.15);
+  ctx.stroke();
+  ctx.restore();
 }
 
 const cache = new Map<string, HTMLCanvasElement>();
@@ -244,17 +341,11 @@ export function sprite(id: string): HTMLCanvasElement {
   const k = (SPRITE_PX / 100) * 0.86;
   ctx.translate((SPRITE_PX - 100 * k) / 2, (SPRITE_PX - 100 * k) / 2);
   ctx.scale(k, k);
-  drawShapes(ctx, ART[cat][Number(variant)]);
-  // vân giấy
-  ctx.globalCompositeOperation = 'source-atop';
-  ctx.fillStyle = 'rgba(89,56,34,0.10)';
-  let seed = Number(variant) * 97 + cat.length * 13;
-  for (let i = 0; i < 90; i++) {
-    seed = (seed * 9301 + 49297) % 233280;
-    const x = (seed / 233280) * 100;
-    seed = (seed * 9301 + 49297) % 233280;
-    ctx.fillRect(x, (seed / 233280) * 100, 1.2, 1.2);
-  }
+  const shapes = ART[cat][Number(variant)];
+  drawShapes(ctx, shapes);
+  gloss(ctx, shapes);
+  const f = FACES[id];
+  if (f) face(ctx, ...f);
   cv = canvas;
   cache.set(id, cv);
   return cv;
@@ -267,7 +358,7 @@ export function dimSprite(id: string): HTMLCanvasElement {
   const [canvas, ctx] = blank();
   ctx.drawImage(sprite(id), 0, 0);
   ctx.globalCompositeOperation = 'source-atop';
-  ctx.fillStyle = 'rgba(52,32,20,0.22)';
+  ctx.fillStyle = 'rgba(73,40,24,0.24)';
   ctx.fillRect(0, 0, SPRITE_PX, SPRITE_PX);
   cv = canvas;
   dimCache.set(id, cv);
@@ -279,6 +370,31 @@ export function spriteUrl(id: string): string {
   if (!u) {
     u = sprite(id).toDataURL();
     urlCache.set(id, u);
+  }
+  return u;
+}
+
+const stickers = new Map<string, string>();
+/** sticker viền trắng dày cho intro và nền desktop */
+export function stickerUrl(id: string): string {
+  let u = stickers.get(id);
+  if (!u) {
+    const pad = 12;
+    const [white, w] = blank();
+    w.drawImage(sprite(id), 0, 0);
+    w.globalCompositeOperation = 'source-in';
+    w.fillStyle = '#fff';
+    w.fillRect(0, 0, SPRITE_PX, SPRITE_PX);
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = SPRITE_PX + pad * 2;
+    const g = cv.getContext('2d')!;
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      g.drawImage(white, pad + Math.cos(a) * 9, pad + Math.sin(a) * 9);
+    }
+    g.drawImage(sprite(id), pad, pad);
+    u = cv.toDataURL();
+    stickers.set(id, u);
   }
   return u;
 }

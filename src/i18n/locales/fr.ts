@@ -114,6 +114,12 @@ const fr: TranslationSchema = {
   'intro.text2': 'Prenez le dessus, remplissez le bon plateau.',
   'intro.title3': 'Rangez, tout s’illumine',
   'intro.text3': 'La poussière s’envole. Choisissez votre rythme.',
+  'logo.line1': 'La Petite',
+  'logo.line2': 'Ruelle',
+  'intro.bubble1': 'Coucou !',
+  'intro.bubble2': 'On range !',
+  'intro.bubble3': 'Trop mignon !',
+  'intro.tapDemo': 'Touchez !',
 };
 
 export default fr;

@@ -114,6 +114,12 @@ const en: TranslationSchema = {
   'intro.text2': 'Take the top item first, fill the right tray.',
   'intro.title3': 'Tidy up, light up',
   'intro.text3': 'Dust fades, flowers bloom. Pick your pace.',
+  'logo.line1': 'Tiny Lane',
+  'logo.line2': 'Sort',
+  'intro.bubble1': 'Hi there!',
+  'intro.bubble2': 'Tidy with me!',
+  'intro.bubble3': 'So cute!',
+  'intro.tapDemo': 'Tap it!',
 };
 
 export default en;

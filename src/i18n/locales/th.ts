@@ -114,6 +114,12 @@ const th: TranslationSchema = {
   'intro.text2': 'หยิบชิ้นบนก่อน ใส่ถาดให้ถูก',
   'intro.title3': 'ยิ่งเก็บ ยิ่งสว่าง',
   'intro.text3': 'ฝุ่นจาง ดอกไม้บาน เลือกจังหวะของคุณ',
+  'logo.line1': 'ตรอกจิ๋ว',
+  'logo.line2': 'จัดระเบียบ',
+  'intro.bubble1': 'สวัสดี!',
+  'intro.bubble2': 'มาเก็บกัน!',
+  'intro.bubble3': 'น่ารักจัง!',
+  'intro.tapDemo': 'ลองแตะดู!',
 };
 
 export default th;

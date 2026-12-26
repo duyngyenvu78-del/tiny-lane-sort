@@ -5,21 +5,24 @@ import { drawShapes, INK, type Shape } from './spriteAtlas';
 interface Theme {
   wall: [string, string];
   floor: [string, string];
+  floorStyle: 'checker' | 'plank';
   trim: string;
+  valance: [string, string];
+  rug: [string, string];
   glow: string;
   night: boolean;
 }
 
 export const THEMES: Record<ThemeId, Theme> = {
-  bakery: { wall: ['#ffe9b8', '#fbdc9c'], floor: ['#e2ab6c', '#d79c5d'], trim: '#c4743f', glow: '255,222,130', night: false },
-  grocery: { wall: ['#fbf0d0', '#f1ddac'], floor: ['#d9b27c', '#cda069'], trim: '#6f9c74', glow: '255,230,150', night: false },
-  attic: { wall: ['#f3dfbd', '#e4c696'], floor: ['#b98456', '#ab774b'], trim: '#8a5a36', glow: '255,210,130', night: false },
-  drinkbar: { wall: ['#2c4260', '#3a5478'], floor: ['#8a6a5a', '#7d5e50'], trim: '#f4a24d', glow: '244,162,77', night: true },
-  snacks: { wall: ['#33405f', '#4a4a70'], floor: ['#96705a', '#86624e'], trim: '#c2503f', glow: '244,162,77', night: true },
-  rooftop: { wall: ['#18294a', '#2c4260'], floor: ['#6d6a7c', '#62606f'], trim: '#f4a24d', glow: '255,205,120', night: true },
-  beach: { wall: ['#bfe0d8', '#9fd0c6'], floor: ['#e7c99a', '#dbb985'], trim: '#d9734a', glow: '255,240,180', night: false },
-  workshop: { wall: ['#a9cbb8', '#8db7a2'], floor: ['#c08a5e', '#b27c51'], trim: '#a95a3a', glow: '255,226,160', night: false },
-  keepsake: { wall: ['#cfe0cc', '#afc9b2'], floor: ['#c97f5b', '#bb714f'], trim: '#4f7d68', glow: '255,214,150', night: false },
+  bakery: { wall: ['#ffe680', '#ffd257'], floor: ['#ffd9a0', '#ffc77a'], floorStyle: 'checker', trim: '#ff8a3c', valance: ['#ff7a2f', '#fff3d6'], rug: ['#fff0c4', '#ffab6b'], glow: '255,214,90', night: false },
+  grocery: { wall: ['#c9f2a8', '#a9e58a'], floor: ['#ffd18a', '#f7bd6e'], floorStyle: 'plank', trim: '#2fae5b', valance: ['#44c767', '#f4ffe9'], rug: ['#fffbe0', '#8ede4e'], glow: '255,232,110', night: false },
+  attic: { wall: ['#ffd9b0', '#ffc08a'], floor: ['#e59a58', '#d68a4a'], floorStyle: 'plank', trim: '#b86a35', valance: ['#ff5b6e', '#ffe9d6'], rug: ['#ffe4c2', '#ff8a7a'], glow: '255,196,90', night: false },
+  drinkbar: { wall: ['#3b3fa8', '#5b54c9'], floor: ['#8d6bd1', '#7c5cc0'], floorStyle: 'checker', trim: '#ffb03a', valance: ['#ffb03a', '#ff7a2f'], rug: ['#c9b6ff', '#6a4fc0'], glow: '255,176,58', night: true },
+  snacks: { wall: ['#46368f', '#6a4aa8'], floor: ['#c0704f', '#ad6043'], floorStyle: 'plank', trim: '#ff5b6e', valance: ['#ff5b6e', '#ffd25a'], rug: ['#ffcf9a', '#d85a6a'], glow: '255,170,70', night: true },
+  rooftop: { wall: ['#1d2670', '#3b47a8'], floor: ['#6f74b8', '#6166a8'], floorStyle: 'checker', trim: '#ffc83d', valance: ['#7b6dff', '#b3a9ff'], rug: ['#b9c0f2', '#565ca8'], glow: '255,214,120', night: true },
+  beach: { wall: ['#8fe6ff', '#5fd2f2'], floor: ['#ffe2a6', '#f8d288'], floorStyle: 'plank', trim: '#ff7a2f', valance: ['#3ec6f5', '#ffffff'], rug: ['#fff7da', '#3ec6f5'], glow: '255,244,160', night: false },
+  workshop: { wall: ['#8ff0d2', '#63dcb8'], floor: ['#f0a868', '#e09656'], floorStyle: 'plank', trim: '#d8622c', valance: ['#ffc83d', '#fff6d8'], rug: ['#e6fff6', '#22c3b6'], glow: '255,222,130', night: false },
+  keepsake: { wall: ['#b8f3e0', '#8fe3c8'], floor: ['#ff9f78', '#f28a62'], floorStyle: 'checker', trim: '#1fa58a', valance: ['#22c3b6', '#eafff8'], rug: ['#fff1e0', '#3fcfa8'], glow: '255,210,130', night: false },
 };
 
 /** vùng thế giới được vẽ (rộng hơn 360×470 để lấp hết canvas khi màn hình dài/rộng) */
@@ -106,51 +109,119 @@ export function drawRoomStatic(g: CanvasRenderingContext2D, id: ThemeId) {
   g.fillStyle = 'rgba(255,248,234,0.10)';
   for (let x = R.x; x < R.x + R.w; x += 44) g.fillRect(x, R.y, 20, WALL_H - R.y);
 
-  g.fillStyle = th.floor[0];
-  g.fillRect(R.x, WALL_H, R.w, R.y + R.h - WALL_H);
-  // gạch hình thoi nghiêng 2:1 (isometric)
+  floor(g, th);
+  // len chân tường
+  g.fillStyle = th.trim;
+  g.fillRect(R.x, WALL_H - 10, R.w, 14);
+  g.fillStyle = 'rgba(255,255,255,0.45)';
+  g.fillRect(R.x, WALL_H - 8, R.w, 3);
+  g.fillStyle = INK;
+  g.fillRect(R.x, WALL_H + 4, R.w, 3);
+  g.fillStyle = 'rgba(73,40,24,0.18)';
+  g.fillRect(R.x, WALL_H + 7, R.w, 10);
+
+  drawShapes(g, PROPS[id], false);
+  valance(g, th);
+  rug(g, th);
+  plant(g, -22, 168, 1.25, '#ff7a2f');
+  plant(g, 384, 170, 1.15, '#3ec6f5');
+}
+
+function floor(g: CanvasRenderingContext2D, th: Theme) {
+  const R = ROOM_RECT;
+  const bottom = R.y + R.h;
   g.save();
   g.beginPath();
-  g.rect(R.x, WALL_H, R.w, R.y + R.h - WALL_H);
+  g.rect(R.x, WALL_H, R.w, bottom - WALL_H);
   g.clip();
-  const tw = 80;
-  const th2 = 40;
+  g.fillStyle = th.floor[0];
+  g.fillRect(R.x, WALL_H, R.w, bottom - WALL_H);
   g.fillStyle = th.floor[1];
-  for (let row = 0, y = WALL_H; y < R.y + R.h; row++, y += th2 / 2) {
-    for (let x = R.x + (row % 2 ? tw / 2 : 0); x < R.x + R.w; x += tw) {
-      if (Math.floor((x - R.x) / tw) % 2 !== row % 2) continue;
-      g.beginPath();
-      g.moveTo(x, y - th2 / 2);
-      g.lineTo(x + tw / 2, y);
-      g.lineTo(x, y + th2 / 2);
-      g.lineTo(x - tw / 2, y);
-      g.closePath();
-      g.fill();
+  if (th.floorStyle === 'checker') {
+    // ô cờ thoi 2:1
+    for (let row = 0, y = WALL_H; y < bottom + 24; row++, y += 24) {
+      for (let x = R.x + (row % 2 ? 48 : 0); x < R.x + R.w + 96; x += 96) {
+        g.beginPath();
+        g.moveTo(x, y - 24);
+        g.lineTo(x + 48, y);
+        g.lineTo(x, y + 24);
+        g.lineTo(x - 48, y);
+        g.fill();
+      }
+    }
+  } else {
+    // ván gỗ sáng, mối nối so le
+    for (let row = 0, y = WALL_H; y < bottom; row++, y += 38) {
+      g.fillStyle = th.floor[row % 2];
+      g.fillRect(R.x, y, R.w, 38);
+      g.fillStyle = 'rgba(255,255,255,0.3)';
+      g.fillRect(R.x, y + 3, R.w, 2.5);
+      g.fillStyle = 'rgba(73,40,24,0.22)';
+      g.fillRect(R.x, y + 36, R.w, 2);
+      for (let x = R.x + ((row * 67) % 150); x < R.x + R.w; x += 150) g.fillRect(x, y, 2.5, 38);
     }
   }
   g.restore();
-  // len chân tường
-  g.fillStyle = th.trim;
-  g.fillRect(R.x, WALL_H - 9, R.w, 12);
-  g.fillStyle = INK;
-  g.fillRect(R.x, WALL_H + 3, R.w, 2.5);
-  g.fillStyle = 'rgba(89,56,34,0.16)';
-  g.fillRect(R.x, WALL_H + 5.5, R.w, 9);
+}
 
-  drawShapes(g, PROPS[id], false);
-
-  // thảm giữa phòng, nghiêng theo phối cảnh
-  g.fillStyle = 'rgba(251,244,228,0.34)';
-  g.strokeStyle = 'rgba(89,56,34,0.35)';
+/** rèm mái lượn sóng hai màu */
+function valance(g: CanvasRenderingContext2D, th: Theme) {
+  const R = ROOM_RECT;
   g.lineWidth = 3;
-  g.beginPath();
-  g.moveTo(50, 190);
-  g.lineTo(340, 176);
-  g.lineTo(312, 372);
-  g.lineTo(20, 386);
-  g.closePath();
-  g.fill();
-  g.stroke();
+  g.strokeStyle = INK;
+  for (let i = 0, x = R.x; x < R.x + R.w; i++, x += 40) {
+    g.fillStyle = th.valance[i % 2];
+    g.beginPath();
+    g.moveTo(x, -52);
+    g.lineTo(x + 40, -52);
+    g.lineTo(x + 40, -14);
+    g.arc(x + 20, -14, 20, 0, Math.PI);
+    g.closePath();
+    g.fill();
+    g.stroke();
+  }
+  g.fillStyle = th.trim;
+  g.fillRect(R.x, -62, R.w, 14);
+  g.strokeRect(R.x, -62, R.w, 14);
+}
+
+/** thảm tròn viền chấm */
+function rug(g: CanvasRenderingContext2D, th: Theme) {
+  const disc = (rx: number, ry: number, fill: string) => {
+    g.fillStyle = fill;
+    g.beginPath();
+    g.ellipse(180, 284, rx, ry, 0, 0, Math.PI * 2);
+    g.fill();
+  };
+  g.save();
+  g.globalAlpha = 0.62;
+  disc(162, 112, th.rug[1]);
+  disc(146, 98, th.rug[0]);
+  disc(96, 62, th.rug[1]);
+  disc(82, 52, th.rug[0]);
+  g.globalAlpha = 0.9;
+  g.fillStyle = '#fff';
+  for (let i = 0; i < 28; i++) {
+    const a = (i / 28) * Math.PI * 2;
+    g.beginPath();
+    g.arc(180 + Math.cos(a) * 154, 284 + Math.sin(a) * 105, 3.4, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.restore();
+}
+
+function plant(g: CanvasRenderingContext2D, x: number, y: number, k: number, pot: string) {
+  g.save();
+  g.translate(x, y);
+  g.scale(k, k);
+  drawShapes(g, [
+    ['#44c767', 'M0 6Q-34 0-30-30Q-4-28 0 6Z'],
+    ['#44c767', 'M0 6Q34 0 30-30Q4-28 0 6Z'],
+    ['#8ede4e', 'M0 8Q-22-24 0-52Q22-24 0 8Z'],
+    [pot, 'M-20 4H20L14 34Q0 40-14 34Z'],
+    ['#fff0c4', 'M-23-1H23V10H-23Z'],
+  ], false);
+  g.restore();
 }
 
 const FLOWERS = [[22, 162], [338, 168], [14, 300], [346, 292], [150, 458], [214, 462]];
@@ -172,13 +243,14 @@ export function drawRoomMood(g: CanvasRenderingContext2D, id: ThemeId, clean: nu
       g.fillRect(x - 150, y - 150, 300, 300);
     }
   } else {
-    g.fillStyle = `rgba(${th.glow},${(0.05 + clean * 0.22) * pulse})`;
-    for (const x of [-10, 110, 250]) {
+    for (const [i, x] of [-30, 96, 236].entries()) {
+      const wide = i === 1 ? 70 : 44;
+      g.fillStyle = `rgba(255,255,235,${(0.05 + clean * 0.2) * pulse})`;
       g.beginPath();
       g.moveTo(x, -60);
-      g.lineTo(x + 46, -60);
-      g.lineTo(x + 190, 520);
-      g.lineTo(x + 80, 520);
+      g.lineTo(x + wide, -60);
+      g.lineTo(x + wide + 170, 520);
+      g.lineTo(x + 100, 520);
       g.closePath();
       g.fill();
     }
@@ -207,8 +279,51 @@ export function drawRoomMood(g: CanvasRenderingContext2D, id: ThemeId, clean: nu
     g.fill();
   });
 
+  if (th.night) {
+    // dây đèn nhấp nháy
+    g.strokeStyle = INK;
+    g.lineWidth = 2;
+    g.beginPath();
+    for (let x = -20; x < 380; x += 100) {
+      g.moveTo(x, 4);
+      g.quadraticCurveTo(x + 50, 34, x + 100, 4);
+    }
+    g.stroke();
+    for (let i = 0; i < 16; i++) {
+      const x = -8 + i * 25;
+      const u = ((x + 20) % 100) / 100;
+      const y = 4 + 60 * u * (1 - u) + 6;
+      const on = 0.55 + 0.45 * Math.sin(time / 300 + i * 1.7);
+      g.fillStyle = `rgba(255,214,90,${on * 0.35})`;
+      g.beginPath();
+      g.arc(x, y, 10, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = ['#ffc83d', '#ff7a2f', '#3ec6f5', '#ff5b6e'][i % 4];
+      g.beginPath();
+      g.arc(x, y, 4.2, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+
+  // lấp lánh càng sạch càng nhiều
+  const sparkles = Math.floor(clean * 12);
+  g.fillStyle = '#fff';
+  for (let i = 0; i < sparkles; i++) {
+    const x = (i * 131 + 30) % 340 + 8;
+    const y = (i * 97 + 60) % 420 + 10;
+    const k = Math.max(0, Math.sin(time / 420 + i * 2.3)) * 8;
+    if (k < 0.6) continue;
+    g.beginPath();
+    g.moveTo(x, y - k);
+    g.quadraticCurveTo(x, y, x + k, y);
+    g.quadraticCurveTo(x, y, x, y + k);
+    g.quadraticCurveTo(x, y, x - k, y);
+    g.quadraticCurveTo(x, y, x, y - k);
+    g.fill();
+  }
+
   if (dirt > 0.01) {
-    g.fillStyle = `rgba(92,82,74,${0.2 * dirt})`;
+    g.fillStyle = `rgba(90,84,110,${0.2 * dirt})`;
     g.fillRect(ROOM_RECT.x, ROOM_RECT.y, ROOM_RECT.w, ROOM_RECT.h);
     // mạng nhện góc
     g.strokeStyle = `rgba(255,250,240,${0.6 * dirt})`;

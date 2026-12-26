@@ -114,6 +114,12 @@ const ja: TranslationSchema = {
   'intro.text2': '上の物から取って、合うトレイへ。',
   'intro.title3': '片づくほど明るく',
   'intro.text3': 'ほこりが消え、花が咲く。ペースを選ぼう。',
+  'logo.line1': 'ちいさな路地',
+  'logo.line2': 'の片づけ',
+  'intro.bubble1': 'こんにちは！',
+  'intro.bubble2': '一緒に片づけよ！',
+  'intro.bubble3': 'かわいい！',
+  'intro.tapDemo': 'タッチしてみて！',
 };
 
 export default ja;

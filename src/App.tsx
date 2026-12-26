@@ -5,6 +5,7 @@ import { BUILDINGS, DESIGNED_LEVELS } from './game/buildings';
 import { clearSave, defaultSave, loadSave, writeSave } from './game/storage';
 import type { SaveData } from './game/types';
 import { useI18n } from './i18n';
+import { Backdrop } from './ui/Backdrop';
 import { BuildingMap, isUnlocked } from './ui/BuildingMap';
 import { IntroScreen } from './ui/IntroScreen';
 import { LanguageModal } from './ui/LanguageModal';
@@ -71,6 +72,7 @@ export function App() {
 
   return (
     <div className="stage" data-building={building}>
+      <Backdrop building={building} />
       <div className="frame">
         {screen.name === 'splash' && <SplashScreen onDone={() => setScreen(forceIntro || !save.hasSeenIntro ? { name: 'intro' } : { name: 'title' })} />}
         {screen.name === 'intro' && (

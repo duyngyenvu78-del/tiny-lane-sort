@@ -1,79 +1,248 @@
-// 6 mascot nguyên bản, 4 biểu cảm.
+// 6 mascot chibi nguyên bản: đầu tròn to, mắt long lanh biết chớp, tai/đuôi nhún theo sin(t).
 import type { MascotId, Mood } from '../game/types';
-import { drawShapes, INK, type Shape } from './spriteAtlas';
+import { celFill, INK } from './spriteAtlas';
 
-const c = (x: number, y: number, r: number) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
+const TAU = Math.PI * 2;
 
-interface Design {
-  back: Shape[];
-  front: Shape[];
-  eyeY: number;
+function oval(x: number, y: number, rx: number, ry: number, rot = 0) {
+  const p = new Path2D();
+  p.ellipse(x, y, rx, ry, rot, 0, TAU);
+  return p;
 }
 
-const DESIGNS: Record<MascotId, Design> = {
-  // Cáo Mây: cáo lông trắng mây, tai đất nung, đội cụm mây
+function part(g: CanvasRenderingContext2D, path: Path2D, color: string, depth = 5, line = 3.4) {
+  celFill(g, path, color, depth);
+  g.strokeStyle = INK;
+  g.lineWidth = line;
+  g.stroke(path);
+}
+
+function flat(g: CanvasRenderingContext2D, path: Path2D, color: string) {
+  g.fillStyle = color;
+  g.fill(path);
+}
+
+function line(g: CanvasRenderingContext2D, d: string, width = 3, color = INK) {
+  g.strokeStyle = color;
+  g.lineWidth = width;
+  g.stroke(new Path2D(d));
+}
+
+/** xoay quanh gốc tai/đuôi */
+function around(g: CanvasRenderingContext2D, x: number, y: number, a: number, draw: () => void) {
+  g.save();
+  g.translate(x, y);
+  g.rotate(a);
+  g.translate(-x, -y);
+  draw();
+  g.restore();
+}
+
+interface Look {
+  head: string;
+  paw: string;
+  behind(g: CanvasRenderingContext2D, sway: number): void;
+  face?(g: CanvasRenderingContext2D): void;
+  top?(g: CanvasRenderingContext2D, sway: number): void;
+  beak?: boolean;
+}
+
+const LOOKS: Record<MascotId, Look> = {
+  // Cáo Mây
   fox: {
-    back: [['#d9734a', 'M16 46L18 8L44 28Z'], ['#d9734a', 'M84 46L82 8L56 28Z'], ['#fff3dc', 'M12 52Q16 26 50 26Q84 26 88 52L96 68L76 70Q66 88 50 90Q34 88 24 70L4 68Z']],
-    front: [['#e8915f', 'M24 44Q34 30 50 42Q66 30 76 44Q64 46 60 56L50 48L40 56Q36 46 24 44Z'], ['#dceaf0', 'M32 24Q28 12 42 14Q50 2 60 14Q74 12 68 26Q50 32 32 24Z'], [INK, c(50, 68, 4.5)]],
-    eyeY: 57,
+    head: '#fff4e2',
+    paw: '#ff8a3c',
+    behind(g, sway) {
+      around(g, 76, 82, sway * 2, () => part(g, new Path2D('M70 82Q98 86 96 60Q106 68 100 86Q90 100 70 92Z'), '#ff8a3c'));
+      for (const s of [-1, 1]) {
+        around(g, 50 + s * 24, 34, s * sway, () => {
+          part(g, new Path2D(`M${50 + s * 36} 46Q${50 + s * 40} 10 ${50 + s * 32} 6Q${50 + s * 18} 12 ${50 + s * 8} 30Z`), '#ff8a3c');
+          flat(g, new Path2D(`M${50 + s * 30} 34L${50 + s * 30} 16L${50 + s * 18} 28Z`), '#ffd0b0');
+        });
+      }
+    },
+    face(g) {
+      flat(g, new Path2D('M19 46Q28 24 50 40Q72 24 81 46Q68 42 60 56Q50 46 40 56Q32 42 19 46Z'), '#ff9d52');
+    },
+    top(g, sway) {
+      around(g, 50, 26, sway * 0.6, () => part(g, new Path2D('M34 28Q28 16 41 16Q45 4 57 12Q70 8 68 21Q76 30 62 31Q50 35 34 28Z'), '#d6f2ff', 4, 3));
+    },
   },
-  // Mèo Bột: mèo kem đội mũ bếp, má dính bột
+  // Mèo Bột
   cat: {
-    back: [['#f1d29a', 'M16 52L16 14L44 32Z'], ['#f1d29a', 'M84 52L84 14L56 32Z'], ['#f6dfae', c(50, 58, 34)]],
-    front: [['#fffdf6', 'M32 36V24Q20 20 28 10Q36 4 42 10Q50 0 60 9Q74 6 74 18Q74 24 68 24V36Z'], [INK, 'M46 68l4 4l4-4Z'], [INK, 'M20 64l14 3 M20 74l14-2 M80 64l-14 3 M80 74l-14-2', 2], ['#fffdf6', c(70, 74, 5)]],
-    eyeY: 58,
+    head: '#ffe0a3',
+    paw: '#ffd07a',
+    behind(g, sway) {
+      around(g, 74, 84, sway * 2.4, () => {
+        line(g, 'M70 86Q98 92 94 64', 14);
+        line(g, 'M70 86Q98 92 94 64', 8, '#ffd07a');
+      });
+      for (const s of [-1, 1]) {
+        around(g, 50 + s * 24, 36, s * sway, () => {
+          part(g, new Path2D(`M${50 + s * 36} 48L${50 + s * 33} 14Q${50 + s * 29} 9 ${50 + s * 22} 16L${50 + s * 7} 30Z`), '#ffd07a');
+          flat(g, new Path2D(`M${50 + s * 31} 36L${50 + s * 30} 19L${50 + s * 18} 29Z`), '#ffab9c');
+        });
+      }
+    },
+    face(g) {
+      line(g, 'M10 58l13 2 M10 68l13-2 M90 58l-13 2 M90 68l-13-2', 2.4);
+      flat(g, oval(72, 71, 5, 3.5, 0.4), '#fff');
+    },
+    top(g, sway) {
+      around(g, 50, 30, sway * 0.7, () => part(g, new Path2D('M36 30V21Q24 18 31 9Q38 2 44 8Q50-2 59 7Q72 3 73 13Q74 20 64 21V30Q50 35 36 30Z'), '#ffffff', 4, 3));
+    },
   },
-  // Thỏ Nắng: thỏ vàng nắng, có vầng nắng trên đầu
+  // Thỏ Nắng
   bunny: {
-    back: [['#f7cf6b', 'M28 44Q12 4 30 4Q46 6 44 40Z'], ['#f7cf6b', 'M72 44Q88 4 70 4Q54 6 56 40Z'], ['#d9734a', 'M30 36Q22 14 30 12Q38 14 38 34Z'], ['#d9734a', 'M70 36Q78 14 70 12Q62 14 62 34Z'], ['#fbdc86', c(50, 62, 32)]],
-    front: [['#f2a13a', c(50, 37, 8)], ['#f2a13a', 'M50 22v4 M36 37h4 M60 37h4 M40 27l3 3 M60 27l-3 3', 3], [INK, c(50, 68, 3.5)], ['#fffdf6', 'M45 76h10v8H45Z']],
-    eyeY: 59,
+    head: '#ffe066',
+    paw: '#ffd43d',
+    behind(g, sway) {
+      for (const s of [-1, 1]) {
+        around(g, 50 + s * 16, 36, s * (0.12 + sway * 1.8), () => {
+          part(g, oval(50 + s * 18, 20, 10.5, 24, s * 0.12), '#ffd43d');
+          flat(g, oval(50 + s * 18, 20, 4.8, 16, s * 0.12), '#ff9d8a');
+        });
+      }
+    },
+    top(g) {
+      line(g, 'M50 24v-5 M39 27l-4-3 M61 27l4-3', 3, '#ff7a2f');
+      part(g, oval(50, 34, 7, 7), '#ffa02e', 3, 2.4);
+    },
   },
-  // Gấu Trà: gấu nâu đội lá trà, mõm kem
+  // Gấu Trà
   bear: {
-    back: [['#a86f43', c(22, 30, 15)], ['#a86f43', c(78, 30, 15)], ['#e8b98a', c(22, 30, 7)], ['#e8b98a', c(78, 30, 7)], ['#b97f50', c(50, 56, 36)]],
-    front: [['#f3dcb6', c(50, 70, 17)], [INK, c(50, 63, 5)], ['#6f9c74', 'M50 24Q34 2 18 14Q28 32 50 24Q56 4 74 8Q72 28 50 24Z'], [INK, 'M50 24Q40 16 28 16', 2]],
-    eyeY: 50,
+    head: '#e09a5c',
+    paw: '#c98248',
+    behind(g, sway) {
+      for (const s of [-1, 1]) {
+        around(g, 50 + s * 22, 36, s * sway, () => {
+          part(g, oval(50 + s * 27, 30, 14, 14), '#c98248');
+          flat(g, oval(50 + s * 27, 30, 7, 7), '#ffcfa3');
+        });
+      }
+    },
+    face(g) {
+      flat(g, oval(50, 71, 17, 13), '#fff0d6');
+    },
+    top(g, sway) {
+      around(g, 50, 28, sway * 2, () => {
+        part(g, new Path2D('M50 27Q34 6 20 15Q28 33 50 27Z'), '#44c767', 4, 3);
+        part(g, new Path2D('M50 27Q58 4 76 9Q74 30 50 27Z'), '#8ede4e', 4, 3);
+      });
+    },
   },
-  // Cú Sách: cú tím xám đeo kính tròn
+  // Cú Sách
   owl: {
-    back: [['#8a6a9c', 'M14 18L34 26Q50 20 66 26L86 18L84 46Q90 88 50 92Q10 88 16 46Z']],
-    front: [['#f3e4c4', 'M28 66Q50 56 72 66Q70 88 50 88Q30 88 28 66Z'], ['#fbf4e4', c(34, 46, 15)], ['#fbf4e4', c(66, 46, 15)], ['#f2b949', 'M43 58h14L50 70Z'], ['#593822', 'M49 44h2', 4], ['#8a6a9c', 'M40 74l5 5l5-5l5 5l5-5', 2.5]],
-    eyeY: 46,
+    head: '#9b7bff',
+    paw: '#ffc83d',
+    beak: true,
+    behind(g, sway) {
+      for (const s of [-1, 1]) {
+        around(g, 50 + s * 26, 34, s * sway, () => part(g, new Path2D(`M${50 + s * 36} 46L${50 + s * 36} 12Q${50 + s * 22} 20 ${50 + s * 10} 28Z`), '#7b5fe6'));
+        around(g, 50 + s * 34, 62, -s * sway * 2, () => part(g, oval(50 + s * 38, 72, 9, 17, -s * 0.35), '#7b5fe6'));
+      }
+    },
+    face(g) {
+      flat(g, oval(33, 55, 15, 16), '#fff6e0');
+      flat(g, oval(67, 55, 15, 16), '#fff6e0');
+    },
+    top(g) {
+      g.strokeStyle = INK;
+      g.lineWidth = 2.6;
+      g.stroke(oval(33, 55, 14, 14));
+      g.stroke(oval(67, 55, 14, 14));
+      line(g, 'M47 52q3-3 6 0', 2.6);
+    },
   },
-  // Vịt Sương: vịt xanh sương đội mũ mưa
+  // Vịt Sương
   duck: {
-    back: [['#cfe4de', c(50, 58, 34)]],
-    front: [['#4f9a94', 'M16 40Q20 10 50 10Q80 10 84 40L94 46Q50 30 6 46Z'], ['#f2b949', 'M32 68Q50 58 68 68Q64 82 50 82Q36 82 32 68Z'], [INK, 'M34 70Q50 76 66 70', 2.2], ['#86b6c9', 'M84 56q8 11 0 14q-8-3 0-14Z']],
-    eyeY: 54,
+    head: '#c6f3e6',
+    paw: '#ffc83d',
+    beak: true,
+    behind(g, sway) {
+      for (const s of [-1, 1]) around(g, 50 + s * 32, 66, -s * sway * 2.5, () => part(g, oval(50 + s * 38, 72, 9, 15, -s * 0.5), '#9fe3d2'));
+    },
+    top(g, sway) {
+      around(g, 50, 36, sway * 0.6, () => {
+        part(g, new Path2D('M19 39Q20 7 50 7Q80 7 81 39L95 45Q50 27 5 45Z'), '#22c3b6', 5, 3.2);
+        flat(g, oval(34, 18, 7, 3.5, -0.6), 'rgba(255,255,255,0.7)');
+      });
+    },
   },
 };
 
-export function drawMascot(ctx: CanvasRenderingContext2D, id: MascotId, mood: Mood, x: number, y: number, size: number) {
-  const d = DESIGNS[id];
-  ctx.save();
-  ctx.translate(x - size / 2, y - size / 2);
-  ctx.scale(size / 100, size / 100);
-  ctx.translate(5, 5);
-  ctx.scale(0.9, 0.9);
-  drawShapes(ctx, d.back);
-  drawShapes(ctx, d.front, false);
-  const face: Shape[] = [];
-  const ey = d.eyeY;
-  for (const ex of [34, 66]) {
-    if (mood === 'happy' || mood === 'cheer') face.push([INK, `M${ex - 7} ${ey + 2}q7 -10 14 0`, 4]);
-    else face.push([INK, c(ex, ey, mood === 'impatient' ? 3.5 : 4.5)]);
-    face.push(['rgba(217,90,70,0.45)', c(ex < 50 ? 24 : 76, ey + 12, 6)]);
+/** time = 0: hình tĩnh (mắt mở) */
+export function drawMascot(g: CanvasRenderingContext2D, id: MascotId, mood: Mood, x: number, y: number, size: number, time = 0) {
+  const look = LOOKS[id];
+  const phase = id.charCodeAt(0) * 137 + id.charCodeAt(1) * 53;
+  const sway = time ? Math.sin(time / (mood === 'cheer' ? 110 : 380) + phase) * (mood === 'cheer' ? 0.14 : 0.06) : 0;
+  const blink = time > 0 && (time + phase) % 3400 < 130;
+  const joy = mood === 'happy' || mood === 'cheer';
+  g.save();
+  g.translate(x - size / 2, y - size / 2);
+  g.scale(size / 100, size / 100);
+  g.translate(50, 52);
+  g.scale(0.9, 0.9);
+  g.translate(-50, -52);
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+
+  // mép sticker trắng quanh đầu
+  g.strokeStyle = '#fff';
+  g.lineWidth = 11;
+  g.stroke(oval(50, 58, 39, 34));
+  look.behind(g, sway);
+  const head = oval(50, 58, 39, 34);
+  part(g, head, look.head, 7, 3.8);
+  look.face?.(g);
+  flat(g, oval(31, 37, 9, 5, -0.6), 'rgba(255,255,255,0.65)');
+
+  const eyeY = 55;
+  const puff = mood === 'impatient' ? 1.45 : 1;
+  for (const s of [-1, 1]) {
+    const ex = 50 + s * 17;
+    flat(g, oval(50 + s * 27, 68, 7.5 * puff, 4.8 * puff), 'rgba(255,105,120,0.6)');
+    if (joy) line(g, `M${ex - 7} ${eyeY + 3}q7-11 14 0`, 4.2);
+    else if (blink) line(g, `M${ex - 6} ${eyeY}q6 4 12 0`, 3.4);
+    else {
+      flat(g, oval(ex, eyeY, 6.4, 7.8), INK);
+      flat(g, oval(ex - 2, eyeY - 3, 2.8, 2.8), '#fff');
+      flat(g, oval(ex + 2.4, eyeY + 3.2, 1.3, 1.3), '#fff');
+    }
   }
-  if (mood === 'impatient') {
-    face.push([INK, `M26 ${ey - 12}l14 5 M74 ${ey - 12}l-14 5`, 3.5], ['#86b6c9', `M86 ${ey - 24}q9 12 0 16q-9 -4 0 -16Z`]);
+  if (mood === 'impatient') line(g, 'M24 42l14 4 M76 42l-14 4', 3.4);
+
+  if (look.beak) {
+    if (mood === 'cheer') {
+      part(g, new Path2D('M36 68Q50 92 64 68Z'), '#ff7a2f', 3, 2.8);
+      part(g, new Path2D('M36 68Q50 56 64 68Q50 74 36 68Z'), '#ffc83d', 3, 2.8);
+    } else {
+      part(g, new Path2D('M37 68Q50 58 63 68Q58 79 50 79Q42 79 37 68Z'), '#ffc83d', 4, 2.8);
+      line(g, 'M39 69Q50 73 61 69', 2);
+    }
+  } else {
+    flat(g, oval(50, 65, 3.6, 2.7), INK);
+    if (mood === 'cheer') {
+      part(g, new Path2D('M39 70Q50 72 61 70Q60 86 50 86Q40 86 39 70Z'), '#8c2f2f', 0, 2.8);
+      flat(g, oval(50, 81, 6, 3.6), '#ff8a94');
+    } else if (mood === 'happy') {
+      part(g, new Path2D('M42 70Q50 72 58 70Q56 80 50 80Q44 80 42 70Z'), '#ff5b6e', 0, 2.6);
+    } else if (mood === 'impatient') line(g, 'M43 74q3.5-4 7 0t7 0', 2.8);
+    else line(g, 'M41 69q4.5 6.5 9 0q4.5 6.5 9 0', 2.8);
   }
-  if (mood === 'cheer') face.push(['#f2b949', 'M8 14l4 9l9 3l-9 4l-4 9l-3-9l-9-4l9-3Z M92 10l3 7l7 2l-7 3l-3 7l-3-7l-7-3l7-2Z']);
-  drawShapes(ctx, face, false);
-  if (mood === 'cheer' || mood === 'happy') {
-    if (id !== 'duck' && id !== 'owl') drawShapes(ctx, [['#c2503f', 'M43 76q7 12 14 0Z']], false);
+  look.top?.(g, sway);
+
+  // hai bàn tay tròn
+  for (const s of [-1, 1]) {
+    const lift = mood === 'cheer' ? 14 + Math.sin(time / 90 + s) * 3 : 0;
+    part(g, oval(50 + s * (mood === 'cheer' ? 39 : 22), 90 - lift, 9, 7.5), look.paw, 3, 3);
   }
-  ctx.restore();
+  if (mood === 'impatient') part(g, new Path2D('M87 24q10 13 0 17q-10-4 0-17Z'), '#6fd4f7', 3, 2.4);
+  if (mood === 'cheer') {
+    part(g, new Path2D('M9 16l4 8l9 3l-9 4l-4 9l-3-9l-9-4l9-3Z'), '#ffc83d', 0, 2.2);
+    part(g, new Path2D('M92 6l3 7l7 2l-7 3l-3 7l-3-7l-7-3l7-2Z'), '#ffc83d', 0, 2.2);
+  }
+  g.restore();
 }
 
 const urls = new Map<string, string>();
@@ -83,8 +252,8 @@ export function mascotUrl(id: MascotId, mood: Mood): string {
   let u = urls.get(key);
   if (!u) {
     const cv = document.createElement('canvas');
-    cv.width = cv.height = 128;
-    drawMascot(cv.getContext('2d')!, id, mood, 64, 64, 128);
+    cv.width = cv.height = 160;
+    drawMascot(cv.getContext('2d')!, id, mood, 80, 80, 160);
     u = cv.toDataURL();
     urls.set(key, u);
   }

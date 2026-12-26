@@ -114,6 +114,12 @@ const es: TranslationSchema = {
   'intro.text2': 'Toma lo de arriba y llena la bandeja.',
   'intro.title3': 'Ordena y brilla',
   'intro.text3': 'Adiós polvo, salen flores. Elige tu ritmo.',
+  'logo.line1': 'El Barrio',
+  'logo.line2': 'Diminuto',
+  'intro.bubble1': '¡Hola!',
+  'intro.bubble2': '¡A ordenar!',
+  'intro.bubble3': '¡Qué lindo!',
+  'intro.tapDemo': '¡Tócalo!',
 };
 
 export default es;

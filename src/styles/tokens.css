@@ -1,34 +1,38 @@
+/* Sunny Toybox Pop */
 :root {
-  --paper: #fbf4e4;
-  --paper-2: #f3e6c8;
-  --wood: #6e472b;
-  --edge: #593822;
-  --clay: #d9734a;
-  --sage: #6f9c74;
-  --sun: #f2b949;
+  --ink: #492818;
+  --paper: #fffaf0;
+  --paper-2: #ffedc4;
+  --mango: #ffc83d;
+  --orange: #ff7a2f;
+  --sky: #3ec6f5;
+  --mint: #44c767;
+  --berry: #ff5b6e;
+  --grape: #7b6dff;
+  --wood: #c07a3e;
 
   --u: 1;
   --sp-1: calc(4px * var(--u));
   --sp-2: calc(8px * var(--u));
   --sp-3: calc(12px * var(--u));
   --sp-4: calc(18px * var(--u));
-  --r-s: calc(10px * var(--u));
-  --r-m: calc(16px * var(--u));
-  --r-l: calc(24px * var(--u));
-
-  --shadow-soft: 0 3px 8px rgba(89, 56, 34, 0.22);
-  --shadow-3d: 0 4px 0 var(--edge);
+  --r-s: calc(13px * var(--u));
+  --r-m: calc(19px * var(--u));
+  --r-l: calc(30px * var(--u));
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-l: env(safe-area-inset-left, 0px);
   --safe-r: env(safe-area-inset-right, 0px);
 
-  --font: 'Nunito', 'Quicksand', system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'PingFang SC',
+  --font: 'Nunito', ui-rounded, system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'PingFang SC',
     'Hiragino Sans', 'Apple SD Gothic Neo', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans Thai', 'Thonburi', sans-serif;
+  --display: 'Baloo 2', 'Fredoka', 'Nunito', ui-rounded, system-ui, 'PingFang SC', 'Hiragino Maru Gothic ProN',
+    'Apple SD Gothic Neo', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans Thai', 'Thonburi', sans-serif;
 }
 
-/* không khí ánh sáng theo tòa tiệm: sáng / đêm / chiều biển */
-[data-building='0'] { --sky-1: #ffe9b4; --sky-2: #f3c27a; --bokeh: 255, 245, 200; --hud: #fbf4e4; }
-[data-building='1'] { --sky-1: #2c4260; --sky-2: #16233a; --bokeh: 244, 162, 77; --hud: #f6e6cb; }
-[data-building='2'] { --sky-1: #a9d3c4; --sky-2: #c9805c; --bokeh: 255, 236, 190; --hud: #eef2e2; }
+/* không khí ánh sáng theo tòa tiệm */
+[data-building='0'] { --sky-1: #7fe0ff; --sky-2: #ffd257; --ray: rgba(255, 255, 255, 0.28); --hud-1: #ffd768; --hud-2: #ffe9a8; }
+[data-building='1'] { --sky-1: #5b54c9; --sky-2: #2a2370; --ray: rgba(255, 190, 80, 0.16); --hud-1: #7b6dff; --hud-2: #b3a9ff; }
+[data-building='2'] { --sky-1: #6fe0ee; --sky-2: #2fbf98; --ray: rgba(255, 255, 255, 0.26); --hud-1: #63dcc0; --hud-2: #b8f3e0; }

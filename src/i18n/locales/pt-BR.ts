@@ -114,6 +114,12 @@ const ptBR: TranslationSchema = {
   'intro.text2': 'Pegue o de cima e encha a bandeja certa.',
   'intro.title3': 'Arrume e ilumine',
   'intro.text3': 'A poeira some, flores brotam. Escolha o ritmo.',
+  'logo.line1': 'Ruazinha',
+  'logo.line2': 'Arrumada',
+  'intro.bubble1': 'Oi!',
+  'intro.bubble2': 'Bora arrumar!',
+  'intro.bubble3': 'Que fofo!',
+  'intro.tapDemo': 'Toque aqui!',
 };
 
 export default ptBR;

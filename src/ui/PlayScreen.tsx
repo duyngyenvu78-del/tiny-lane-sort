@@ -140,6 +140,7 @@ export function PlayScreen({ index, save, update, onLanguage, onReset, onReplay,
           const spot = elementSpot(`[data-tray="${ev.tray}"]`);
           if (spot) fx.current?.confetti(spot.x, spot.y);
           audio.chime();
+          scene.current?.celebrate();
           vibrate(saveRef.current.haptics, 45);
         });
         later(delay + 1100, () => setFlashes((f) => f.map((old, i) => (i === ev.tray && old?.key === flash.key ? null : old))));

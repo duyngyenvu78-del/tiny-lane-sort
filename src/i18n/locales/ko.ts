@@ -114,6 +114,12 @@ const ko: TranslationSchema = {
   'intro.text2': '위의 것부터 집어 알맞은 쟁반에.',
   'intro.title3': '치울수록 환하게',
   'intro.text3': '먼지가 걷히고 꽃이 펴요. 속도를 골라요.',
+  'logo.line1': '꼬마 골목',
+  'logo.line2': '정리',
+  'intro.bubble1': '안녕!',
+  'intro.bubble2': '같이 치우자!',
+  'intro.bubble3': '너무 귀여워!',
+  'intro.tapDemo': '눌러 봐요!',
 };
 
 export default ko;

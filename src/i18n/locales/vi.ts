@@ -112,6 +112,12 @@ const vi = {
   'intro.text2': 'Nhặt món lớp trên trước, đưa vào đúng khay.',
   'intro.title3': 'Dọn tới đâu, sáng tới đó',
   'intro.text3': 'Bụi tan, hoa nở. Chọn nhịp chơi của bạn.',
+  'logo.line1': 'Khu Phố',
+  'logo.line2': 'Tí Hon',
+  'intro.bubble1': 'Chào bạn!',
+  'intro.bubble2': 'Dọn cùng mình!',
+  'intro.bubble3': 'Đồ xinh quá!',
+  'intro.tapDemo': 'Chạm thử nhé!',
 };
 
 export type TranslationSchema = typeof vi;

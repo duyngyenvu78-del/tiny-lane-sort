@@ -10,8 +10,8 @@ body {
   position: fixed;
   inset: 0;
   font-family: var(--font);
-  color: var(--edge);
-  background: #3a2a20;
+  color: var(--ink);
+  background: #492818;
   -webkit-font-smoothing: antialiased;
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
@@ -30,7 +30,7 @@ button {
   touch-action: manipulation;
 }
 button:disabled { cursor: default; }
-button:focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
+button:focus-visible { outline: 3px solid var(--mango); outline-offset: 2px; }
 img { -webkit-user-drag: none; pointer-events: none; }
 canvas { display: block; }
 

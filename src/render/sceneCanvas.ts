@@ -40,6 +40,7 @@ export class Scene {
   private pinch: { dist: number; zoom: number } | null = null;
   private lastEmptyTap = 0;
   private ro: ResizeObserver;
+  private flashAt = -1e6;
   tutorialUid: number | null = null;
 
   constructor(private canvas: HTMLCanvasElement, private state: GameState, private handlers: Handlers) {
@@ -73,6 +74,11 @@ export class Scene {
     this.covered = new Set(
       this.state.level.items.filter((it) => this.state.status[it.uid] === 'field' && isCovered(this.state, it.uid)).map((it) => it.uid),
     );
+  }
+
+  /** bừng sáng khi chốt một khay */
+  celebrate() {
+    this.flashAt = performance.now();
   }
 
   shake(uid: number) {
@@ -261,7 +267,7 @@ export class Scene {
     const rect = (rx: number, ry: number, rw: number, rh: number, r: number, fill: string) => {
       g.fillStyle = fill;
       g.strokeStyle = INK;
-      g.lineWidth = 2.6;
+      g.lineWidth = 3.2;
       g.beginPath();
       g.moveTo(rx + r, ry);
       g.arcTo(rx + rw, ry, rx + rw, ry + rh, r);
@@ -271,6 +277,11 @@ export class Scene {
       g.closePath();
       g.fill();
       g.stroke();
+      if (rw > 24 && rh > 14) {
+        // vệt bóng kẹo ở mép trên
+        g.fillStyle = 'rgba(255,255,255,0.38)';
+        g.fillRect(rx + r, ry + 3, rw - r * 2, 3);
+      }
     };
     g.fillStyle = 'rgba(60,35,20,0.22)';
     g.beginPath();
@@ -287,32 +298,32 @@ export class Scene {
     }
 
     if (c.kind === 'drawer') {
-      rect(x + 4, y + 4, w - 8, h - 8, 9, '#a86f43');
-      rect(x + 12, y + 12, w - 24, h - 24, 5, open ? '#5d3a22' : '#c98f5c');
+      rect(x + 4, y + 4, w - 8, h - 8, 9, '#e08b45');
+      rect(x + 12, y + 12, w - 24, h - 24, 5, open ? '#7a4523' : '#ffb561');
       if (!open) {
         g.fillStyle = INK;
         g.fillRect(x + 12, c.y - 1, w - 24, 2);
-        for (const ky of [c.y - 15, c.y + 15]) rect(c.x - 14, ky - 5, 28, 10, 5, '#f2b949');
+        for (const ky of [c.y - 15, c.y + 15]) rect(c.x - 14, ky - 5, 28, 10, 5, '#ffc83d');
       } else {
-        rect(x + 14, y + h - 16 + t * 10, w - 28, 16, 5, '#c98f5c');
-        rect(c.x - 12, y + h - 11 + t * 10, 24, 7, 3, '#f2b949');
+        rect(x + 14, y + h - 16 + t * 10, w - 28, 16, 5, '#ffb561');
+        rect(c.x - 12, y + h - 11 + t * 10, 24, 7, 3, '#ffc83d');
       }
     } else if (c.kind === 'box') {
-      rect(x + 10, y + 20, w - 20, h - 26, 6, open ? '#8f4a30' : '#d9734a');
+      rect(x + 10, y + 20, w - 20, h - 26, 6, open ? '#c4492f' : '#ff5b6e');
       if (!open) {
-        rect(c.x - 8, y + 20, 16, h - 26, 2, '#f2b949');
-        rect(x + 6, y + 12, w - 12, 18, 5, '#e58a60');
-        rect(c.x - 8, y + 12, 16, 18, 2, '#f2b949');
-        drawShapes(g, [['#f2b949', `M${c.x} ${y + 13}q-22 -18 -18 0Z M${c.x} ${y + 13}q22 -18 18 0Z`]], false);
+        rect(c.x - 8, y + 20, 16, h - 26, 2, '#ffc83d');
+        rect(x + 6, y + 12, w - 12, 18, 5, '#ff808c');
+        rect(c.x - 8, y + 12, 16, 18, 2, '#ffc83d');
+        drawShapes(g, [['#ffc83d', `M${c.x} ${y + 13}q-22 -18 -18 0Z M${c.x} ${y + 13}q22 -18 18 0Z`]], false);
       } else {
         g.save();
         g.translate(x + 10, y + 16);
         g.rotate(-0.55 * t);
-        rect(-2, -16, w - 30, 14, 5, '#e58a60');
+        rect(-2, -16, w - 30, 14, 5, '#ff808c');
         g.restore();
       }
     } else {
-      rect(x + 8, y + 8, w - 16, h - 14, 8, '#86b6c9');
+      rect(x + 8, y + 8, w - 16, h - 14, 8, '#8fe0ff');
       g.fillStyle = 'rgba(255,248,234,0.55)';
       g.fillRect(c.x - 1.5, y + 8, 3, h - 14);
       g.fillRect(x + 8, c.y - 1.5, w - 16, 3);
@@ -320,7 +331,7 @@ export class Scene {
       const cw = half * (1 - t * 0.72);
       for (const dir of [0, 1]) {
         const cx = dir ? x + w - 8 - cw : x + 8;
-        rect(cx, y + 8, cw, h - 14, 6, '#6f9c74');
+        rect(cx, y + 8, cw, h - 14, 6, '#44c767');
         g.strokeStyle = 'rgba(40,70,45,0.45)';
         g.beginPath();
         for (let i = 1; i < 4; i++) {
@@ -329,7 +340,7 @@ export class Scene {
         }
         g.stroke();
       }
-      rect(x + 2, y + 1, w - 4, 10, 5, '#6e472b');
+      rect(x + 2, y + 1, w - 4, 10, 5, '#9b5a2c');
     }
   }
 
@@ -395,13 +406,18 @@ export class Scene {
       g.beginPath();
       g.arc(c?.x ?? it.x, c?.y ?? it.y, rad, 0, Math.PI * 2);
       g.stroke();
-      g.strokeStyle = '#f2b949';
+      g.strokeStyle = '#ffc83d';
       g.lineWidth = 3;
       g.stroke();
       if (c) g.drawImage(sprite(it.itemId), c.x - 20, c.y - 62, 40, 40);
     }
 
     drawMotes(g, s.level.theme, now, lowPower() ? 8 : 16);
+    const flash = (now - this.flashAt) / 700;
+    if (flash >= 0 && flash < 1) {
+      g.fillStyle = `rgba(255,240,170,${0.45 * Math.sin(flash * Math.PI)})`;
+      g.fillRect(ROOM_RECT.x, ROOM_RECT.y, ROOM_RECT.w, ROOM_RECT.h);
+    }
 
     const tu = this.tutorialUid;
     if (tu !== null && s.status[tu] === 'field') {

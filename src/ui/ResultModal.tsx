@@ -1,7 +1,7 @@
 import { IconCoin, IconStar } from '../components/Icons';
 import type { Outcome } from '../game/types';
 import { useI18n } from '../i18n';
-import { mascotUrl } from '../render/mascots';
+import { Mascot } from './Mascot';
 import { Modal } from './Modal';
 
 export interface Result {
@@ -28,7 +28,14 @@ export function ResultModal({ result, canRevive, onRevive, onNext, onReplay, onM
   const title = win ? t('result.win') : result.outcome === 'full' ? t('result.full') : t('result.time');
   return (
     <Modal title={title}>
-      <img className="result-mascot" src={mascotUrl(win ? 'bunny' : 'bear', win ? 'cheer' : 'impatient')} alt="" />
+      {win && (
+        <div className="rain" aria-hidden="true">
+          {Array.from({ length: 22 }, (_, i) => (
+            <i key={i} style={{ left: `${(i * 47) % 100}%`, animationDelay: `${(i * 0.19) % 2}s`, background: ['#ffc83d', '#ff7a2f', '#44c767', '#3ec6f5', '#ff5b6e', '#7b6dff'][i % 6] }} />
+          ))}
+        </div>
+      )}
+      <Mascot className="result-mascot" id={win ? 'bunny' : 'bear'} mood={win ? 'cheer' : 'impatient'} />
       {win && (
         <div className="stars">
           {[1, 2, 3].map((n) => (

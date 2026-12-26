@@ -1,13 +1,20 @@
 // 3 thẻ giới thiệu: vuốt, chấm trang, nút Tiếp/Quay lại, phím mũi tên.
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { IconGlobe } from '../components/Icons';
+import { audio } from '../game/audio';
 import type { GameMode } from '../game/types';
 import { useI18n } from '../i18n';
 import { NATIVE_NAMES } from '../i18n/detectLocale';
+import { stickerUrl } from '../render/spriteAtlas';
 import { BuildingsArt, DrawerArt, ShineArt } from './introArt';
 
 const PAGES = 3;
 const LEAVE_MS = 260;
+const STICKERS = [
+  ['bakery-2', 'fruits-3'],
+  ['sweets-1', 'drinks-1'],
+  ['plants-2', 'sea-1'],
+];
 
 interface Props {
   mode: GameMode;
@@ -27,7 +34,11 @@ export function IntroScreen({ mode, paused, onMode, onLanguage, onDone }: Props)
   const done = useRef(onDone);
   done.current = onDone;
 
-  const go = (n: number) => setPage(Math.max(0, Math.min(PAGES - 1, n)));
+  const go = (n: number) => {
+    const to = Math.max(0, Math.min(PAGES - 1, n));
+    if (to !== page) audio.boing();
+    setPage(to);
+  };
   const next = () => (page === PAGES - 1 ? setLeaving(true) : go(page + 1));
 
   useEffect(() => {
@@ -73,6 +84,13 @@ export function IntroScreen({ mode, paused, onMode, onLanguage, onDone }: Props)
 
   return (
     <div className={`intro screen ${leaving ? 'leaving' : ''}`}>
+      {[0, 1, 2].map((i) => (
+        <div key={i} className={`intro-bg bg-${i + 1} ${i === page ? 'on' : ''}`} />
+      ))}
+      <div className="sunburst" />
+      {STICKERS[page].map((id, i) => (
+        <img key={id} className={`intro-sticker s${i}`} src={stickerUrl(id)} alt="" />
+      ))}
       <div className="intro-top">
         <button className="btn-round lang-btn" onClick={onLanguage} aria-label={t('lang.title')}>
           <IconGlobe />
@@ -86,10 +104,16 @@ export function IntroScreen({ mode, paused, onMode, onLanguage, onDone }: Props)
       <div className="intro-view" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
         <div className={`intro-track ${drag ? 'dragging' : ''}`} style={{ transform: `translate3d(calc(${-page * 100}% + ${drag}px), 0, 0)` }}>
           {([1, 2, 3] as const).map((n, i) => (
-            <section key={n} className="intro-card" inert={i !== page} data-card={n}>
-              {n === 1 && <BuildingsArt active={page === 0} />}
-              {n === 2 && <DrawerArt active={page === 1} />}
-              {n === 3 && <ShineArt active={page === 2} />}
+            <section key={n} className={`intro-card ${i === page ? 'on' : ''}`} inert={i !== page} data-card={n}>
+              <div className="card-frame">
+                {n === 1 && <BuildingsArt active={page === 0} />}
+                {n === 1 && ([1, 2, 3] as const).map((k) => (
+                  <span key={k} className={`bubble bubble-${k}`}>{t(`intro.bubble${k}`)}</span>
+                ))}
+                {n === 2 && <DrawerArt active={page === 1} />}
+                {n === 2 && <span className="tap-hint">{t('intro.tapDemo')}</span>}
+                {n === 3 && <ShineArt active={page === 2} />}
+              </div>
               {n === 1 && (
                 <div className="intro-moods">
                   <span>{t('intro.mood1')}</span>
@@ -100,7 +124,7 @@ export function IntroScreen({ mode, paused, onMode, onLanguage, onDone }: Props)
               <h2>{t(`intro.title${n}`)}</h2>
               <p>{t(`intro.text${n}`)}</p>
               {n === 3 && (
-                <div className="modes">
+                <div className="modes candy-toggle" data-mode={mode}>
                   {(['chill', 'rush'] as const).map((m) => (
                     <button key={m} className={`btn3d ${mode === m ? 'btn-on' : ''}`} aria-pressed={mode === m} onClick={() => onMode(m)}>
                       <b>{t(`mode.${m}`)}</b>

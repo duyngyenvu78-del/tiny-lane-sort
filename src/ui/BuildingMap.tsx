@@ -49,6 +49,7 @@ export function BuildingMap({ save, onBack, onPick, onBonus, onMode }: Props) {
               return (
                 <button key={f} className="floor" disabled={!open} onClick={() => onPick(index)}>
                   <span className="floor-num">{formatNumber(index + 1)}</span>
+                  <span className="window" aria-hidden="true" />
                   <span className="floor-name">
                     <b>{t(`floor.${b.floors[f].theme}`)}</b>
                     {!open && <small>{t('map.locked')}</small>}

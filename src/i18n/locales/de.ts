@@ -114,6 +114,12 @@ const de: TranslationSchema = {
   'intro.text2': 'Erst das Oberste ins richtige Tablett.',
   'intro.title3': 'Aufräumen bringt Licht',
   'intro.text3': 'Staub weg, Blumen auf. Wähle dein Tempo.',
+  'logo.line1': 'Die kleine',
+  'logo.line2': 'Gasse',
+  'intro.bubble1': 'Hallo!',
+  'intro.bubble2': 'Räum mit!',
+  'intro.bubble3': 'Wie süß!',
+  'intro.tapDemo': 'Tipp mal!',
 };
 
 export default de;

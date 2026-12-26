@@ -2,8 +2,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { CATALOG } from '../game/catalog';
 import { useI18n } from '../i18n';
-import { mascotUrl } from '../render/mascots';
 import { sprite } from '../render/spriteAtlas';
+import { Logo } from './Logo';
+import { Mascot } from './Mascot';
 
 const MIN_MS = 1150;
 const LEAVE_MS = 260;
@@ -24,7 +25,7 @@ export function SplashScreen({ onDone }: { onDone(): void }) {
       for (const item of CATALOG.slice(loaded, loaded + BATCH)) sprite(item.id);
       loaded = Math.min(CATALOG.length, loaded + BATCH);
       const progress = Math.min((now - start) / MIN_MS, loaded / CATALOG.length);
-      if (bar.current) bar.current.style.transform = `scaleX(${progress})`;
+      if (bar.current) bar.current.style.transform = `translateX(${(progress - 1) * 100}%)`;
       if (progress >= 1) setLeaving(true);
       else raf = requestAnimationFrame(frame);
     };
@@ -45,27 +46,25 @@ export function SplashScreen({ onDone }: { onDone(): void }) {
 
   return (
     <div className={`splash screen ${leaving ? 'leaving' : ''}`} onClick={() => setLeaving(true)}>
+      <div className="sunburst" />
+      <i className="cloud" style={{ left: '-6%', top: '12%' }} />
+      <i className="cloud" style={{ right: '-4%', top: '66%' }} />
+      {['8% 30%', '86% 20%', '16% 70%', '80% 52%', '52% 9%'].map((p, i) => (
+        <i key={p} className="star" style={{ left: p.split(' ')[0], top: p.split(' ')[1], animationDelay: `${-i * 0.4}s` }} />
+      ))}
       <div className="splash-logo">
+        <Mascot id="cat" mood="cheer" className="splash-peek" />
         <div className="sign">
-          <h1>{t('app.name')}</h1>
+          <Logo />
         </div>
       </div>
-      <div className="splash-mascot">
-        <img src={mascotUrl('cat', 'happy')} alt="" />
-        <svg className="paw" viewBox="0 0 48 48" aria-hidden="true">
-          <g fill="#f6dfae" stroke="#593822" strokeWidth="3" strokeLinejoin="round">
-            <circle cx="11" cy="17" r="6" />
-            <circle cx="24" cy="11" r="6" />
-            <circle cx="37" cy="17" r="6" />
-            <path d="M12 34q0-13 12-13t12 13q0 9-12 9t-12-9Z" />
-          </g>
-        </svg>
-      </div>
       <div className="splash-progress" role="status">
-        <span className="wood-bar">
-          <i ref={bar} />
+        <span className="candy">
+          <i ref={bar}>
+            <b />
+          </i>
         </span>
-        <span>{t('splash.loading')}</span>
+        <span className="pop-label">{t('splash.loading')}</span>
       </div>
     </div>
   );
