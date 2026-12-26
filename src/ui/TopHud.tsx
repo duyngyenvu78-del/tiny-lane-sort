@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { IconCheck, IconClock, IconCoin, IconPause } from '../components/Icons';
+import { IconCheck, IconClock, IconCoin, IconPause, IconSound } from '../components/Icons';
 import { nextUp, TRAY_SIZE } from '../game/engine';
 import type { CategoryId, GameState, Mood } from '../game/types';
 import { useI18n } from '../i18n';
@@ -17,10 +17,12 @@ interface Props {
   flashes: (Flash | null)[];
   incoming: Set<number>;
   combo: number;
+  muted: boolean;
+  onSound(): void;
   onPause(): void;
 }
 
-export function TopHud({ game, coins, flashes, incoming, combo, onPause }: Props) {
+export function TopHud({ game, coins, flashes, incoming, combo, muted, onSound, onPause }: Props) {
   const { t, formatNumber } = useI18n();
   const nervous = game.waiting.length >= game.capacity - 2;
   const danger = game.waiting.length >= game.capacity - 1;
@@ -38,6 +40,9 @@ export function TopHud({ game, coins, flashes, incoming, combo, onPause }: Props
             <b>{t('hud.level', { n: game.level.index + 1 })}</b>
             <span>{t(`floor.${game.level.theme}`)}</span>
           </div>
+          <button className="btn-round quick-sound" onClick={onSound} aria-label={t('settings.sound')} aria-pressed={!muted}>
+            <IconSound off={muted} />
+          </button>
           <div className="next-up" data-next={next ?? ''}>
             <small>{t('hud.next')}</small>
             {next ? (

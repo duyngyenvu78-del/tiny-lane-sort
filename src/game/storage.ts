@@ -4,8 +4,21 @@ const KEY = 'tls.save';
 
 export const defaultSave = (): SaveData => ({
   version: 2,
-  sound: true,
-  music: true,
+  musicEnabled: true,
+  musicVolume: 0.6,
+  sfxEnabled: true,
+  sfxVolume: 0.8,
+  removeAds: false,
+  adStats: {
+    lastInterstitialAt: 0,
+    levelsSinceInterstitial: 0,
+    rewardedToday: 0,
+    rewardedDate: '',
+    lastGiftAt: 0,
+    totalRewardedWatched: 0,
+    totalInterstitialShown: 0,
+  },
+  adConsent: 'unknown',
   haptics: true,
   mode: 'chill',
   coins: 120,
@@ -20,11 +33,15 @@ export const defaultSave = (): SaveData => ({
 export function migrate(raw: unknown): SaveData {
   const base = defaultSave();
   if (!raw || typeof raw !== 'object') return base;
-  const r = raw as Partial<SaveData>;
+  // bản cũ chỉ có hai công tắc `sound` / `music`
+  const { sound, music, ...r } = raw as Partial<SaveData> & { sound?: boolean; music?: boolean };
   return {
     ...base,
     ...r,
     version: 2,
+    musicEnabled: r.musicEnabled ?? music ?? base.musicEnabled,
+    sfxEnabled: r.sfxEnabled ?? sound ?? base.sfxEnabled,
+    adStats: { ...base.adStats, ...(r.adStats ?? {}) },
     boosters: { ...base.boosters, ...(r.boosters ?? {}) },
     stars: { ...(r.stars ?? {}) },
     best: { ...(r.best ?? {}) },

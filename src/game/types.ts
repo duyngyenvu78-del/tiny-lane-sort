@@ -126,10 +126,28 @@ export interface Boosters {
 }
 export type BoosterId = keyof Boosters;
 
+export type AdConsent = 'unknown' | 'personalized' | 'limited';
+
+export interface AdStats {
+  lastInterstitialAt: number;
+  levelsSinceInterstitial: number;
+  /** số quà xu (xem quảng cáo) đã nhận trong ngày `rewardedDate` */
+  rewardedToday: number;
+  rewardedDate: string;
+  lastGiftAt: number;
+  totalRewardedWatched: number;
+  totalInterstitialShown: number;
+}
+
 export interface SaveData {
   version: 2;
-  sound: boolean;
-  music: boolean;
+  musicEnabled: boolean;
+  musicVolume: number;
+  sfxEnabled: boolean;
+  sfxVolume: number;
+  removeAds: boolean;
+  adStats: AdStats;
+  adConsent: AdConsent;
   haptics: boolean;
   mode: GameMode;
   coins: number;

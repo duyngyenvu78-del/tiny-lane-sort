@@ -146,7 +146,7 @@ const layoutProblems = `(()=>{const out=[];const f=document.querySelector('.fram
   for(const el of document.querySelectorAll('.badge')){for(let p=el.parentElement;p&&!p.classList.contains('frame');p=p.parentElement){if(getComputedStyle(p).overflow==='hidden'){const b=el.getBoundingClientRect(),q=p.getBoundingClientRect();if(b.top<q.top||b.right>q.right)out.push('badge bị cắt');}}}
   for(const el of document.querySelectorAll('.tray-label,.booster-name,.hud-title span')){if(el.scrollWidth>el.clientWidth+1) out.push('chữ bị cắt: '+el.textContent);}
   const box=(s)=>{const el=document.querySelector(s);return el&&el.getBoundingClientRect()};
-  for(const [a,b] of [['.hud-bar','.trays'],['.trays','.wait-row'],['.wait-row','.fever'],['.fever','.playfield'],['.wait-row','.playfield'],['.trays','.playfield'],['.playfield','.boosters'],['.fever','.boosters'],['.next-up','.hud-title'],['.title-top','.sign'],['.sign','.pills'],['.pills','.title-bottom']]){
+  for(const [a,b] of [['.hud-bar','.trays'],['.trays','.wait-row'],['.wait-row','.fever'],['.fever','.playfield'],['.wait-row','.playfield'],['.trays','.playfield'],['.playfield','.boosters'],['.fever','.boosters'],['.boosters','.ad-banner-slot'],['.playfield','.ad-banner-slot'],['.map-scroll','.ad-banner-slot'],['.next-up','.hud-title'],['.title-top','.sign'],['.sign','.pills'],['.pills','.title-bottom']]){
     const A=box(a),B=box(b); if(A&&B&&A.height&&B.height&&Math.min(A.right,B.right)-Math.max(A.left,B.left)>0.5&&Math.min(A.bottom,B.bottom)-Math.max(A.top,B.top)>0.5) out.push('chồng lấn '+a+' / '+b);}
   for(const el of document.querySelectorAll('.play .booster,.play .btn-round')){const r=el.getBoundingClientRect();if(r.width<47.5||r.height<47.5)out.push('nút chơi < 48px: '+Math.round(r.width)+'x'+Math.round(r.height));}
   for(const el of document.querySelectorAll('.next-up small,.fever em,.clean span')){if(el.scrollWidth>el.clientWidth+1) out.push('chữ bị cắt: '+el.textContent);}
@@ -187,6 +187,11 @@ async function main() {
       await tapUid(m.uid);
       await sleep(60);
     }
+  };
+  /** xem trọn quảng cáo mẫu rồi nhận thưởng */
+  const claimAd = async () => {
+    await waitFor(`document.querySelector('.ad-claim:not(:disabled)')`, 9000);
+    await click('.ad-claim');
   };
   /** mở một màn bất kỳ với bản lưu đã qua các màn trước */
   const startLevel = async (index, w = 390, h = 844, lang = 'vi') => {
@@ -233,7 +238,7 @@ async function main() {
       const hit = await evaluate(`Math.min(...__tls.game.level.items.filter(i=>!i.hiddenInsideContainerId).map(i=>__tls.scene.spotOf(i.uid).size/1.14))+20`);
       assert(hit >= 48, `hitbox món ${hit}`);
       const field = await evaluate(`document.querySelector('.playfield').getBoundingClientRect().height/innerHeight*100`);
-      if (w < 700) assert(field >= 60, `sân chơi chỉ ${field.toFixed(0)}%`);
+      if (w < 700) assert(field >= 50, `sân chơi chỉ ${field.toFixed(0)}%`); // đã trừ khe banner
       return `sân chơi cao ${field.toFixed(0)}% · vùng chạm món ≥ ${Math.round(hit)}px`;
     });
     await step(`${tag} chạm món bị che → rung, không nhặt`, async () => {
@@ -289,6 +294,7 @@ async function main() {
       const cut = await evaluate(`[...document.querySelectorAll('.modal button, .modal button b, .modal button small')].filter(b=>b.scrollWidth>b.clientWidth+1).length`);
       assert(!cut, 'chữ tràn nút cứu thua');
       await click('[data-revive="push"]');
+      await claimAd();
       await waitFor('__tls.game.over===null && __tls.game.waiting.length<=4', 6000);
     });
   }
@@ -297,6 +303,7 @@ async function main() {
     await startLevel(1);
     for (let i = 0; i < 40 && !(await evaluate('__tls.game.over')); i++) await tapMiss();
     await click('[data-revive="slot"]');
+    await claimAd();
     await waitFor('__tls.game.over===null && __tls.game.capacity===8', 6000);
     await sleep(300);
     await shot('slot8');
@@ -628,7 +635,7 @@ async function main() {
 
 let fatal = false;
 try {
-  await withTimeout(main(), 'toàn bộ smoke', 590000);
+  await withTimeout(main(), 'toàn bộ smoke', 900000);
 } catch (e) {
   fatal = true;
   console.log('FATAL', e.message);

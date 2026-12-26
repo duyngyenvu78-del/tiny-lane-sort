@@ -9,7 +9,8 @@
     "solve": "node scripts/run-solver.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "smoke:ads": "node scripts/smoke-ads.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",

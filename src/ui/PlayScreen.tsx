@@ -1,9 +1,10 @@
 // Nối engine thuần với canvas, HUD, âm thanh và hiệu ứng.
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ads } from '../game/ads';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { ads, type Placement } from '../game/ads';
 import { audio } from '../game/audio';
 import { makeLevel } from '../game/buildings';
 import * as engine from '../game/engine';
+import { BOOSTER_PRICE, REVIVE_PRICE } from '../game/prices';
 import { legalActions, smartMove } from '../game/solver';
 import type { BoosterId, CategoryId, GameEvent, GameState, SaveData } from '../game/types';
 import { useI18n, type TKey } from '../i18n';
@@ -18,9 +19,6 @@ import { ResultModal, type Result } from './ResultModal';
 import { SettingsModal } from './SettingsModal';
 import { TopHud, type Flash } from './TopHud';
 
-const PRICE: Record<BoosterId, number> = { hint: 40, magnet: 60, undo: 30, bag: 80 };
-const REVIVE_PRICE = 80;
-
 interface Props {
   index: number;
   save: SaveData;
@@ -29,7 +27,12 @@ interface Props {
   onReset(): void;
   onReplay(): void;
   onNext(): void;
+  /** chơi lại từ màn kết quả (có thể kèm interstitial) */
+  onRetry(): void;
   onMap(): void;
+  onRewarded(p: Placement): Promise<boolean>;
+  onLevelEnd(): void;
+  onSound(): void;
 }
 
 function elementSpot(selector: string): Spot | null {
@@ -39,7 +42,9 @@ function elementSpot(selector: string): Spot | null {
   return { x: b.left + b.width / 2, y: b.top + b.height / 2, size: Math.min(b.width, b.height, 46) };
 }
 
-export function PlayScreen({ index, save, update, onLanguage, onReset, onReplay, onNext, onMap }: Props) {
+export function PlayScreen(props: Props) {
+  const { index, save, update, onLanguage, onReset, onReplay, onNext, onRetry, onMap, onRewarded, onLevelEnd, onSound } = props;
+  const adActive = useSyncExternalStore(ads.subscribe, ads.isShowingAd);
   const { t } = useI18n();
   const [game] = useState<GameState>(() => {
     const level = makeLevel(index);
@@ -81,7 +86,9 @@ export function PlayScreen({ index, save, update, onLanguage, onReset, onReplay,
 
   const say = useCallback((key: TKey) => setToast({ text: t(key), key: performance.now() }), [t]);
 
+  const counted = useRef(false);
   const refresh = () => {
+    audio.setDanger(!game.over && game.waiting.length >= game.capacity - 1);
     scene.current?.refresh();
     setVersion((v) => v + 1);
   };
@@ -99,6 +106,8 @@ export function PlayScreen({ index, save, update, onLanguage, onReset, onReplay,
         best: { ...s.best, [index]: Math.max(s.best[index] ?? 0, game.score) },
       }));
     }
+    if (!counted.current) onLevelEnd();
+    counted.current = true;
     later(900, () => {
       (win ? audio.win : audio.lose)();
       setResult({ outcome, stars, coins, score: game.score, combo: game.maxCombo, clean: engine.cleanliness(game), peak, capacity });
@@ -193,6 +202,7 @@ export function PlayScreen({ index, save, update, onLanguage, onReset, onReplay,
         else audio.lid();
       } else if (ev.t === 'fever') {
         audio.fever();
+        audio.boost();
         say('toast.fever');
       } else if (ev.t === 'over') {
         finish(ev.result);
@@ -200,6 +210,8 @@ export function PlayScreen({ index, save, update, onLanguage, onReset, onReplay,
     }
     refresh();
   };
+
+  useEffect(() => () => audio.setDanger(false), []);
 
   /** màn 1 dạy bằng bàn tay: một cú nhặt đúng khay (đang đè món khác) rồi ngăn kéo */
   const updateTutorial = () => {
@@ -214,7 +226,7 @@ export function PlayScreen({ index, save, update, onLanguage, onReset, onReplay,
   const handlers = useRef({ item: (_: number) => {}, box: (_: string) => {} });
   handlers.current = {
     item: (uid) => {
-      if (result || menu) return;
+      if (result || menu || ads.isShowingAd()) return;
       const events = engine.tapItem(game, uid);
       if (events.length && events[0].t !== 'blocked' && ++taps.current >= 8 && index === 0 && !saveRef.current.tutorialDone) {
         update({ tutorialDone: true });
@@ -223,6 +235,7 @@ export function PlayScreen({ index, save, update, onLanguage, onReset, onReplay,
       updateTutorial();
     },
     box: (id) => {
+      if (result || menu || ads.isShowingAd()) return;
       const events = engine.openContainer(game, id);
       if (index === 0 && events[0]?.t === 'container' && !saveRef.current.tutorialDone) update({ tutorialDone: true });
       play(events);
@@ -262,7 +275,7 @@ export function PlayScreen({ index, save, update, onLanguage, onReset, onReplay,
 
   useEffect(updateTutorial, [save.tutorialDone]);
 
-  const paused = menu || shop !== null || result !== null;
+  const paused = menu || shop !== null || result !== null || adActive;
   useEffect(() => {
     if (game.mode !== 'rush' || paused) return;
     let last = performance.now();
@@ -279,7 +292,7 @@ export function PlayScreen({ index, save, update, onLanguage, onReset, onReplay,
 
   /** trả về false nếu booster không có tác dụng (không trừ lượt) */
   const runBooster = (id: BoosterId): boolean => {
-    if (game.over) return false;
+    if (game.over || ads.isShowingAd()) return false;
     if (id === 'hint') {
       const uids = engine.hintItems(game);
       if (!uids.length) return say('toast.noTarget'), false;
@@ -334,7 +347,7 @@ export function PlayScreen({ index, save, update, onLanguage, onReset, onReplay,
   const revive = async (kind: engine.ReviveKind, coins: boolean) => {
     if (coins) {
       if (saveRef.current.coins < REVIVE_PRICE) return;
-    } else if (!(await ads.showRewarded('revive'))) return;
+    } else if (!(await onRewarded('revive'))) return;
     if (engine.revive(game, kind)) {
       if (coins) update((s) => ({ coins: s.coins - REVIVE_PRICE }));
       incoming.current.clear();
@@ -345,7 +358,16 @@ export function PlayScreen({ index, save, update, onLanguage, onReset, onReplay,
 
   return (
     <div className="play">
-      <TopHud game={game} coins={save.coins} flashes={flashes} incoming={incoming.current} combo={game.combo} onPause={() => setMenu(true)} />
+      <TopHud
+        game={game}
+        coins={save.coins}
+        flashes={flashes}
+        incoming={incoming.current}
+        combo={game.combo}
+        muted={!save.musicEnabled && !save.sfxEnabled}
+        onSound={onSound}
+        onPause={() => setMenu(true)}
+      />
       <main className="playfield">
         <canvas ref={canvasRef} className="room" />
         {toast && (
@@ -362,17 +384,19 @@ export function PlayScreen({ index, save, update, onLanguage, onReset, onReplay,
       {shop && (
         <Modal title={t('booster.get', { name: t(`booster.${shop}`) })} onClose={() => setShop(null)}>
           <div className="stack">
-            <button className="btn3d btn-primary wide" disabled={save.coins < PRICE[shop]} onClick={() => grant(shop, PRICE[shop])}>
-              {save.coins < PRICE[shop] ? t('booster.noCoins') : t('booster.buy', { price: PRICE[shop] })}
+            <button className="btn3d btn-primary wide" disabled={save.coins < BOOSTER_PRICE[shop]} onClick={() => grant(shop, BOOSTER_PRICE[shop])}>
+              {save.coins < BOOSTER_PRICE[shop] ? t('booster.noCoins') : t('booster.buy', { price: BOOSTER_PRICE[shop] })}
             </button>
-            <button
-              className="btn3d wide"
-              onClick={async () => {
-                if (await ads.showRewarded(shop === 'bag' ? 'bag' : 'hint')) grant(shop, 0);
-              }}
-            >
-              {t('booster.watch')}
-            </button>
+            {ads.canReward() && (
+              <button
+                className="btn3d wide booster-watch"
+                onClick={async () => {
+                  if (await onRewarded(shop)) grant(shop, 0);
+                }}
+              >
+                {t('booster.watch')}
+              </button>
+            )}
           </div>
         </Modal>
       )}
@@ -384,8 +408,14 @@ export function PlayScreen({ index, save, update, onLanguage, onReset, onReplay,
           coins={save.coins}
           onRevive={revive}
           onNext={onNext}
-          onReplay={onReplay}
+          onReplay={onRetry}
           onMap={onMap}
+          canAd={ads.canReward()}
+          onDouble={async () => {
+            if (!(await onRewarded('doubleCoins'))) return;
+            update((s) => ({ coins: s.coins + result.coins }));
+            setResult((r) => r && { ...r, doubled: true });
+          }}
         />
       )}
     </div>

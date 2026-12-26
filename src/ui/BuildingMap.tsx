@@ -1,4 +1,4 @@
-import { IconBack, IconCoin, IconLock, IconStar } from '../components/Icons';
+import { IconBack, IconCoin, IconGift, IconLock, IconStar } from '../components/Icons';
 import { BUILDINGS, DIFFICULTY } from '../game/buildings';
 import type { GameMode, SaveData } from '../game/types';
 import { useI18n } from '../i18n';
@@ -9,11 +9,12 @@ interface Props {
   onPick(index: number): void;
   onBonus(): void;
   onMode(m: GameMode): void;
+  onShop(): void;
 }
 
 export const isUnlocked = (save: SaveData, i: number) => i === 0 || (save.stars[i - 1] ?? 0) > 0;
 
-export function BuildingMap({ save, onBack, onPick, onBonus, onMode }: Props) {
+export function BuildingMap({ save, onBack, onPick, onBonus, onMode, onShop }: Props) {
   const { t, formatNumber } = useI18n();
   return (
     <div className="map">
@@ -24,10 +25,11 @@ export function BuildingMap({ save, onBack, onPick, onBonus, onMode }: Props) {
         <div className="hud-title">
           <b>{t('map.title')}</b>
         </div>
-        <div className="chip">
+        <button className="chip coin-btn" onClick={onShop} aria-label={t('shop.title')}>
           <IconCoin />
           {formatNumber(save.coins)}
-        </div>
+          <IconGift />
+        </button>
       </div>
       <div className="seg seg-wide">
         {(['chill', 'rush'] as const).map((m) => (

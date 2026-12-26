@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { IconBroom, IconDrawer, IconGear, IconGlobe, IconHelp, IconLayers, IconMap, IconPlay, IconSound } from '../components/Icons';
+import { IconBroom, IconDrawer, IconGear, IconGift, IconGlobe, IconHelp, IconLayers, IconMap, IconPlay, IconSound } from '../components/Icons';
 import { audio } from '../game/audio';
 import { makeLevel, WORLD_H, WORLD_W } from '../game/buildings';
 import type { GameMode, SaveData } from '../game/types';
@@ -106,12 +106,13 @@ interface Props {
   onMap(): void;
   onMode(m: GameMode): void;
   onSound(): void;
+  onShop(): void;
   onLanguage(): void;
   onSettings(): void;
   onIntro(): void;
 }
 
-export function TitleScreen({ save, levelIndex, onPlay, onMap, onMode, onSound, onLanguage, onSettings, onIntro }: Props) {
+export function TitleScreen({ save, levelIndex, onPlay, onMap, onMode, onSound, onShop, onLanguage, onSettings, onIntro }: Props) {
   const { t } = useI18n();
   const started = Object.keys(save.stars).length > 0;
   return (
@@ -119,8 +120,11 @@ export function TitleScreen({ save, levelIndex, onPlay, onMap, onMode, onSound, 
       <Diorama levelIndex={levelIndex} />
       <div className="title-top">
         <span className="spacer" />
-        <button className="btn-round" onClick={onSound} aria-label={t('settings.sound')} aria-pressed={save.sound}>
-          <IconSound off={!save.sound} />
+        <button className="btn-round shop-btn" onClick={onShop} aria-label={t('shop.title')}>
+          <IconGift />
+        </button>
+        <button className="btn-round quick-sound" onClick={onSound} aria-label={t('settings.sound')} aria-pressed={save.musicEnabled || save.sfxEnabled}>
+          <IconSound off={!save.musicEnabled && !save.sfxEnabled} />
         </button>
         <button className="btn-round lang-btn" onClick={onLanguage} aria-label={t('lang.title')}>
           <IconGlobe />

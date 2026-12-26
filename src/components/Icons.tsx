@@ -17,6 +17,14 @@ export const IconUndo = () => <Svg><path d="M8 4L3 9l5 5" /><path d="M3 9h11a6 6
 export const IconBag = () => <Svg><path d="M5 8h14l1.5 13h-17Z" fill="#ffc83d" /><path d="M8.5 10V7a3.5 3.5 0 0 1 7 0v3" /><path d="M12 12.5v5M9.5 15h5" /></Svg>;
 export const IconSound = ({ off }: { off?: boolean }) => <Svg><path d="M4 9h4l5-4v14l-5-4H4Z" fill="#ffc83d" />{off ? <path d="M16 9l5 6M21 9l-5 6" /> : <path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" />}</Svg>;
 export const IconGlobe = () => <Svg><circle cx="12" cy="12" r="9" fill="#6fd4f7" /><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18" /></Svg>;
+export const IconGift = () => (
+  <Svg>
+    <path d="M4 11h16v10H4z" fill="#ff5b6e" />
+    <path d="M3 7h18v4H3z" fill="#ff7a2f" />
+    <path d="M12 7v14" stroke="#ffc83d" strokeWidth="3.4" />
+    <path d="M12 7q-6-6-4.500-1T12 7q6-6 4.500-1T12 7" fill="#ffc83d" />
+  </Svg>
+);
 export const IconGear = () => <Svg><path d="M12 2.5l2 3 3.6-.3.6 3.5 3 2-1.8 3.2 1 3.5-3.400 1.200-1.400 3.3-3.600-.9-3.600.9-1.400-3.3-3.400-1.200 1-3.500L2.800 10.700l3-2 .6-3.500L10 5.500Z" fill="#ffc83d" /><circle cx="12" cy="12" r="3" fill="#fbf4e4" /></Svg>;
 export const IconPause = () => <Svg><path d="M9 5v14M15 5v14" strokeWidth="3.4" /></Svg>;
 export const IconBack = () => <Svg><path d="M15 5l-7 7 7 7" strokeWidth="3" /></Svg>;
