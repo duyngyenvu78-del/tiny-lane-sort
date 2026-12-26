@@ -10,6 +10,7 @@ import { BuildingMap, isUnlocked } from './ui/BuildingMap';
 import { IntroScreen } from './ui/IntroScreen';
 import { LanguageModal } from './ui/LanguageModal';
 import { PlayScreen } from './ui/PlayScreen';
+import { RotateHint } from './ui/RotateHint';
 import { SettingsModal } from './ui/SettingsModal';
 import { SplashScreen } from './ui/SplashScreen';
 import { TitleScreen } from './ui/TitleScreen';
@@ -36,10 +37,12 @@ export function App() {
     ads.onStubOverlay(setAdShowing);
     const unlock = () => audio.unlock();
     const visibility = () => audio.visibility();
-    addEventListener('pointerup', unlock);
+    // iOS WebKit: mở khóa AudioContext ngay cú chạm đầu tiên
+    const gestures = ['pointerdown', 'pointerup', 'touchend'] as const;
+    for (const g of gestures) addEventListener(g, unlock, { passive: true });
     document.addEventListener('visibilitychange', visibility);
     return () => {
-      removeEventListener('pointerup', unlock);
+      for (const g of gestures) removeEventListener(g, unlock);
       document.removeEventListener('visibilitychange', visibility);
     };
   }, []);
@@ -113,6 +116,7 @@ export function App() {
             onMap={() => setScreen({ name: 'map' })}
           />
         )}
+        <RotateHint />
         {modal === 'settings' && (
           <SettingsModal save={save} update={update} onClose={() => setModal(null)} onLanguage={() => setModal('lang')} onReset={reset} onIntro={showIntro} />
         )}

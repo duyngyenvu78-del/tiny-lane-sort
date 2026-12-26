@@ -146,8 +146,10 @@ const layoutProblems = `(()=>{const out=[];const f=document.querySelector('.fram
   for(const el of document.querySelectorAll('.badge')){for(let p=el.parentElement;p&&!p.classList.contains('frame');p=p.parentElement){if(getComputedStyle(p).overflow==='hidden'){const b=el.getBoundingClientRect(),q=p.getBoundingClientRect();if(b.top<q.top||b.right>q.right)out.push('badge bị cắt');}}}
   for(const el of document.querySelectorAll('.tray-label,.booster-name,.hud-title span')){if(el.scrollWidth>el.clientWidth+1) out.push('chữ bị cắt: '+el.textContent);}
   const box=(s)=>{const el=document.querySelector(s);return el&&el.getBoundingClientRect()};
-  for(const [a,b] of [['.hud-bar','.trays'],['.tray','.wait-row'],['.wait-row','.fever'],['.fever','.playfield'],['.playfield','.boosters'],['.title-top','.sign'],['.sign','.pills'],['.pills','.title-bottom']]){
-    const A=box(a),B=box(b); if(A&&B&&A.height&&B.height&&A.bottom>B.top+0.5) out.push('chồng lấn '+a+' / '+b+' '+Math.round(A.bottom-B.top)+'px');}
+  for(const [a,b] of [['.hud-bar','.trays'],['.trays','.wait-row'],['.wait-row','.fever'],['.fever','.playfield'],['.wait-row','.playfield'],['.trays','.playfield'],['.playfield','.boosters'],['.fever','.boosters'],['.next-up','.hud-title'],['.title-top','.sign'],['.sign','.pills'],['.pills','.title-bottom']]){
+    const A=box(a),B=box(b); if(A&&B&&A.height&&B.height&&Math.min(A.right,B.right)-Math.max(A.left,B.left)>0.5&&Math.min(A.bottom,B.bottom)-Math.max(A.top,B.top)>0.5) out.push('chồng lấn '+a+' / '+b);}
+  for(const el of document.querySelectorAll('.play .booster,.play .btn-round')){const r=el.getBoundingClientRect();if(r.width<47.5||r.height<47.5)out.push('nút chơi < 48px: '+Math.round(r.width)+'x'+Math.round(r.height));}
+  for(const el of document.querySelectorAll('.next-up small,.fever em,.clean span')){if(el.scrollWidth>el.clientWidth+1) out.push('chữ bị cắt: '+el.textContent);}
   return out})()`;
 
 async function main() {
@@ -173,7 +175,45 @@ async function main() {
   await send('Page.enable');
   await send('Runtime.enable');
 
-  for (const [w, h] of [[375, 667], [390, 844], [768, 1024], [1280, 720]]) {
+  /** chơi một nước bằng SmartBot, qua đúng thao tác chạm thật */
+  const playOne = async () => {
+    const m = await evaluate('__tls.smart()');
+    if (!m) return;
+    if (m.box) {
+      const c = await evaluate(`__tls.scene.containerSpot('${m.box}')`);
+      await tap(c.x, c.y);
+      await sleep(420);
+    } else {
+      await tapUid(m.uid);
+      await sleep(60);
+    }
+  };
+  /** mở một màn bất kỳ với bản lưu đã qua các màn trước */
+  const startLevel = async (index, w = 390, h = 844, lang = 'vi') => {
+    await open(`${base}?debug=1&lang=${lang}`, w, h);
+    const stars = Object.fromEntries(Array.from({ length: index }, (_, i) => [i, 3]));
+    await evaluate(`localStorage.setItem('tls.save',JSON.stringify({version:2,stars:${JSON.stringify(stars)},tutorialDone:${index > 0},coins:500}))`);
+    await open(`${base}?debug=1&lang=${lang}`, w, h, false);
+    await click('.play-btn');
+    await waitFor('window.__tls');
+    assert((await evaluate('__tls.game.level.index')) === index, 'sai màn');
+    await sleep(350);
+  };
+  const tapBox = async (id) => {
+    const c = await evaluate(`__tls.scene.containerSpot('${id}')`);
+    await tap(c.x, c.y);
+  };
+  /** món lộ thiên không khớp khay nào (cố tình làm đầy khay chờ) */
+  const MISS = `(()=>{const {game,legal,trayFor}=__tls;const a=legal().find(a=>a.uid!==undefined&&trayFor(a.uid)<0&&!game.level.items[a.uid].keyFor&&game.level.items[a.uid].pairId===undefined&&!(game.level.items[a.uid].wrapped&&!game.unwrapped[a.uid]));
+    if(a)return a;return legal().find(a=>a.uid!==undefined&&trayFor(a.uid)<0)??legal()[0]})()`;
+  const tapMiss = async () => {
+    const m = await evaluate(MISS);
+    if (m.box) await tapBox(m.box);
+    else await tapUid(m.uid);
+    await sleep(70);
+  };
+
+  for (const [w, h] of [[360, 640], [390, 844], [768, 1024], [1024, 768]]) {
     const tag = `${w}x${h}`;
     await step(`${tag} title`, async () => {
       await open(`${base}?debug=1&lang=vi`, w, h);
@@ -181,66 +221,33 @@ async function main() {
       const bad = await evaluate(layoutProblems);
       assert(!bad.length, bad.join('; '));
     });
-    await step(`${tag} bố cục màn chơi`, async () => {
+    await step(`${tag} bố cục màn chơi + Next-Up + bàn tay dạy`, async () => {
       await click('.play-btn');
       await waitFor('window.__tls');
       await sleep(500);
       await shot(`${tag}-play`);
       const bad = await evaluate(layoutProblems);
       assert(!bad.length, bad.join('; '));
+      assert(await evaluate(`__tls.scene.tutorialUid !== null`), 'không có bàn tay dạy');
+      assert(await evaluate(`!!document.querySelector('.next-up img')`), 'không thấy Next-Up');
       const hit = await evaluate(`Math.min(...__tls.game.level.items.filter(i=>!i.hiddenInsideContainerId).map(i=>__tls.scene.spotOf(i.uid).size/1.14))+20`);
-      assert(hit >= 44, `hitbox món ${hit}`);
-      const frac = await evaluate(`(()=>{const h=s=>Math.round(document.querySelector(s).getBoundingClientRect().height/innerHeight*100);return [h('.hud-top'),h('.hud-wait'),h('.playfield'),h('.bottom-bar')].join('/')})()`);
-      return `${frac}% · hitbox ${Math.round(hit)}px`;
+      assert(hit >= 48, `hitbox món ${hit}`);
+      const field = await evaluate(`document.querySelector('.playfield').getBoundingClientRect().height/innerHeight*100`);
+      if (w < 700) assert(field >= 60, `sân chơi chỉ ${field.toFixed(0)}%`);
+      return `sân chơi cao ${field.toFixed(0)}% · vùng chạm món ≥ ${Math.round(hit)}px`;
     });
-    await step(`${tag} mở ngăn kéo`, async () => {
-      const spot = await evaluate(`__tls.scene.containerSpot('c0')`);
-      await tap(spot.x, spot.y);
-      assert(await evaluate(`__tls.game.opened.c0===true`), 'c0 chưa mở');
-      await sleep(600);
-      await shot(`${tag}-drawer`);
+    await step(`${tag} chạm món bị che → rung, không nhặt`, async () => {
+      const found = await evaluate(`(()=>{const {game,accessible,scene}=__tls;const open=new Set(accessible());const b=document.querySelector('.room').getBoundingClientRect();
+        for(const it of game.level.items){if(game.status[it.uid]!=='field'||open.has(it.uid))continue;const s=scene.spotOf(it.uid);
+          for(let dy=-.45;dy<.46;dy+=.05)for(let dx=-.45;dx<.46;dx+=.05){const x=s.x+dx*s.size/1.14,y=s.y+dy*s.size/1.14;const h=scene.hitTest(x-b.left,y-b.top);if(h&&h.uid===it.uid)return {uid:it.uid,x,y};}}return null})()`);
+      if (!found) return 'mọi món bị che đều có món trên đỡ cú chạm';
+      await tap(found.x, found.y);
+      assert((await evaluate(`__tls.game.status[${found.uid}]==='field' && __tls.game.mistakes===1`)), 'món bị che vẫn nhặt được');
     });
-    await step(`${tag} nhặt đồ 2 tầng`, async () => {
-      // tìm món bị che và món đang đè lên nó
-      const pair = await evaluate(`(()=>{const {game,accessible}=__tls;const open=new Set(accessible());
-        for(const it of game.level.items){if(game.status[it.uid]!=='field'||open.has(it.uid))continue;
-          const top=game.level.items.filter(o=>o.layer>it.layer&&game.status[o.uid]==='field'&&Math.abs(o.x-it.x)<30&&Math.abs(o.y-it.y)<30);
-          if(top.length===1&&open.has(top[0].uid))return [it.uid,top[0].uid];}return null})()`);
-      assert(pair, 'không có cặp 2 tầng');
-      const [low, top] = pair;
-      const p = await evaluate(`(()=>{const s=__tls.scene.spotOf(${low}),b=document.querySelector('.room').getBoundingClientRect();
-        for(let dy=.45;dy>-.46;dy-=.05)for(let dx=-.45;dx<.46;dx+=.05){const x=s.x+dx*s.size/1.14,y=s.y+dy*s.size/1.14;const h=__tls.scene.hitTest(x-b.left,y-b.top);if(h&&h.uid===${low})return {x,y};}return null})()`);
-      if (p) {
-        await tap(p.x, p.y);
-        assert((await evaluate(`__tls.game.status[${low}]`)) === 'field', 'món bị che vẫn nhặt được');
-      }
-      await tapUid(top);
-      assert((await evaluate(`__tls.game.status[${top}]`)) !== 'field', 'món tầng trên không nhặt được');
-      await sleep(550);
-      assert(await evaluate(`__tls.accessible().includes(${low})`), 'món tầng dưới chưa mở khoá');
-      await tapUid(low);
-      assert((await evaluate(`__tls.game.status[${low}]`)) !== 'field', 'món tầng dưới không nhặt được');
-      return p ? 'chạm món bị che → rung, không nhặt' : 'món dưới bị che kín điểm chạm';
-    });
-    const nextMatch = `(()=>{const {game,accessible,trayFor}=__tls;for(const c of game.level.containers)if(!game.opened[c.id]&&!accessible().some(u=>trayFor(u)>=0))return {box:c.id};
-      const u=accessible().find(u=>trayFor(u)>=0)??accessible()[0];return {uid:u}})()`;
-    const playOne = async () => {
-      const m = await evaluate(nextMatch);
-      if (m.box) {
-        const s = await evaluate(`__tls.scene.containerSpot('${m.box}')`);
-        await tap(s.x, s.y);
-        await sleep(450);
-      } else {
-        await sleep(20);
-        await tapUid(m.uid);
-        await sleep(90);
-      }
-    };
     await step(`${tag} hoàn tất khay 6/6`, async () => {
-      const before = await evaluate(`__tls.game.queue.length + __tls.game.trays.filter(t=>t.cat).length`);
-      for (let i = 0; i < 20; i++) {
+      for (let i = 0; i < 30; i++) {
         await playOne();
-        if ((await evaluate(`__tls.game.queue.length + __tls.game.trays.filter(t=>t.cat).length`)) < before) {
+        if (await evaluate(`__tls.game.completed.length>0`)) {
           await sleep(350);
           await shot(`${tag}-tray-done`);
           assert(await evaluate(`!!document.querySelector('.nice')`), 'không thấy popup Nice!');
@@ -249,25 +256,165 @@ async function main() {
       }
       throw new Error('chưa khay nào đầy');
     });
-    {
-      await step(`${tag} chơi hết màn → thắng`, async () => {
-        for (let i = 0; i < 40 && !(await evaluate('__tls.game.over')); i++) await playOne();
-        assert((await evaluate('__tls.game.over')) === 'win', 'chưa thắng');
-        await waitFor(`document.querySelector('.stars')`);
-        await sleep(900);
-        await shot(`${tag}-win`);
-        assert(await evaluate(`JSON.parse(localStorage.getItem('tls.save')).stars['0']>0`), 'chưa lưu sao');
-        const cut = await evaluate(`(()=>{const m=document.querySelector('.modal-body');return [...m.querySelectorAll('button')].filter(b=>b.scrollWidth>b.clientWidth+1).length})()`);
-        assert(!cut, 'chữ tràn nút kết quả');
-        await click('.modal .stack .btn3d:last-child');
-        await waitFor(`document.querySelectorAll('.floor').length===9`);
-        await sleep(600);
-        await shot(`${tag}-map-stars`);
-      });
-    }
+    await step(`${tag} chơi hết màn → thắng + thống kê`, async () => {
+      for (let i = 0; i < 60 && !(await evaluate('__tls.game.over')); i++) await playOne();
+      assert((await evaluate('__tls.game.over')) === 'win', 'chưa thắng');
+      await waitFor(`document.querySelector('.stars')`);
+      await sleep(900);
+      await shot(`${tag}-win`);
+      assert(await evaluate(`JSON.parse(localStorage.getItem('tls.save')).stars['0']>0`), 'chưa lưu sao');
+      const cut = await evaluate(`[...document.querySelectorAll('.modal button')].filter(b=>b.scrollWidth>b.clientWidth+1).length`);
+      assert(!cut, 'chữ tràn nút kết quả');
+      await click('.modal .stack .btn3d:last-child');
+      await waitFor(`document.querySelectorAll('.floor').length===9`);
+      await sleep(600);
+      await shot(`${tag}-map-stars`);
+    });
+    await step(`${tag} cố tình lấp 7/7 → thua thật + 2 cách cứu`, async () => {
+      await startLevel(1, w, h);
+      for (let i = 0; i < 40 && !(await evaluate('__tls.game.over')); i++) {
+        await tapMiss();
+        const n = await evaluate('__tls.game.waiting.length');
+        if (n === 5) {
+          assert(await evaluate(`!!document.querySelector('.wait-warn')`), '5/7 không cảnh báo');
+          await shot(`${tag}-warn5`);
+        }
+        if (n === 6) assert(await evaluate(`!!document.querySelector('.wait-danger')`), '6/7 không rung');
+      }
+      assert((await evaluate('__tls.game.over')) === 'full', 'không thua');
+      await waitFor(`document.querySelector('[data-revive="push"]')`);
+      await sleep(400);
+      await shot(`${tag}-lose`);
+      assert(/7\/7/.test(await evaluate(`document.querySelector('.modal h2').textContent`)), 'thiếu lý do 7/7');
+      const cut = await evaluate(`[...document.querySelectorAll('.modal button, .modal button b, .modal button small')].filter(b=>b.scrollWidth>b.clientWidth+1).length`);
+      assert(!cut, 'chữ tràn nút cứu thua');
+      await click('[data-revive="push"]');
+      await waitFor('__tls.game.over===null && __tls.game.waiting.length<=4', 6000);
+    });
   }
 
-  for (const [w, h] of [[375, 667], [390, 844], [768, 1024], [1280, 720]]) {
+  await step('cứu thua: mở ô thứ 8', async () => {
+    await startLevel(1);
+    for (let i = 0; i < 40 && !(await evaluate('__tls.game.over')); i++) await tapMiss();
+    await click('[data-revive="slot"]');
+    await waitFor('__tls.game.over===null && __tls.game.capacity===8', 6000);
+    await sleep(300);
+    await shot('slot8');
+  });
+
+  await step('tủ khóa: chạm khi khóa → báo; đủ 1 khay / có chìa → mở', async () => {
+    await startLevel(2);
+    const locked = await evaluate(`__tls.game.level.containers.filter(c=>c.lockCat||c.lockKey).map(c=>c.id)`);
+    await tapBox(locked[0]);
+    assert(await evaluate(`!__tls.game.opened['${locked[0]}'] && !!document.querySelector('.toast')`), 'tủ khóa mở được');
+    await shot('locked');
+    for (let i = 0; i < 70; i++) {
+      if (await evaluate(`${JSON.stringify(locked)}.every(id=>__tls.game.opened[id])`)) break;
+      await playOne();
+    }
+    assert(await evaluate(`${JSON.stringify(locked)}.every(id=>__tls.game.opened[id])`), 'không mở hết tủ');
+    await shot('unlocked');
+  });
+
+  await step('gói giấy ?: chạm một lần để bóc', async () => {
+    await startLevel(3);
+    await shot('wrapped-before');
+    const next = `__tls.legal().find(a=>a.uid!==undefined&&__tls.game.level.items[a.uid].wrapped&&!__tls.game.unwrapped[a.uid])`;
+    for (let i = 0; i < 40 && !(await evaluate(next)); i++) await playOne();
+    const target = await evaluate(next);
+    assert(target, 'không gặp gói giấy lộ thiên');
+    await tapUid(target.uid);
+    assert(await evaluate(`__tls.game.unwrapped[${target.uid}]===true && __tls.game.status[${target.uid}]==='field'`), 'không bóc được');
+    await sleep(400);
+    await shot('wrapped-after');
+  });
+
+  await step('ruy-băng: kéo dây khi món kia còn bị đè', async () => {
+    for (const level of [6, 7, 8]) {
+      await startLevel(level);
+      await shot(`ribbon-${level + 1}`);
+      const tethered = `(()=>{const {game,accessible}=__tls;const open=new Set(accessible());for(const u of open){const it=game.level.items[u];if(it.pairId===undefined)continue;
+        const o=game.level.items.find(o=>o.pairId===it.pairId&&o.uid!==u);if(o&&game.status[o.uid]==='field'&&!open.has(o.uid))return {uid:u,other:o.uid}}return null})()`;
+      for (let i = 0; i < 30 && !(await evaluate(tethered)); i++) await playOne();
+      const t = await evaluate(tethered);
+      if (!t) continue;
+      await tapUid(t.uid);
+      await sleep(120);
+      await shot('tether');
+      assert(await evaluate(`__tls.game.status[${t.uid}]==='field' && !!document.querySelector('.toast')`), 'vẫn nhặt được');
+      return `màn ${level + 1}`;
+    }
+    throw new Error('không tìm được cặp bị giữ');
+  });
+
+  await step('Hold-to-Peek: giữ 0,35s hiện kính lúp, nhả không nhặt', async () => {
+    await startLevel(8);
+    const before = await evaluate('__tls.game.status.join()');
+    const uid = await evaluate(`__tls.accessible().find(u=>__tls.scene.spotOf(u).y>innerHeight*.6)`);
+    const p = await evaluate(pointOf(uid));
+    await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: p.x, y: p.y, button: 'left', clickCount: 1 });
+    await sleep(550);
+    assert(await evaluate('__tls.scene.peeking'), 'không hiện kính lúp');
+    await shot('loupe');
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p.x + 40, y: p.y - 30, button: 'left', buttons: 1 });
+    await sleep(120);
+    await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: p.x + 40, y: p.y - 30, button: 'left', clickCount: 1 });
+    await sleep(150);
+    assert(!(await evaluate('__tls.scene.peeking')), 'kính lúp không tắt');
+    assert((await evaluate('__tls.game.status.join()')) === before, 'soi xong lại nhặt');
+  });
+
+  await step('booster: hoàn tác, túi +1, kính lúp, nam châm', async () => {
+    await startLevel(8);
+    await tapMiss();
+    const n = await evaluate('__tls.game.waiting.length');
+    assert(n >= 1, 'món không xuống khay chờ');
+    await click('[data-booster="undo"]');
+    assert((await evaluate('__tls.game.waiting.length')) === n - 1, 'hoàn tác sai');
+    await click('[data-booster="bag"]');
+    assert((await evaluate('__tls.game.capacity')) === 8, 'túi +1 không mở ô 8');
+    await click('[data-booster="hint"]');
+    await click('[data-booster="magnet"]');
+    assert((await evaluate('__tls.game.doneCount')) >= 1, 'nam châm không hút');
+    assert((await evaluate('__tls.game.boosterUses')) >= 3, 'không đếm booster');
+  });
+
+  await step('iPhone/iPad còn lại (cảm ứng): title + màn chơi', async () => {
+    await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 });
+    const notes = [];
+    for (const [w, h] of [[375, 667], [430, 932], [820, 1180], [1024, 1366], [1180, 820], [1366, 1024]]) {
+      await open(`${base}?debug=1&lang=vi`, w, h);
+      let bad = await evaluate(layoutProblems);
+      await click('.play-btn');
+      await waitFor('window.__tls');
+      await sleep(450);
+      await shot(`${w}x${h}-play`);
+      bad = bad.concat(await evaluate(layoutProblems));
+      assert(!bad.length, `${w}x${h}: ${bad.join('; ')}`);
+      const info = await evaluate(`[document.documentElement.dataset.layout, Math.round(document.querySelector('.booster').getBoundingClientRect().height)].join(' ')`);
+      notes.push(`${w}x${h} ${info}`);
+    }
+    await send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    return notes.join(', ');
+  });
+
+  await step('điện thoại xoay ngang: nhắc xoay dọc, đóng được', async () => {
+    await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 });
+    await open(`${base}?debug=1&lang=vi`, 390, 844);
+    await click('.play-btn');
+    await waitFor('window.__tls');
+    await send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 2, mobile: true });
+    await waitFor(`document.querySelector('.rotate')`);
+    await shot('rotate-hint');
+    await click('.rotate button');
+    await sleep(400);
+    await shot('rotate-play');
+    const bad = await evaluate(layoutProblems);
+    await send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    assert(!bad.length, bad.join('; '));
+  });
+
+  for (const [w, h] of [[360, 640], [390, 844], [768, 1024], [1024, 768]]) {
     const tag = `${w}x${h}`;
     const check = async (label) => {
       const bad = await evaluate(cardProblems);
@@ -336,13 +483,13 @@ async function main() {
       assert(!(await evaluate(`!!document.querySelector('.intro')`)), 'intro hiện lại');
     });
     for (const lang of ['vi', 'en', 'ja', 'th', 'de', 'fr']) {
-      if (w !== 375 && !['vi', 'en', 'ja', 'th'].includes(lang)) continue;
+      if (w !== 360 && !['vi', 'en', 'ja', 'th'].includes(lang)) continue;
       await step(`${tag} ?intro=1&lang=${lang}`, async () => {
         await load(`${base}?intro=1&lang=${lang}`, w, h, false);
         await click('.splash');
         for (const n of [1, 2, 3]) {
           await onCard(n);
-          if (w === 375 && n === 3) await shot(`intro-${lang}`);
+          if (w === 360 && n === 3) await shot(`intro-${lang}`);
           await check(`thẻ ${n}`);
           if (n < 3) await click('.next-btn');
         }
@@ -382,47 +529,6 @@ async function main() {
     await shot('landscape-intro3');
     bad = bad.concat(await evaluate(cardProblems));
     assert(!bad.length, bad.join('; '));
-  });
-
-  await step('hoàn tác + khay chờ + đầy 7/7 → cứu thua', async () => {
-    await open(`${base}?debug=1&lang=vi`, 390, 844);
-    await evaluate(`localStorage.setItem('tls.save',JSON.stringify({version:2,stars:{0:3,1:3,2:3,3:3,4:3,5:3,6:3,7:3},tutorialDone:true,coins:500}))`);
-    await open(`${base}?debug=1&lang=vi`, 390, 844, false);
-    await click('.play-btn');
-    await waitFor('window.__tls');
-    await sleep(400);
-    await shot('level9-start');
-    const miss = `__tls.accessible().find(u=>__tls.trayFor(u)<0)`;
-    const boxes = await evaluate(`__tls.game.level.containers.map(c=>c.id)`);
-    for (const id of boxes) {
-      const s = await evaluate(`__tls.scene.containerSpot('${id}')`);
-      await tap(s.x, s.y);
-    }
-    await sleep(600);
-    await shot('level9-opened');
-    let uid = await evaluate(miss);
-    assert(uid !== undefined, 'không có món lệch khay');
-    await tapUid(uid);
-    assert((await evaluate('__tls.game.waiting.length')) === 1, 'món không xuống khay chờ');
-    await click('[data-booster="undo"]');
-    assert((await evaluate(`__tls.game.waiting.length===0 && __tls.game.status[${uid}]==='field'`)), 'hoàn tác sai');
-    await click('[data-booster="bag"]');
-    assert((await evaluate('__tls.game.capacity')) === 8, 'túi +1 không mở ô 8');
-    await click('[data-booster="hint"]');
-    await click('[data-booster="magnet"]');
-    assert((await evaluate('__tls.game.doneCount')) >= 2, 'nam châm không hút');
-    for (let i = 0; i < 20 && !(await evaluate('__tls.game.over')); i++) {
-      uid = await evaluate(`${miss} ?? __tls.accessible()[0]`);
-      await tapUid(uid);
-      if (i === 4) await shot('level9-waiting');
-    }
-    const over = await evaluate('__tls.game.over');
-    assert(over === 'full', `kết quả ${over}`);
-    await waitFor(`document.querySelector('.modal .btn-primary')`);
-    await sleep(350);
-    await shot('lose');
-    await click('.modal .btn-primary');
-    await waitFor('__tls.game.over===null && __tls.game.waiting.length===0', 6000);
   });
 
   await step('Rush: đồng hồ chạy, tạm dừng đứng yên', async () => {
@@ -473,7 +579,7 @@ async function main() {
   });
 
   await step('bản đồ 3 tòa × 3 tầng + desktop 1440x900 + iPad 1024x1366', async () => {
-    for (const [w, h] of [[390, 844], [1440, 900], [1024, 1366]]) {
+    for (const [w, h] of [[390, 844], [1440, 900], [1024, 768]]) {
       await open(`${base}?lang=vi`, w, h);
       await shot(`${w}x${h}-title-extra`);
       await click('.title-bottom > .btn3d.wide');
@@ -491,10 +597,10 @@ async function main() {
     const touch = (type, pts) => send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
     const before = await evaluate('__tls.game.status.join()');
     await touch('touchStart', [[c.x - 30, c.y], [c.x + 30, c.y]]);
-    for (let d = 40; d <= 130; d += 15) await touch('touchMove', [[c.x - d, c.y], [c.x + d, c.y]]);
+    for (let d = 40; d <= 145; d += 15) await touch('touchMove', [[c.x - d, c.y], [c.x + d, c.y]]);
     await touch('touchEnd', []);
     const z = await evaluate('__tls.scene.view');
-    assert(z.zoom === 2, `zoom ${z.zoom}`);
+    assert(z.zoom === 2.2, `zoom ${z.zoom}`);
     await touch('touchStart', [[c.x, c.y]]);
     for (let d = 10; d <= 60; d += 10) await touch('touchMove', [[c.x + d, c.y]]);
     await touch('touchEnd', []);
@@ -510,16 +616,9 @@ async function main() {
     assert((await evaluate('__tls.scene.view.zoom')) === 1, 'double-tap không reset');
   });
 
-  for (const [from, to] of [[1, 4], [5, 7]]) await step(`không khí tầng ${from + 1}–${to + 1}`, async () => {
+  for (const [from, to] of [[1, 4], [5, 8]]) await step(`không khí tầng ${from + 1}–${to + 1}`, async () => {
     for (let level = from; level <= to; level++) {
-      await open(`${base}?debug=1&lang=vi`, 390, 844);
-      const stars = Object.fromEntries(Array.from({ length: level }, (_, i) => [i, 3]));
-      await evaluate(`localStorage.setItem('tls.save',JSON.stringify({version:2,stars:${JSON.stringify(stars)},tutorialDone:true}))`);
-      await open(`${base}?debug=1&lang=vi`, 390, 844, false);
-      await click('.play-btn');
-      await waitFor('window.__tls');
-      assert((await evaluate('__tls.game.level.index')) === level, 'sai màn');
-      await sleep(350);
+      await startLevel(level);
       await shot(`floor-${level + 1}`);
     }
   });
@@ -529,7 +628,7 @@ async function main() {
 
 let fatal = false;
 try {
-  await withTimeout(main(), 'toàn bộ smoke', 560000);
+  await withTimeout(main(), 'toàn bộ smoke', 590000);
 } catch (e) {
   fatal = true;
   console.log('FATAL', e.message);

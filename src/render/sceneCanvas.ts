@@ -1,8 +1,9 @@
 // Vòng lặp Canvas 2D của căn phòng. Pan/zoom nằm trong field của class, không đi qua React.
 import { WORLD_H, WORLD_W } from '../game/buildings';
-import { cleanliness, isCovered } from '../game/engine';
+import { cleanliness, isCovered, isLocked, isWrapped } from '../game/engine';
 import type { Container, GameState } from '../game/types';
 import { dprCap, lowPower } from './device';
+import { drawLock, drawRibbon, keySprite, wrapSprite } from './gadgets';
 import { drawMotes, drawRoomMood, drawRoomStatic, ROOM_RECT } from './roomThemes';
 import { dimSprite, drawShapes, INK, sprite } from './spriteAtlas';
 
@@ -14,6 +15,16 @@ interface Handlers {
 
 /** sprite có lề giấy: vẽ lớn hơn hitbox một chút */
 const DRAW_SCALE = 1.14;
+const MAX_ZOOM = 2.2;
+/** ngón tay đi dưới ngưỡng này vẫn tính là chạm */
+const TAP_SLOP = 10;
+const HOLD_MS = 350;
+const LOUPE_ZOOM = 1.65;
+/** vùng đèn mờ: hai góc phòng */
+const DIM_SPOTS = [
+  { x: 40, y: 130 },
+  { x: 322, y: 300 },
+];
 
 export class Scene {
   private g: CanvasRenderingContext2D;
@@ -41,7 +52,13 @@ export class Scene {
   private lastEmptyTap = 0;
   private ro: ResizeObserver;
   private flashAt = -1e6;
+  private tugs = new Map<number, number>();
+  private held: number | null = null;
+  private loupe: { x: number; y: number } | null = null;
+  private holdTimer = 0;
+  private lit: number[] = [];
   tutorialUid: number | null = null;
+  tutorialBox: string | null = null;
 
   constructor(private canvas: HTMLCanvasElement, private state: GameState, private handlers: Handlers) {
     this.g = canvas.getContext('2d')!;
@@ -60,6 +77,7 @@ export class Scene {
 
   destroy() {
     cancelAnimationFrame(this.raf);
+    clearTimeout(this.holdTimer);
     this.ro.disconnect();
     const cv = this.canvas;
     cv.removeEventListener('pointerdown', this.onDown);
@@ -83,6 +101,11 @@ export class Scene {
 
   shake(uid: number) {
     this.shakes.set(uid, performance.now());
+  }
+
+  /** giật sợi ruy-băng: chỉ cho thấy món còn lại đang ở đâu */
+  tug(uid: number) {
+    this.tugs.set(uid, performance.now());
   }
 
   popIn(uid: number) {
@@ -140,13 +163,13 @@ export class Scene {
   }
 
   private clampPan() {
-    this.zoom = Math.min(2, Math.max(1, this.zoom));
+    this.zoom = Math.min(MAX_ZOOM, Math.max(1, this.zoom));
     this.panX = Math.min(0, Math.max(this.W * (1 - this.zoom), this.panX));
     this.panY = Math.min(0, Math.max(this.H * (1 - this.zoom), this.panY));
   }
 
   private zoomAt(x: number, y: number, z: number) {
-    const next = Math.min(2, Math.max(1, z));
+    const next = Math.min(MAX_ZOOM, Math.max(1, z));
     this.panX = x - ((x - this.panX) / this.zoom) * next;
     this.panY = y - ((y - this.panY) / this.zoom) * next;
     this.zoom = next;
@@ -167,8 +190,20 @@ export class Scene {
     }
     const p = this.local(e);
     this.pointers.set(e.pointerId, p);
-    if (this.pointers.size === 1) this.down = { x: p.x, y: p.y, moved: false, multi: false };
-    else if (this.pointers.size === 2) {
+    if (this.pointers.size === 1) {
+      this.down = { x: p.x, y: p.y, moved: false, multi: false };
+      const hit = this.hitTest(p.x, p.y);
+      this.held = hit?.type === 'item' ? hit.uid : null;
+      // giữ yên một nhịp: bật kính soi
+      clearTimeout(this.holdTimer);
+      this.holdTimer = window.setTimeout(() => {
+        if (this.down && !this.down.moved && !this.down.multi) {
+          this.loupe = { ...p };
+          this.held = null;
+        }
+      }, HOLD_MS);
+    } else if (this.pointers.size === 2) {
+      this.endPeek();
       const [a, b] = [...this.pointers.values()];
       this.pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y) || 1, zoom: this.zoom };
       if (this.down) this.down.multi = true;
@@ -186,7 +221,14 @@ export class Scene {
       return;
     }
     if (!this.down) return;
-    if (Math.hypot(p.x - this.down.x, p.y - this.down.y) >= 8) this.down.moved = true;
+    if (this.loupe) {
+      this.loupe = p;
+      return;
+    }
+    if (Math.hypot(p.x - this.down.x, p.y - this.down.y) >= TAP_SLOP) {
+      this.down.moved = true;
+      this.endPeek();
+    }
     if (this.down.moved && this.zoom > 1) {
       this.panX += p.x - prev.x;
       this.panY += p.y - prev.y;
@@ -194,7 +236,14 @@ export class Scene {
     }
   };
 
+  private endPeek() {
+    clearTimeout(this.holdTimer);
+    this.loupe = null;
+    this.held = null;
+  }
+
   private onCancel = (e: PointerEvent) => {
+    this.endPeek();
     this.pointers.delete(e.pointerId);
     this.pinch = null;
     if (!this.pointers.size) this.down = null;
@@ -202,8 +251,10 @@ export class Scene {
 
   private onUp = (e: PointerEvent) => {
     const down = this.down;
+    const peeked = this.loupe !== null;
     this.onCancel(e);
-    if (!down || down.moved || down.multi || this.pointers.size) return;
+    // soi xong nhả tay không tính là nhặt
+    if (!down || down.moved || down.multi || peeked || this.pointers.size) return;
     const p = this.local(e);
     this.handlers.onTouch(e.clientX, e.clientY);
     const hit = this.hitTest(p.x, p.y);
@@ -227,13 +278,15 @@ export class Scene {
 
   private hitTest(sx: number, sy: number): { type: 'item'; uid: number } | { type: 'container'; id: string } | null {
     const w = this.toWorld(sx, sy);
-    const items = this.state.level.items
-      .filter((it) => this.state.status[it.uid] === 'field')
-      .sort((a, b) => b.layer - a.layer || b.uid - a.uid);
-    // trúng chính xác trước, sau đó mới nới 10px cho món nhỏ
+    const items = this.state.level.items.filter((it) => this.state.status[it.uid] === 'field');
+    const dist = (it: { x: number; y: number }) => Math.hypot(w.x - it.x, w.y - it.y);
+    // ưu tiên món chưa bị che, rồi tầng cao nhất, rồi gần tâm ngón tay nhất; trúng chính xác trước, sau đó nới 10px
     for (const tol of [0, 10 / (this.scale * this.zoom)]) {
-      const hit = items.find((it) => Math.abs(w.x - it.x) <= it.size / 2 + tol && Math.abs(w.y - it.y) <= it.size / 2 + tol);
-      if (hit) return { type: 'item', uid: hit.uid };
+      const hits = items.filter((it) => Math.abs(w.x - it.x) <= it.size / 2 + tol && Math.abs(w.y - it.y) <= it.size / 2 + tol);
+      if (hits.length) {
+        hits.sort((a, b) => Number(this.covered.has(a.uid)) - Number(this.covered.has(b.uid)) || b.layer - a.layer || dist(a) - dist(b));
+        return { type: 'item', uid: hits[0].uid };
+      }
     }
     const box = this.state.level.containers.find(
       (c) => !this.state.opened[c.id] && Math.abs(w.x - c.x) <= c.w / 2 && Math.abs(w.y - c.y) <= c.h / 2,
@@ -355,7 +408,10 @@ export class Scene {
     this.cleanShown += (cleanliness(s) - this.cleanShown) * 0.04;
     drawRoomMood(g, s.level.theme, this.cleanShown, now);
 
-    for (const c of s.level.containers) this.drawContainer(c, now);
+    for (const c of s.level.containers) {
+      this.drawContainer(c, now);
+      if (!s.opened[c.id] && isLocked(s, c.id)) drawLock(g, c.x, c.y, c.lockCat, now);
+    }
 
     const field = s.level.items.filter((it) => s.status[it.uid] === 'field');
     for (let layer = 0; layer <= 3; layer++) {
@@ -383,13 +439,36 @@ export class Scene {
           if (t >= 1) this.shakes.delete(it.uid);
           else dx = Math.sin(t * Math.PI * 7) * 5 * (1 - t);
         }
-        const size = it.size * DRAW_SCALE * grow;
-        const img = this.covered.has(it.uid) ? dimSprite(it.itemId) : sprite(it.itemId);
+        const lifted = this.held === it.uid && !this.covered.has(it.uid);
+        const size = it.size * DRAW_SCALE * grow * (lifted ? 1.14 : 1);
+        const covered = this.covered.has(it.uid);
+        const special = it.keyFor ? keySprite() : isWrapped(s, it.uid) ? wrapSprite() : null;
+        const img = special ?? (covered ? dimSprite(it.itemId) : sprite(it.itemId));
         g.save();
-        g.translate(it.x + dx, it.y);
+        g.translate(it.x + dx, it.y - (lifted ? 5 : 0));
         g.rotate(it.rot);
+        if (special && covered) g.globalAlpha = 0.72;
         g.drawImage(img, -size / 2, -size / 2, size, size);
         g.restore();
+      }
+    }
+
+    this.drawDim(now);
+
+    for (const it of field) {
+      if (it.pairId === undefined) continue;
+      const other = field.find((o) => o.pairId === it.pairId && o.uid > it.uid);
+      if (!other) continue;
+      const at = Math.max(this.tugs.get(it.uid) ?? 0, this.tugs.get(other.uid) ?? 0);
+      const tug = Math.max(0, 1 - (now - at) / 900);
+      drawRibbon(g, it.x, it.y + 14, other.x, other.y + 14, tug);
+      if (tug > 0) {
+        const far = (this.tugs.get(it.uid) ?? 0) === at ? other : it;
+        g.strokeStyle = `rgba(255,240,150,${tug})`;
+        g.lineWidth = 5;
+        g.beginPath();
+        g.arc(far.x, far.y, far.size * 0.62 + Math.sin(now / 90) * 4, 0, Math.PI * 2);
+        g.stroke();
       }
     }
 
@@ -420,8 +499,10 @@ export class Scene {
     }
 
     const tu = this.tutorialUid;
-    if (tu !== null && s.status[tu] === 'field') {
-      const it = s.level.items[tu];
+    const box = s.level.containers.find((c) => c.id === this.tutorialBox && !s.opened[c.id]);
+    const spot = tu !== null && s.status[tu] === 'field' ? s.level.items[tu] : box;
+    if (spot) {
+      const it = spot;
       const bob = Math.abs(Math.sin(now / 320)) * 9;
       g.strokeStyle = `rgba(255,248,234,${0.9 - bob / 14})`;
       g.lineWidth = 3;
@@ -433,5 +514,85 @@ export class Scene {
       drawShapes(g, [['#f6d3a8', 'M0 2q6-6 10 2l8 16q6-6 10 1q8-3 10 5q8-1 8 8l-3 18q-4 12-18 12H14Q4 60 -4 44l-6-12q2-9 12-2l4 6L-1 8q-2-3 1-6Z']], false);
       g.restore();
     }
+    if (this.loupe) this.drawLoupe(this.loupe.x, this.loupe.y);
   };
+
+  /** góc phòng tối dịu; mỗi khay đủ 6 thắp thêm một đèn lồng */
+  private drawDim(now: number) {
+    const g = this.g;
+    const s = this.state;
+    for (let i = 0; i < s.level.dim; i++) {
+      const spot = DIM_SPOTS[i];
+      if (s.completed.length > i) this.lit[i] ??= now;
+      const glow = this.lit[i] === undefined ? 0 : Math.min(1, (now - this.lit[i]) / 700);
+      if (glow < 1) {
+        const shade = g.createRadialGradient(spot.x, spot.y, 40, spot.x, spot.y, 135);
+        shade.addColorStop(0, `rgba(30,18,66,${0.68 * (1 - glow)})`);
+        shade.addColorStop(1, 'rgba(30,18,66,0)');
+        g.fillStyle = shade;
+        g.fillRect(spot.x - 135, spot.y - 135, 270, 270);
+      }
+      // đèn lồng treo ở góc: tắt thì xám, sáng thì cam
+      const x = i ? 326 : 34;
+      const y = i ? 250 : 80;
+      g.strokeStyle = INK;
+      g.lineWidth = 2.5;
+      g.beginPath();
+      g.moveTo(x, y - 26);
+      g.lineTo(x, y - 14);
+      g.stroke();
+      g.fillStyle = glow ? '#ff7a2f' : '#8d86a8';
+      g.beginPath();
+      g.ellipse(x, y, 12, 15, 0, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+      if (glow) {
+        g.fillStyle = `rgba(255,226,120,${0.22 * glow + Math.sin(now / 300 + i) * 0.04})`;
+        g.beginPath();
+        g.arc(x, y, 34, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+  }
+
+  /** phóng đại 1.65× vùng dưới ngón tay, đặt phía trên để khỏi bị che */
+  private drawLoupe(x: number, y: number) {
+    const g = this.g;
+    const d = this.dpr;
+    const R = Math.min(96, Math.max(64, this.W * 0.18));
+    let cx = Math.min(this.W - R - 4, Math.max(R + 4, x));
+    let cy = y - R - 48;
+    if (cy - R < 4) {
+      cy = Math.min(this.H - R - 4, Math.max(R + 4, y));
+      cx = x > this.W / 2 ? x - R - 52 : x + R + 52;
+    }
+    const half = R / LOUPE_ZOOM;
+    g.save();
+    g.setTransform(d, 0, 0, d, 0, 0);
+    g.beginPath();
+    g.arc(cx, cy, R, 0, Math.PI * 2);
+    g.fillStyle = '#492818';
+    g.fill();
+    g.clip();
+    g.drawImage(this.canvas, (x - half) * d, (y - half) * d, half * 2 * d, half * 2 * d, cx - R, cy - R, R * 2, R * 2);
+    g.restore();
+    g.save();
+    g.setTransform(d, 0, 0, d, 0, 0);
+    for (const [color, width] of [[INK, 8], ['#fffaf0', 3]] as const) {
+      g.strokeStyle = color;
+      g.lineWidth = width;
+      g.beginPath();
+      g.arc(cx, cy, R, 0, Math.PI * 2);
+      g.stroke();
+    }
+    g.fillStyle = 'rgba(255,255,255,0.9)';
+    g.beginPath();
+    g.arc(cx, cy, 3, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+  }
+
+  get peeking() {
+    return this.loupe !== null;
+  }
 }

@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import { IconCheck, IconClock, IconCoin, IconPause } from '../components/Icons';
-import { TRAY_SIZE } from '../game/engine';
+import { nextUp, TRAY_SIZE } from '../game/engine';
 import type { CategoryId, GameState, Mood } from '../game/types';
 import { useI18n } from '../i18n';
 import { spriteUrl } from '../render/spriteAtlas';
@@ -23,6 +23,8 @@ interface Props {
 export function TopHud({ game, coins, flashes, incoming, combo, onPause }: Props) {
   const { t, formatNumber } = useI18n();
   const nervous = game.waiting.length >= game.capacity - 2;
+  const danger = game.waiting.length >= game.capacity - 1;
+  const next = nextUp(game);
   const hurry = game.mode === 'rush' && game.timeLeft <= 20;
 
   return (
@@ -36,13 +38,26 @@ export function TopHud({ game, coins, flashes, incoming, combo, onPause }: Props
             <b>{t('hud.level', { n: game.level.index + 1 })}</b>
             <span>{t(`floor.${game.level.theme}`)}</span>
           </div>
+          <div className="next-up" data-next={next ?? ''}>
+            <small>{t('hud.next')}</small>
+            {next ? (
+              <span>
+                <img src={spriteUrl(`${next}-0`)} alt={t(`cat.${next}`)} />
+                <b>×{formatNumber(TRAY_SIZE)}</b>
+              </span>
+            ) : (
+              <span>
+                <IconCheck />
+              </span>
+            )}
+          </div>
           {game.mode === 'rush' ? (
             <div className={`chip ${hurry ? 'chip-hot' : ''}`}>
               <IconClock />
               {formatNumber(Math.ceil(game.timeLeft))}
             </div>
           ) : (
-            <div className="chip">
+            <div className="chip chip-coin">
               <IconCoin />
               {formatNumber(coins)}
             </div>
@@ -79,8 +94,12 @@ export function TopHud({ game, coins, flashes, incoming, combo, onPause }: Props
       </header>
 
       <div className="hud-wait">
-        <div className={`wait-row ${nervous ? 'wait-warn' : ''}`} aria-label={t('hud.waiting')}>
-          {Array.from({ length: game.capacity }, (_, n) => {
+        <div
+          className={`wait-row ${nervous ? 'wait-warn' : ''} ${danger ? 'wait-danger' : ''}`}
+          aria-label={t('hud.waiting')}
+          data-count={game.waiting.length}
+        >
+          {Array.from({ length: Math.max(game.capacity, game.waiting.length) }, (_, n) => {
             const uid = game.waiting[n];
             return (
               <div key={n} className={`slot ${n >= 7 ? 'slot-extra' : ''}`} data-slot={n}>
@@ -89,13 +108,14 @@ export function TopHud({ game, coins, flashes, incoming, combo, onPause }: Props
             );
           })}
         </div>
-        <div className="fever">
-          <span>{t('hud.fever')}</span>
-          <div className="meter">
-            <i style={{ width: `${game.fever}%` }} />
-          </div>
-          <em>{combo >= 2 ? t('hud.combo', { n: combo }) : ''}</em>
+      </div>
+
+      <div className="fever">
+        <span>{t('hud.fever')}</span>
+        <div className="meter">
+          <i style={{ width: `${game.fever}%` }} />
         </div>
+        <em>{combo >= 2 ? t('hud.combo', { n: combo }) : ''}</em>
       </div>
     </>
   );

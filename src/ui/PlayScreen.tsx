@@ -4,9 +4,11 @@ import { ads } from '../game/ads';
 import { audio } from '../game/audio';
 import { makeLevel } from '../game/buildings';
 import * as engine from '../game/engine';
+import { legalActions, smartMove } from '../game/solver';
 import type { BoosterId, CategoryId, GameEvent, GameState, SaveData } from '../game/types';
 import { useI18n, type TKey } from '../i18n';
 import { vibrate } from '../render/device';
+import { keySprite } from '../render/gadgets';
 import { FxLayer, type Spot } from '../render/particles';
 import { Scene } from '../render/sceneCanvas';
 import { prewarmSprites, sprite } from '../render/spriteAtlas';
@@ -17,6 +19,7 @@ import { SettingsModal } from './SettingsModal';
 import { TopHud, type Flash } from './TopHud';
 
 const PRICE: Record<BoosterId, number> = { hint: 40, magnet: 60, undo: 30, bag: 80 };
+const REVIVE_PRICE = 80;
 
 interface Props {
   index: number;
@@ -67,6 +70,15 @@ export function PlayScreen({ index, save, update, onLanguage, onReset, onReplay,
     timers.current.add(id);
   }, []);
 
+  /** máy không rung được (iOS): rung nhẹ màn chơi thay thế */
+  const buzz = useCallback((enabled: boolean, pattern: number | number[]) => {
+    if (!enabled || vibrate(enabled, pattern)) return;
+    const el = document.querySelector('.playfield');
+    el?.classList.remove('micro-shake');
+    void (el as HTMLElement | null)?.offsetWidth;
+    el?.classList.add('micro-shake');
+  }, []);
+
   const say = useCallback((key: TKey) => setToast({ text: t(key), key: performance.now() }), [t]);
 
   const refresh = () => {
@@ -75,6 +87,8 @@ export function PlayScreen({ index, save, update, onLanguage, onReset, onReplay,
   };
 
   const finish = (outcome: NonNullable<GameState['over']>) => {
+    const peak = game.peakWaiting;
+    const capacity = game.capacity;
     const win = outcome === 'win';
     const stars = win ? engine.starsFor(game) : 0;
     const coins = win ? engine.coinsFor(game) : 0;
@@ -87,7 +101,7 @@ export function PlayScreen({ index, save, update, onLanguage, onReset, onReplay,
     }
     later(900, () => {
       (win ? audio.win : audio.lose)();
-      setResult({ outcome, stars, coins, score: game.score, combo: game.maxCombo, clean: engine.cleanliness(game) });
+      setResult({ outcome, stars, coins, score: game.score, combo: game.maxCombo, clean: engine.cleanliness(game), peak, capacity });
     });
   };
 
@@ -99,8 +113,32 @@ export function PlayScreen({ index, save, update, onLanguage, onReset, onReplay,
       if (ev.t === 'blocked') {
         scene.current?.shake(ev.uid);
         audio.knock();
-        vibrate(settings.haptics, 30);
+        buzz(settings.haptics, 30);
         say('toast.covered');
+      } else if (ev.t === 'tether') {
+        scene.current?.shake(ev.uid);
+        scene.current?.tug(ev.uid);
+        audio.twang();
+        buzz(settings.haptics, 20);
+        say('toast.pair');
+      } else if (ev.t === 'unwrap') {
+        scene.current?.popIn(ev.uid);
+        audio.rustle();
+      } else if (ev.t === 'key') {
+        const from = scene.current?.spotOf(ev.uid);
+        const to = scene.current?.containerSpot(ev.id);
+        if (from && to) fx.current?.fly(keySprite(), from, { ...to, size: 40 });
+        say('toast.key');
+      } else if (ev.t === 'unlock') {
+        later(delay + 250, () => {
+          audio.unlatch();
+          const spot = scene.current?.containerSpot(ev.id);
+          if (spot) fx.current?.confetti(spot.x, spot.y, 16);
+        });
+      } else if (ev.t === 'locked') {
+        audio.knock();
+        buzz(settings.haptics, 30);
+        say('toast.locked');
       } else if (ev.t === 'tray') {
         const item = game.level.items[ev.uid];
         const origin =
@@ -128,8 +166,12 @@ export function PlayScreen({ index, save, update, onLanguage, onReset, onReplay,
           });
         }
         audio.park();
-        if (game.waiting.length >= game.capacity - 2) {
-          vibrate(settings.haptics, [20, 40, 20]);
+        if (game.waiting.length >= game.capacity - 1) {
+          audio.heartbeat();
+          buzz(settings.haptics, [30, 60, 30]);
+          say('toast.danger');
+        } else if (game.waiting.length >= game.capacity - 2) {
+          buzz(settings.haptics, [20, 40, 20]);
           say('toast.full');
         }
       } else if (ev.t === 'complete') {
@@ -141,7 +183,7 @@ export function PlayScreen({ index, save, update, onLanguage, onReset, onReplay,
           if (spot) fx.current?.confetti(spot.x, spot.y);
           audio.chime();
           scene.current?.celebrate();
-          vibrate(saveRef.current.haptics, 45);
+          buzz(saveRef.current.haptics, 45);
         });
         later(delay + 1100, () => setFlashes((f) => f.map((old, i) => (i === ev.tray && old?.key === flash.key ? null : old))));
       } else if (ev.t === 'container') {
@@ -159,12 +201,14 @@ export function PlayScreen({ index, save, update, onLanguage, onReset, onReplay,
     refresh();
   };
 
+  /** màn 1 dạy bằng bàn tay: một cú nhặt đúng khay (đang đè món khác) rồi ngăn kéo */
   const updateTutorial = () => {
     if (!scene.current) return;
-    const active = index === 0 && !saveRef.current.tutorialDone && taps.current < 2 && !game.over;
-    scene.current.tutorialUid = active
-      ? (engine.accessibleItems(game).find((u) => engine.trayFor(game, game.level.items[u].cat) >= 0) ?? null)
-      : null;
+    const active = index === 0 && !saveRef.current.tutorialDone && !game.over;
+    const match = () =>
+      engine.accessibleItems(game).find((u) => engine.trayFor(game, game.level.items[u].cat) >= 0) ?? null;
+    scene.current.tutorialUid = active && taps.current < 2 ? match() : null;
+    scene.current.tutorialBox = active && taps.current >= 2 ? game.level.containers[0].id : null;
   };
 
   const handlers = useRef({ item: (_: number) => {}, box: (_: string) => {} });
@@ -172,14 +216,16 @@ export function PlayScreen({ index, save, update, onLanguage, onReset, onReplay,
     item: (uid) => {
       if (result || menu) return;
       const events = engine.tapItem(game, uid);
-      if (events.length && events[0].t !== 'blocked' && ++taps.current >= 2 && index === 0 && !saveRef.current.tutorialDone) {
+      if (events.length && events[0].t !== 'blocked' && ++taps.current >= 8 && index === 0 && !saveRef.current.tutorialDone) {
         update({ tutorialDone: true });
       }
       play(events);
       updateTutorial();
     },
     box: (id) => {
-      play(engine.openContainer(game, id));
+      const events = engine.openContainer(game, id);
+      if (index === 0 && events[0]?.t === 'container' && !saveRef.current.tutorialDone) update({ tutorialDone: true });
+      play(events);
       updateTutorial();
     },
   };
@@ -199,6 +245,8 @@ export function PlayScreen({ index, save, update, onLanguage, onReset, onReplay,
         game,
         scene: s,
         accessible: () => engine.accessibleItems(game),
+        legal: () => legalActions(game),
+        smart: () => smartMove(game),
         trayFor: (uid: number) => engine.trayFor(game, game.level.items[uid].cat),
       };
     }
@@ -235,6 +283,7 @@ export function PlayScreen({ index, save, update, onLanguage, onReset, onReplay,
     if (id === 'hint') {
       const uids = engine.hintItems(game);
       if (!uids.length) return say('toast.noTarget'), false;
+      game.boosterUses++;
       scene.current?.highlight(uids);
       audio.combo(3);
     } else if (id === 'magnet') {
@@ -282,9 +331,12 @@ export function PlayScreen({ index, save, update, onLanguage, onReset, onReplay,
     setShop(null);
   };
 
-  const revive = async () => {
-    if (!(await ads.showRewarded('revive'))) return;
-    if (engine.revive(game)) {
+  const revive = async (kind: engine.ReviveKind, coins: boolean) => {
+    if (coins) {
+      if (saveRef.current.coins < REVIVE_PRICE) return;
+    } else if (!(await ads.showRewarded('revive'))) return;
+    if (engine.revive(game, kind)) {
+      if (coins) update((s) => ({ coins: s.coins - REVIVE_PRICE }));
       incoming.current.clear();
       setResult(null);
       refresh();
@@ -325,7 +377,16 @@ export function PlayScreen({ index, save, update, onLanguage, onReset, onReplay,
         </Modal>
       )}
       {result && (
-        <ResultModal result={result} canRevive={result.outcome !== 'win' && !game.revived} onRevive={revive} onNext={onNext} onReplay={onReplay} onMap={onMap} />
+        <ResultModal
+          result={result}
+          canRevive={result.outcome !== 'win' && !game.revived}
+          price={REVIVE_PRICE}
+          coins={save.coins}
+          onRevive={revive}
+          onNext={onNext}
+          onReplay={onReplay}
+          onMap={onMap}
+        />
       )}
     </div>
   );

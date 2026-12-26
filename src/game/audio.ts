@@ -146,5 +146,20 @@ export const audio = {
     tone(520, { at: ctx!.currentTime + 0.11, to: 360, dur: 0.1, vol: 0.08 });
   }),
   sparkle: () => play(() => [0, 4, 9, 12].forEach((n, i) => tone(hz(n, 1046), { at: ctx!.currentTime + i * 0.05, dur: 0.22, vol: 0.07 }))),
+  rustle: () => play(() => {
+    hiss(0.12, 3200, 1800, 0.16, 0.8);
+    window.setTimeout(() => hiss(0.14, 2200, 4200, 0.12, 0.9), 90);
+  }),
+  unlatch: () => play(() => {
+    tone(1400, { dur: 0.04, vol: 0.12, type: 'square' });
+    tone(880, { at: ctx!.currentTime + 0.07, to: 1320, dur: 0.16, vol: 0.16, type: 'triangle' });
+  }),
+  twang: () => play(() => {
+    tone(196, { to: 247, dur: 0.22, vol: 0.2, type: 'sawtooth' });
+    tone(392, { at: ctx!.currentTime + 0.03, to: 330, dur: 0.25, vol: 0.1 });
+  }),
+  heartbeat: () => play(() => {
+    for (const at of [0, 0.18, 0.75, 0.93]) tone(78, { at: ctx!.currentTime + at, to: 48, dur: 0.14, vol: 0.45 });
+  }),
   click: () => play(() => tone(660, { to: 520, dur: 0.06, vol: 0.14, type: 'triangle' })),
 };

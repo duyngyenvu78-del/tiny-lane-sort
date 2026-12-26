@@ -11,21 +11,25 @@ export interface Result {
   combo: number;
   clean: number;
   coins: number;
+  peak: number;
+  capacity: number;
 }
 
 interface Props {
   result: Result;
   canRevive: boolean;
-  onRevive(): void;
+  price: number;
+  coins: number;
+  onRevive(kind: 'push' | 'slot', coins: boolean): void;
   onNext(): void;
   onReplay(): void;
   onMap(): void;
 }
 
-export function ResultModal({ result, canRevive, onRevive, onNext, onReplay, onMap }: Props) {
+export function ResultModal({ result, canRevive, price, coins, onRevive, onNext, onReplay, onMap }: Props) {
   const { t, formatNumber } = useI18n();
   const win = result.outcome === 'win';
-  const title = win ? t('result.win') : result.outcome === 'full' ? t('result.full') : t('result.time');
+  const title = win ? t('result.win') : result.outcome === 'full' ? t('result.full', { n: result.capacity }) : t('result.time');
   return (
     <Modal title={title}>
       {win && (
@@ -35,7 +39,7 @@ export function ResultModal({ result, canRevive, onRevive, onNext, onReplay, onM
           ))}
         </div>
       )}
-      <Mascot className="result-mascot" id={win ? 'bunny' : 'bear'} mood={win ? 'cheer' : 'impatient'} />
+      <Mascot className={`result-mascot ${win ? '' : 'result-lose'}`} id={win ? 'bunny' : 'bear'} mood={win ? 'cheer' : 'impatient'} />
       {win && (
         <div className="stars">
           {[1, 2, 3].map((n) => (
@@ -48,6 +52,10 @@ export function ResultModal({ result, canRevive, onRevive, onNext, onReplay, onM
       <dl className="stats">
         <dt>{t('result.score')}</dt>
         <dd>{formatNumber(result.score)}</dd>
+        <dt>{t('result.peak')}</dt>
+        <dd>
+          {formatNumber(result.peak)}/{formatNumber(result.capacity)}
+        </dd>
         <dt>{t('result.combo')}</dt>
         <dd>×{formatNumber(result.combo)}</dd>
         <dt>{t('result.clean')}</dt>
@@ -61,7 +69,23 @@ export function ResultModal({ result, canRevive, onRevive, onNext, onReplay, onM
       )}
       <div className="stack">
         {win && <button className="btn3d btn-primary wide" onClick={onNext}>{t('result.next')}</button>}
-        {!win && canRevive && <button className="btn3d btn-primary wide" onClick={onRevive}>{t('result.revive')}</button>}
+        {!win && canRevive && (
+          <>
+            <div className="revive">
+              {(result.outcome === 'full' ? (['push', 'slot'] as const) : (['push'] as const)).map((kind) => (
+                <button key={kind} className="btn3d btn-primary" data-revive={kind} onClick={() => onRevive(kind, false)}>
+                  <b>{t(result.outcome === 'time' ? 'result.time45' : kind === 'push' ? 'result.push' : 'result.slot')}</b>
+                  <small>{t('booster.watch')}</small>
+                </button>
+              ))}
+            </div>
+            {coins >= price && (
+              <button className="btn3d btn-sky wide" onClick={() => onRevive('push', true)}>
+                {result.outcome === 'time' ? `${t('result.time45')} · ${t('booster.buy', { price })}` : t('result.coinRevive', { price })}
+              </button>
+            )}
+          </>
+        )}
         <button className="btn3d wide" onClick={onReplay}>{t('result.replay')}</button>
         <button className="btn3d wide" onClick={onMap}>{t('result.map')}</button>
       </div>

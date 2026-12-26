@@ -1,101 +1,184 @@
-// Kiểm chứng bằng chính engine của game: tìm kiếm độc lập với bộ sinh màn.
+// Bộ đo độ khó, chạy bằng chính engine: SmartBot (biết tính trước) và BlindBot (bấm bừa).
 import { CATEGORIES } from './catalog';
-import { accessibleItems, cloneState, createGame, openContainer, tapItem, trayFor, useMagnet, useUndo } from './engine';
-import { rng } from './buildings';
+import {
+  accessibleItems, cloneState, createGame, isCovered, isLocked, isWrapped, nextUp, openContainer, partnerOf, tapItem, trayFor,
+} from './engine';
+import { rng } from './rng';
 import type { GameState, LevelDef } from './types';
 
-export interface SolveReport {
-  ok: boolean;
-  divisible: boolean;
-  nodes: number;
-  peak: number;
-  moves: number;
-  playouts: number;
-  softlocks: number;
+export type Action = { box: string } | { uid: number };
+
+/** mọi cú chạm hợp lệ, có tác dụng */
+export function legalActions(s: GameState): Action[] {
+  const out: Action[] = [];
+  for (const c of s.level.containers) if (!s.opened[c.id] && !isLocked(s, c.id)) out.push({ box: c.id });
+  for (const uid of accessibleItems(s)) {
+    const other = partnerOf(s, uid);
+    if (other === null || !isCovered(s, other)) out.push({ uid });
+  }
+  return out;
+}
+
+export function perform(s: GameState, a: Action) {
+  return 'box' in a ? openContainer(s, a.box) : tapItem(s, a.uid);
 }
 
 export function countsDivisible(level: LevelDef): boolean {
-  return (
-    CATEGORIES.every((c) => level.items.filter((i) => i.cat === c).length % 6 === 0) &&
-    CATEGORIES.every(
-      (c) => level.items.filter((i) => i.cat === c).length === level.queue.filter((q) => q === c).length * 6,
-    )
-  );
+  return CATEGORIES.every((c) => {
+    const n = level.items.filter((i) => !i.keyFor && i.cat === c).length;
+    return n === level.queue.filter((q) => q === c).length * 6;
+  });
 }
 
-function openAll(s: GameState) {
-  for (const c of s.level.containers) openContainer(s, c.id);
+// ---------- SmartBot ----------
+// Chỉ dùng thông tin người chơi nhìn thấy: khay mở, Next-Up, khay chờ, đồ trên phòng (kể cả đồ mờ bên dưới).
+
+/** bản sao để tính trước: giấu hàng chờ sau Next-Up */
+function imagine(s: GameState): GameState {
+  const c = cloneState(s);
+  const next = nextUp(s);
+  c.queue = next ? [next] : [];
+  return c;
 }
 
-export function solve(level: LevelDef, nodeLimit = 60000): { ok: boolean; nodes: number; peak: number; moves: number } {
-  const start = createGame(level, 'chill');
-  openAll(start);
-  const seen = new Set<string>();
-  let nodes = 0;
-  const stack: { s: GameState; moves: number }[] = [{ s: start, moves: 0 }];
-  while (stack.length && nodes < nodeLimit) {
-    const { s, moves } = stack.pop()!;
-    if (s.over === 'win') return { ok: true, nodes, peak: s.peakWaiting, moves };
-    if (s.over) continue;
-    const key = s.status.map((x) => x[0]).join('');
-    if (seen.has(key)) continue;
-    seen.add(key);
-    nodes++;
-    const open = accessibleItems(s);
-    const match = open.find((u) => trayFor(s, level.items[u].cat) >= 0);
-    // món khớp khay đang mở luôn an toàn để nhặt; chỉ rẽ nhánh khi buộc phải gửi khay chờ
-    const choices = match !== undefined ? [match] : rankParking(s, open);
-    for (let i = choices.length - 1; i >= 0; i--) {
-      const next = cloneState(s);
-      tapItem(next, choices[i]);
-      stack.push({ s: next, moves: moves + 1 });
-    }
+/** món "chắc ăn": vào khay ngay, không làm khay chờ dài thêm */
+function safeMatches(s: GameState, open: number[]): number[] {
+  return open.filter((u) => {
+    if (s.level.items[u].keyFor || isWrapped(s, u) || trayFor(s, s.level.items[u].cat) < 0) return false;
+    const other = partnerOf(s, u);
+    return other === null || (!isCovered(s, other) && trayFor(s, s.level.items[other].cat) >= 0);
+  });
+}
+
+function evaluate(s: GameState, start: GameState): number {
+  if (s.over === 'win') return 1e9;
+  if (s.over) return -1e9;
+  const open = accessibleItems(s);
+  const next = nextUp(s);
+  let v = (s.doneCount - start.doneCount) * 100;
+  v += s.completed.length * 80;
+  // ô khay chờ càng đầy càng đắt
+  v -= s.waiting.length * s.waiting.length * 7;
+  if (next) v += s.waiting.filter((u) => s.level.items[u].cat === next).length * 14;
+  v += safeMatches(s, open).length * 45;
+  for (const u of open) {
+    const it = s.level.items[u];
+    if (it.keyFor) v += 60;
+    else if (next && it.cat === next) v += 6;
   }
-  return { ok: false, nodes, peak: -1, moves: 0 };
+  // đào được thêm món mới
+  v += open.length * 3;
+  for (let u = 0; u < s.status.length; u++) {
+    if (s.status[u] === 'field' && trayFor(s, s.level.items[u].cat) >= 0) v -= blockers(s, u) * 2;
+  }
+  return v;
 }
 
-function rankParking(s: GameState, open: number[]): number[] {
-  const score = (uid: number) => {
-    const trial = cloneState(s);
-    trial.status[uid] = 'done';
-    const gain = accessibleItems(trial).filter((u) => trayFor(s, s.level.items[u].cat) >= 0).length;
-    const q = s.queue.indexOf(s.level.items[uid].cat);
-    return gain * 100 - (q < 0 ? 50 : q);
-  };
-  return open
-    .map((u) => ({ u, v: score(u) }))
-    .sort((a, b) => b.v - a.v)
-    .map((x) => x.u);
+/** số món còn đè lên (độ sâu cần đào) */
+function blockers(s: GameState, uid: number): number {
+  const it = s.level.items[uid];
+  let n = 0;
+  for (const o of s.level.items) {
+    if (o.layer > it.layer && s.status[o.uid] === 'field' && Math.abs(o.x - it.x) < 36 && Math.abs(o.y - it.y) < 36) n++;
+  }
+  return n;
 }
 
-/** Chơi ngẫu nhiên (có hoàn tác, nam châm): mọi ván phải kết thúc bằng thắng hoặc thua, không kẹt. */
-export function softlockCheck(level: LevelDef, runs = 40): number {
+/** Beam search vài nước, trả về nước đầu tiên của nhánh tốt nhất. */
+export function smartMove(state: GameState, depth = 5, width = 10): Action | null {
+  const legal = legalActions(state);
+  if (!legal.length) return null;
+  // mở tủ, nhặt chìa, bóc giấy: không tốn ô nào
+  const free =
+    legal.find((a) => 'box' in a) ??
+    legal.find((a) => 'uid' in a && state.level.items[a.uid].keyFor) ??
+    legal.find((a) => 'uid' in a && isWrapped(state, a.uid));
+  if (free) return free;
+  const open = legal.map((a) => (a as { uid: number }).uid);
+  const safe = safeMatches(state, open);
+  if (safe.length) return { uid: safe[0] };
+
+  let beam: { s: GameState; first: Action | null; v: number }[] = [{ s: imagine(state), first: null, v: 0 }];
+  let best: { first: Action; v: number } | null = null;
+  const seen = new Set<string>();
+  for (let d = 0; d < depth && beam.length; d++) {
+    const grown: typeof beam = [];
+    for (const node of beam) {
+      for (const a of legalActions(node.s)) {
+        const s = cloneState(node.s);
+        perform(s, a);
+        const key = s.status.join() + s.waiting.length;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        // ưu tiên kết quả đạt được sớm
+        const v = evaluate(s, state) - d * 4;
+        const first = node.first ?? a;
+        if (!best || v > best.v) best = { first, v };
+        if (!s.over) grown.push({ s, first, v });
+      }
+    }
+    beam = grown.sort((a, b) => b.v - a.v).slice(0, width);
+  }
+  return best?.first ?? legal[0];
+}
+
+export interface PlayResult {
+  win: boolean;
+  peak: number;
+  moves: number;
+  stuck: boolean;
+}
+
+function run(level: LevelDef, choose: (s: GameState) => Action | null): PlayResult {
+  const s = createGame(level, 'chill');
+  let moves = 0;
+  while (!s.over && moves < 400) {
+    const a = choose(s);
+    if (!a) break;
+    perform(s, a);
+    moves++;
+  }
+  return { win: s.over === 'win', peak: s.peakWaiting, moves, stuck: !s.over };
+}
+
+export const smartPlay = (level: LevelDef, depth?: number, width?: number): PlayResult => run(level, (s) => smartMove(s, depth, width));
+
+export interface BlindReport {
+  winRate: number;
+  avgPeak: number;
+  stuck: number;
+}
+
+/** Bấm ngẫu nhiên một thao tác hợp lệ, lặp `runs` ván. */
+export function blindPlay(level: LevelDef, runs = 50, seed = 1): BlindReport {
+  const r = rng(level.seed * 31 + seed);
+  let wins = 0;
+  let peak = 0;
   let stuck = 0;
   for (let n = 0; n < runs; n++) {
-    const r = rng(level.seed * 13 + n);
-    const s = createGame(level, 'chill');
-    let steps = 0;
-    while (!s.over && steps++ < 600) {
-      const closed = level.containers.filter((c) => !s.opened[c.id]);
-      const open = accessibleItems(s);
-      if (closed.length && (!open.length || r() < 0.15)) openContainer(s, closed[0].id);
-      else if (r() < 0.02) useUndo(s);
-      else if (r() < 0.02) useMagnet(s);
-      else if (open.length) {
-        const good = open.filter((u) => trayFor(s, level.items[u].cat) >= 0);
-        const pool = good.length && r() < 0.7 ? good : open;
-        tapItem(s, pool[Math.floor(r() * pool.length)]);
-      } else break;
-    }
-    if (!s.over) stuck++;
+    const res = run(level, (s) => {
+      const legal = legalActions(s);
+      return legal.length ? legal[Math.floor(r() * legal.length)] : null;
+    });
+    if (res.win) wins++;
+    if (res.stuck) stuck++;
+    peak += res.peak;
   }
-  return stuck;
+  return { winRate: wins / runs, avgPeak: peak / runs, stuck };
 }
 
-export function verify(level: LevelDef): SolveReport {
-  const divisible = countsDivisible(level);
-  const res = solve(level);
-  const playouts = 40;
-  const softlocks = softlockCheck(level, playouts);
-  return { ...res, ok: res.ok && divisible && softlocks === 0, divisible, playouts, softlocks };
+/** Người chơi thường: thấy món khớp khay thì bấm, không thì bấm bừa; không tính trước. */
+export function matchPlay(level: LevelDef, runs = 50, seed = 2): number {
+  const r = rng(level.seed * 17 + seed);
+  let wins = 0;
+  for (let n = 0; n < runs; n++) {
+    const res = run(level, (s) => {
+      const legal = legalActions(s);
+      const good = legal.filter((a) => 'uid' in a && !s.level.items[a.uid].keyFor && !isWrapped(s, a.uid) && trayFor(s, s.level.items[a.uid].cat) >= 0);
+      const pool = good.length ? good : legal;
+      return pool.length ? pool[Math.floor(r() * pool.length)] : null;
+    });
+    if (res.win) wins++;
+  }
+  return wins / runs;
 }

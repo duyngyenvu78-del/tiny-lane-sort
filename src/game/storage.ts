@@ -9,7 +9,7 @@ export const defaultSave = (): SaveData => ({
   haptics: true,
   mode: 'chill',
   coins: 120,
-  boosters: { hint: 3, magnet: 2, undo: 3, bag: 1 },
+  boosters: { hint: 1, magnet: 1, undo: 1, bag: 1 },
   stars: {},
   best: {},
   tutorialDone: false,

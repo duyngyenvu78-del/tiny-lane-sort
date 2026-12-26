@@ -1,71 +1,71 @@
 // 3 Tòa Tiệm × 3 tầng + màn vô hạn theo seed.
-// Cách đảm bảo giải được: chọn trước một thứ tự nhặt hợp lệ (bóc từ tầng trên xuống),
-// rồi mới gán loại đồ theo thứ tự đó và mô phỏng để khay chờ không vượt 5.
+// Cách sinh: chọn trước một thứ tự nhặt hợp lệ, gán loại đồ theo thứ tự đó rồi "chôn" món của 3 khay đầu
+// xuống dưới món của các khay chưa mở (vẫn giữ lời giải), cuối cùng cho SmartBot chơi thử.
 import { CATEGORIES } from './catalog';
-import { createGame, openContainer, accessibleItems, tapItem } from './engine';
+import { createGame, isLocked, isCovered, openContainer, partnerOf, tapItem } from './engine';
+import { rng, shuffle } from './rng';
+import { smartPlay } from './solver';
+import { TONE } from './tones';
 import type { CategoryId, Container, ContainerKind, Layer, LevelDef, LevelItem, ThemeId } from './types';
+
+export { rng } from './rng';
 
 export const WORLD_W = 360;
 export const WORLD_H = 470;
 export const DESIGNED_LEVELS = 9;
 
+type Lock = 'cat' | 'key' | null;
+
 interface FloorSpec {
   theme: ThemeId;
-  cats: CategoryId[];
+  /** số danh mục khác nhau, và số đợt khách (đợt > danh mục = có danh mục quay lại) */
+  cats: number;
   batches: number;
-  containers: ContainerKind[];
+  boxes: [ContainerKind, Lock][];
   hidden: number;
   maxHeight: number;
   avgHeight: number;
-  mix: number;
+  wrapped: number;
+  pairs: number;
+  dim: number;
+  /** khay chờ cao nhất của lời giải mẫu */
+  peak: number;
+  /** mức chôn món của khay đầu (-1..1) */
+  bury: number;
   seed: number;
+  /** lần sinh đã kiểm chứng (màn thiết kế không cần chạy bot lúc chơi) */
+  attempt?: number;
 }
+
+/** huy hiệu độ khó 1..3 trên bản đồ */
+export const DIFFICULTY = [1, 2, 2, 2, 2, 3, 3, 3, 3];
 
 export const BUILDINGS: { id: number; floors: FloorSpec[] }[] = [
   {
     id: 0,
     floors: [
-      { theme: 'bakery', cats: ['bakery', 'sweets', 'fruits'], batches: 3, containers: ['drawer', 'box'], hidden: 2, maxHeight: 2, avgHeight: 1.3, mix: 0, seed: 101 },
-      { theme: 'grocery', cats: ['drinks', 'fruits', 'ceramics', 'sweets'], batches: 4, containers: ['drawer', 'box'], hidden: 3, maxHeight: 3, avgHeight: 1.5, mix: 4, seed: 202 },
-      { theme: 'attic', cats: ['stationery', 'retro', 'ceramics', 'plush', 'plants'], batches: 5, containers: ['drawer', 'box', 'curtain'], hidden: 3, maxHeight: 3, avgHeight: 1.7, mix: 6, seed: 303 },
+      { theme: 'bakery', cats: 4, batches: 5, boxes: [['drawer', null]], hidden: 2, maxHeight: 3, avgHeight: 2.4, wrapped: 0, pairs: 0, dim: 0, peak: 6, bury: -1, seed: 101, attempt: 0 },
+      { theme: 'grocery', cats: 5, batches: 5, boxes: [['drawer', 'cat'], ['box', null]], hidden: 3, maxHeight: 3, avgHeight: 1.6, wrapped: 0, pairs: 0, dim: 0, peak: 5, bury: 0.6, seed: 202, attempt: 4 },
+      { theme: 'attic', cats: 5, batches: 6, boxes: [['drawer', 'key'], ['box', null], ['curtain', 'cat']], hidden: 3, maxHeight: 3, avgHeight: 1.8, wrapped: 0, pairs: 0, dim: 0, peak: 5, bury: 0.7, seed: 303, attempt: 5 },
     ],
   },
   {
     id: 1,
     floors: [
-      { theme: 'drinkbar', cats: ['drinks', 'fruits', 'lanterns', 'ceramics', 'sweets'], batches: 5, containers: ['curtain', 'drawer', 'box'], hidden: 3, maxHeight: 3, avgHeight: 1.8, mix: 7, seed: 404 },
-      { theme: 'snacks', cats: ['bakery', 'sweets', 'drinks', 'tools', 'lanterns', 'fruits'], batches: 6, containers: ['drawer', 'box', 'curtain'], hidden: 3, maxHeight: 4, avgHeight: 2, mix: 8, seed: 505 },
-      { theme: 'rooftop', cats: ['lanterns', 'plush', 'plants', 'retro', 'stationery', 'sweets', 'drinks'], batches: 7, containers: ['box', 'drawer', 'curtain'], hidden: 4, maxHeight: 4, avgHeight: 2.1, mix: 9, seed: 606 },
+      { theme: 'drinkbar', cats: 6, batches: 6, boxes: [['curtain', null], ['drawer', 'cat']], hidden: 3, maxHeight: 3, avgHeight: 1.9, wrapped: 4, pairs: 0, dim: 1, peak: 5, bury: 0.8, seed: 404, attempt: 2 },
+      { theme: 'snacks', cats: 6, batches: 7, boxes: [['drawer', 'key'], ['box', 'cat'], ['curtain', null]], hidden: 3, maxHeight: 4, avgHeight: 2.1, wrapped: 5, pairs: 0, dim: 2, peak: 5, bury: 0.8, seed: 505, attempt: 3 },
+      { theme: 'rooftop', cats: 7, batches: 7, boxes: [['box', 'cat'], ['drawer', 'key'], ['curtain', null]], hidden: 3, maxHeight: 4, avgHeight: 2.2, wrapped: 6, pairs: 0, dim: 2, peak: 5, bury: 0.9, seed: 606, attempt: 10 },
     ],
   },
   {
     id: 2,
     floors: [
-      { theme: 'beach', cats: ['sea', 'drinks', 'fruits', 'plush', 'tools', 'retro', 'lanterns'], batches: 7, containers: ['box', 'curtain', 'drawer', 'box'], hidden: 3, maxHeight: 4, avgHeight: 2.1, mix: 9, seed: 707 },
-      { theme: 'workshop', cats: ['tools', 'stationery', 'ceramics', 'plush', 'sea', 'lanterns', 'plants', 'retro'], batches: 8, containers: ['drawer', 'drawer', 'box', 'curtain'], hidden: 3, maxHeight: 4, avgHeight: 2.3, mix: 10, seed: 808 },
-      { theme: 'keepsake', cats: ['plants', 'retro', 'sea', 'ceramics', 'plush', 'stationery', 'lanterns', 'bakery', 'sweets'], batches: 9, containers: ['drawer', 'curtain', 'box', 'drawer'], hidden: 4, maxHeight: 4, avgHeight: 2.5, mix: 12, seed: 909 },
+      { theme: 'beach', cats: 7, batches: 8, boxes: [['box', null], ['curtain', 'cat'], ['drawer', 'key']], hidden: 3, maxHeight: 4, avgHeight: 2.2, wrapped: 4, pairs: 3, dim: 0, peak: 5, bury: 0.9, seed: 707, attempt: 3 },
+      { theme: 'workshop', cats: 8, batches: 8, boxes: [['drawer', 'cat'], ['drawer', 'key'], ['box', 'cat'], ['curtain', null]], hidden: 3, maxHeight: 4, avgHeight: 2.3, wrapped: 5, pairs: 3, dim: 0, peak: 5, bury: 0.9, seed: 808, attempt: 2 },
+      { theme: 'keepsake', cats: 9, batches: 9, boxes: [['drawer', 'key'], ['curtain', 'cat'], ['box', 'cat'], ['drawer', null]], hidden: 3, maxHeight: 4, avgHeight: 2.5, wrapped: 6, pairs: 4, dim: 0, peak: 5, bury: 1, seed: 909, attempt: 2 },
     ],
   },
 ];
-
-export function rng(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function shuffle<T>(arr: T[], r: () => number): T[] {
-  for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(r() * (i + 1));
-    [arr[i], arr[j]] = [arr[j], arr[i]];
-  }
-  return arr;
-}
 
 const SLOTS = [
   { x: 66, y: 418 },
@@ -76,14 +76,14 @@ const SLOTS = [
 const BOX_W = 112;
 const BOX_H = 88;
 
-function makeContainers(kinds: ContainerKind[]): Container[] {
+function makeContainers(kinds: [ContainerKind, Lock][]): Container[] {
   // rèm treo ở trên (cửa sổ), ngăn kéo/hộp đặt ở dưới
   const top = [2, 3];
   const bottom = [0, 1];
-  return kinds.map((kind, i) => {
+  return kinds.map(([kind, lock], i) => {
     const pool = kind === 'curtain' ? (top.length ? top : bottom) : bottom.length ? bottom : top;
     const slot = SLOTS[pool.shift()!];
-    return { id: `c${i}`, kind, x: slot.x, y: slot.y, w: BOX_W, h: BOX_H };
+    return { id: `c${i}`, kind, x: slot.x, y: slot.y, w: BOX_W, h: BOX_H, lockKey: lock === 'key' || undefined, lockCat: lock === 'cat' ? 'bakery' : undefined };
   });
 }
 
@@ -101,21 +101,13 @@ function anchorsFor(containers: Container[]) {
 type Slot = Omit<LevelItem, 'cat' | 'itemId'>;
 
 function layout(spec: FloorSpec, containers: Container[], r: () => number): Slot[] {
-  const total = spec.batches * 6;
+  const keys = containers.filter((c) => c.lockKey);
+  const total = spec.batches * 6 + keys.length;
   const slots: Slot[] = [];
   for (const c of containers) {
-    const n = Math.min(spec.hidden, 4);
     const spots = [[-26, -19], [26, -19], [-26, 23], [26, 23]];
-    for (let i = 0; i < n; i++) {
-      slots.push({
-        uid: slots.length,
-        x: c.x + spots[i][0],
-        y: c.y + spots[i][1],
-        size: 46,
-        layer: 1,
-        rot: (r() - 0.5) * 0.3,
-        hiddenInsideContainerId: c.id,
-      });
+    for (let i = 0; i < spec.hidden; i++) {
+      slots.push({ uid: slots.length, x: c.x + spots[i][0], y: c.y + spots[i][1], size: 46, layer: 1, rot: (r() - 0.5) * 0.3, hiddenInsideContainerId: c.id });
     }
   }
   const field = total - slots.length;
@@ -145,104 +137,231 @@ function layout(spec: FloorSpec, containers: Container[], r: () => number): Slot
       });
     }
   });
+  // chìa khóa nằm dưới lớp đồ khác
+  const buried = shuffle(
+    slots.filter((s) => !s.hiddenInsideContainerId && s.layer === 0 && slots.some((o) => !o.hiddenInsideContainerId && o.layer === 1 && Math.abs(o.x - s.x) < 20 && Math.abs(o.y - s.y) < 20)),
+    r,
+  );
+  keys.forEach((c, i) => {
+    const slot = buried[i] ?? slots[slots.length - 1 - i];
+    slot.keyFor = c.id;
+  });
   return slots;
 }
 
-/** Thứ tự nhặt hợp lệ ngẫu nhiên trên bố cục (chưa cần biết loại đồ). */
-function peelOrder(level: LevelDef, r: () => number): number[] {
+/** Thứ tự nhặt hợp lệ ngẫu nhiên (chưa cần biết loại đồ). Tủ khóa chỉ mở sau khi có chìa / đã dọn một đoạn. */
+function peelOrder(level: LevelDef, r: () => number): number[] | null {
   const s = createGame(level, 'chill');
-  for (const c of level.containers) openContainer(s, c.id);
   const order: number[] = [];
+  let items = 0;
   for (;;) {
-    const open = accessibleItems(s);
+    for (const c of level.containers) {
+      if (s.opened[c.id]) continue;
+      if (c.lockKey && !s.unlocked[c.id]) continue;
+      // tủ khóa theo loại: mở sau ít nhất một khay (6 món) và thêm vài nhịp
+      if (c.lockCat && items < 14) continue;
+      s.opened[c.id] = true;
+      for (const it of level.items) if (it.hiddenInsideContainerId === c.id) s.status[it.uid] = 'field';
+    }
+    const open: number[] = [];
+    for (let u = 0; u < s.status.length; u++) if (s.status[u] === 'field' && !isCovered(s, u)) open.push(u);
     if (!open.length) break;
     const uid = open[Math.floor(r() * open.length)];
     s.status[uid] = 'done';
+    const it = level.items[uid];
+    if (it.keyFor) s.unlocked[it.keyFor] = true;
+    else items++;
     order.push(uid);
   }
-  return order;
+  return order.length === level.items.length ? order : null;
 }
 
-function assign(level: LevelDef, order: number[], cats: CategoryId[]) {
-  const variantCount: Partial<Record<CategoryId, number>> = {};
-  order.forEach((uid, i) => {
-    const cat = cats[i];
-    const v = variantCount[cat] ?? 0;
-    variantCount[cat] = v + 1;
-    level.items[uid].cat = cat;
-    level.items[uid].itemId = `${cat}-${v % 6}`;
-  });
-}
-
-/** Chơi thử đúng thứ tự: trả về đỉnh khay chờ. */
-function replayPeak(level: LevelDef, order: number[]): number {
-  const s = createGame(level, 'chill');
-  for (const c of level.containers) openContainer(s, c.id);
+/** gán loại đồ theo thứ tự; chọn biến thể để đồ cùng tông màu nằm cạnh nhau */
+function assign(level: LevelDef, order: number[], cats: CategoryId[], tone: boolean) {
+  const used: Partial<Record<CategoryId, number[]>> = {};
+  let n = 0;
+  const placed: LevelItem[] = [];
   for (const uid of order) {
-    if (s.status[uid] === 'field') tapItem(s, uid);
-    if (s.over === 'full') return 99;
+    const it = level.items[uid];
+    if (it.keyFor) continue;
+    const cat = cats[n++];
+    let pool = used[cat];
+    if (!pool?.length) pool = used[cat] = [0, 1, 2, 3, 4, 5];
+    let pick = 0;
+    if (tone) {
+      const near = placed.filter((o) => Math.hypot(o.x - it.x, o.y - it.y) < 80 && o.cat !== cat);
+      let best = -1;
+      pool.forEach((v, i) => {
+        const score = near.filter((o) => TONE[o.itemId] === TONE[`${cat}-${v}`]).length;
+        if (score > best) {
+          best = score;
+          pick = i;
+        }
+      });
+    }
+    const [v] = pool.splice(pick, 1);
+    it.cat = cat;
+    it.itemId = `${cat}-${v}`;
+    placed.push(it);
+  }
+}
+
+/** Chơi đúng thứ tự mẫu: trả về đỉnh khay chờ (99 = không đi được). */
+function replayPeak(level: LevelDef, order: number[], limit: number): number {
+  const s = createGame(level, 'chill');
+  for (const uid of order) {
+    const box = level.items[uid].hiddenInsideContainerId;
+    if (box && !s.opened[box]) {
+      if (isLocked(s, box)) return 99;
+      openContainer(s, box);
+    }
+    if (s.status[uid] !== 'field') continue;
+    if (level.items[uid].wrapped) s.unwrapped[uid] = true;
+    const other = partnerOf(s, uid);
+    if (other !== null && isCovered(s, other)) return 99;
+    tapItem(s, uid);
+    if (s.over === 'full' || s.peakWaiting > limit) return 99;
   }
   return s.over === 'win' ? s.peakWaiting : 99;
+}
+
+/** Điểm "bị chôn": món của đợt sau nằm càng sớm (càng trên mặt) càng cao; lộ ngay đầu ván cao nhất. */
+function burial(cats: CategoryId[], queue: CategoryId[], surface: number[]): number {
+  let score = 0;
+  for (let i = 0; i < cats.length; i++) {
+    const wave = queue.indexOf(cats[i]);
+    if (wave >= 3) score += (cats.length - i) * (i < surface.length && surface[i] ? 3 : 1) * Math.min(3, wave - 2);
+  }
+  return score;
+}
+
+function pickCats(spec: FloorSpec, r: () => number): CategoryId[] {
+  const cats = shuffle(CATEGORIES.slice(), r).slice(0, spec.cats);
+  const queue = cats.slice();
+  // đợt quay lại: danh mục đang ẩn đến thêm lần nữa, nên khay chờ có thể nghẽn thật
+  for (let i = 0; queue.length < spec.batches; i++) queue.push(cats[cats.length - 1 - (i % cats.length)]);
+  return queue;
+}
+
+function build(index: number, spec: FloorSpec, seed: number, attempt: number): LevelDef | null {
+  const r = rng(seed * 1009 + attempt);
+  const containers = makeContainers(spec.boxes);
+  const items: LevelItem[] = layout(spec, containers, r).map((s) => ({ ...s, cat: 'bakery', itemId: 'bakery-0' }));
+  const queue = pickCats(spec, r);
+  const locks = shuffle(queue.slice(0, 3), r);
+  for (const c of containers) if (c.lockCat) c.lockCat = locks.pop() ?? queue[0];
+  const level: LevelDef = {
+    index,
+    building: index < DESIGNED_LEVELS ? Math.floor(index / 3) : Math.floor((index - DESIGNED_LEVELS) / 3) % 3,
+    floor: index % 3,
+    theme: spec.theme,
+    seed,
+    items,
+    containers,
+    queue,
+    dim: spec.dim,
+    timeLimit: 0,
+  };
+
+  const order = peelOrder(level, r);
+  if (!order) return null;
+  const itemOrder = order.filter((u) => !level.items[u].keyFor);
+  // vị trí nào trong thứ tự đang lộ ngay từ đầu
+  const fresh = createGame(level, 'chill');
+  const surface = itemOrder.map((u) => (fresh.status[u] === 'field' && !isCovered(fresh, u) ? 1 : 0));
+
+  // lời giải dễ nhất: nhóm 3 đợt khách một, trộn trong nhóm
+  const cats: CategoryId[] = [];
+  for (let g = 0; g < queue.length; g += 3) {
+    cats.push(...shuffle(queue.slice(g, g + 3).flatMap((c) => Array<CategoryId>(6).fill(c)), r));
+  }
+  assign(level, order, cats, false);
+  if (replayPeak(level, order, spec.peak) === 99) return null;
+
+  let score = burial(cats, queue, surface);
+  // bury âm: dìm món đợt sau xuống đáy (chỉ dùng cho màn làm quen)
+  const steps = Math.round(cats.length * 14 * Math.abs(spec.bury));
+  const dir = Math.sign(spec.bury);
+  for (let n = 0; n < steps; n++) {
+    const i = Math.floor(r() * cats.length);
+    const j = Math.floor(r() * cats.length);
+    if (cats[i] === cats[j]) continue;
+    [cats[i], cats[j]] = [cats[j], cats[i]];
+    const next = burial(cats, queue, surface);
+    if ((next - score) * dir > 0 && (assign(level, order, cats, false), replayPeak(level, order, spec.peak) !== 99)) score = next;
+    else [cats[i], cats[j]] = [cats[j], cats[i]];
+  }
+  assign(level, order, cats, true);
+
+  // ruy-băng: hai món liền nhau trong lời giải, cùng lộ được, nằm cách nhau đủ để thấy sợi dây
+  let pairs = 0;
+  const spots = shuffle(itemOrder.map((_, i) => i).slice(0, -1), r);
+  for (const i of spots) {
+    if (pairs >= spec.pairs) break;
+    const a = level.items[itemOrder[i]];
+    const b = level.items[itemOrder[i + 1]];
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (a.pairId !== undefined || b.pairId !== undefined || a.hiddenInsideContainerId || b.hiddenInsideContainerId || d < 55 || d > 170) continue;
+    a.pairId = b.pairId = pairs;
+    if (replayPeak(level, order, spec.peak + 1) === 99) delete a.pairId, delete b.pairId;
+    else pairs++;
+  }
+  const plain = shuffle(level.items.filter((it) => !it.keyFor && it.pairId === undefined && !it.hiddenInsideContainerId), r);
+  for (const it of plain.slice(0, spec.wrapped)) it.wrapped = true;
+
+  level.timeLimit = 45 + level.items.length * 4 + containers.length * 6 + (spec.wrapped + spec.pairs * 2) * 3;
+  return level;
 }
 
 function endlessSpec(index: number): FloorSpec {
   const n = index - DESIGNED_LEVELS;
   const r = rng(7919 * (n + 1));
   const themes = BUILDINGS.flatMap((b) => b.floors.map((f) => f.theme));
+  const kinds = shuffle<ContainerKind>(['drawer', 'box', 'curtain', 'drawer'], r).slice(0, 3);
   return {
     theme: themes[Math.floor(r() * themes.length)],
-    cats: shuffle(CATEGORIES.slice(), r),
-    batches: 6 + (n % 4),
-    containers: shuffle<ContainerKind>(['drawer', 'box', 'curtain', 'drawer'], r).slice(0, 3 + (n % 2)),
-    hidden: 2 + Math.floor(r() * 3),
+    cats: 9,
+    batches: 9,
+    boxes: kinds.map((k, i) => [k, (['cat', 'key', null] as Lock[])[i]]),
+    hidden: 3,
     maxHeight: 4,
-    avgHeight: 2.1,
-    mix: 8 + Math.floor(r() * 5),
+    avgHeight: 2.3,
+    wrapped: 4 + (n % 3),
+    pairs: 2 + (n % 2),
+    dim: n % 3 === 1 ? 2 : 0,
+    peak: 5,
+    bury: 1,
     seed: 5000 + index * 31,
   };
 }
 
-export function makeLevel(index: number, seedOverride?: number): LevelDef {
-  const designed = index < DESIGNED_LEVELS;
-  const building = designed ? Math.floor(index / 3) : Math.floor((index - DESIGNED_LEVELS) / 3) % 3;
-  const floor = index % 3;
-  const spec = designed ? BUILDINGS[building].floors[floor] : endlessSpec(index);
-  const seed = seedOverride ?? spec.seed;
-  const r = rng(seed);
-  const containers = makeContainers(spec.containers);
-  const items: LevelItem[] = layout(spec, containers, r).map((s) => ({ ...s, cat: 'bakery', itemId: 'bakery-0' }));
-  const queue = shuffle(spec.cats.slice(), r).slice(0, spec.batches);
-  const level: LevelDef = {
-    index,
-    building,
-    floor,
-    theme: spec.theme,
-    seed,
-    items,
-    containers,
-    queue,
-    timeLimit: 40 + items.length * 4,
-  };
+export const specFor = (index: number): FloorSpec =>
+  index < DESIGNED_LEVELS ? BUILDINGS[Math.floor(index / 3)].floors[index % 3] : endlessSpec(index);
 
-  const order = peelOrder(level, r);
-  // nhóm 3 đợt khách một, trộn trong nhóm rồi hoán đổi xa dần theo độ khó
-  const grouped: CategoryId[] = [];
-  for (let g = 0; g < queue.length; g += 3) {
-    grouped.push(...shuffle(queue.slice(g, g + 3).flatMap((c) => Array<CategoryId>(6).fill(c)), r));
+/** Thử lần sinh thứ `attempt`: trả về màn nếu dựng được (chưa kiểm chứng). */
+export const tryLevel = (index: number, seed: number, attempt: number) => build(index, specFor(index), seed, attempt);
+
+const cache = new Map<string, LevelDef>();
+
+export function makeLevel(index: number, seedOverride?: number): LevelDef {
+  const spec = specFor(index);
+  const seed = seedOverride ?? spec.seed;
+  const key = `${index}:${seed}`;
+  const hit = cache.get(key);
+  if (hit) return hit;
+  let level: LevelDef | null = null;
+  if (seedOverride === undefined && spec.attempt !== undefined) level = build(index, spec, seed, spec.attempt);
+  // màn ngẫu nhiên: chỉ nhận màn SmartBot thắng được
+  for (let attempt = 0; !level && attempt < 80; attempt++) {
+    const made = build(index, spec, seed, attempt);
+    if (made && smartPlay(made, 4, 8).win) level = made;
   }
-  // đổi chỗ món "đến sớm" với món của đợt sau: tạo áp lực lên khay chờ, vẫn giải được theo `order`
-  for (let swaps = spec.mix; swaps > 0; swaps--) {
-    for (let attempt = 0; attempt < 8; attempt++) {
-      const cats = grouped.slice();
-      for (let n = 0; n < swaps; n++) {
-        const i = Math.floor(r() * cats.length * 0.7);
-        const j = Math.min(cats.length - 1, i + 12 + Math.floor(r() * 18));
-        [cats[i], cats[j]] = [cats[j], cats[i]];
-      }
-      assign(level, order, cats);
-      if (replayPeak(level, order) <= 5) return level;
-    }
+  // phương án cuối: bớt chôn, chắc chắn giải được
+  for (let attempt = 0; !level && attempt < 200; attempt++) {
+    const made = build(index, { ...spec, bury: 0.2, peak: 4, pairs: 0 }, seed, attempt);
+    if (made && smartPlay(made).win) level = made;
   }
-  assign(level, order, grouped); // không trộn: khay chờ luôn trống
+  if (!level) throw new Error(`Không dựng được màn ${index}`);
+  cache.set(key, level);
   return level;
 }

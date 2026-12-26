@@ -25,6 +25,12 @@ export interface LevelItem {
   layer: Layer;
   rot: number;
   hiddenInsideContainerId?: string;
+  /** chìa khóa gỗ: không phải đồ để phân loại, nhặt là mở tủ này */
+  keyFor?: string;
+  /** gói giấy kraft: chạm một lần (hoặc dọn món đè/kề) mới lộ hình */
+  wrapped?: boolean;
+  /** hai món cùng pairId bị buộc ruy-băng, chỉ nhặt được cùng nhau */
+  pairId?: number;
 }
 
 export interface Container {
@@ -34,6 +40,10 @@ export interface Container {
   y: number;
   w: number;
   h: number;
+  /** khóa: hoàn tất một khay loại này thì mở */
+  lockCat?: CategoryId;
+  /** khóa: cần chìa gỗ nằm trong phòng */
+  lockKey?: boolean;
 }
 
 export type ThemeId =
@@ -52,6 +62,8 @@ export interface LevelDef {
   /** thứ tự khách ghé: mỗi phần tử là một đợt 6 món */
   queue: CategoryId[];
   timeLimit: number;
+  /** số vùng đèn mờ (thắp dần theo số khay hoàn tất) */
+  dim: number;
 }
 
 export type ItemStatus = 'field' | 'hidden' | 'waiting' | 'done';
@@ -82,6 +94,13 @@ export interface GameState {
   timeLeft: number;
   peakWaiting: number;
   revived: boolean;
+  /** danh mục đã đủ 6/6 */
+  completed: CategoryId[];
+  unlocked: Record<string, boolean>;
+  unwrapped: Record<number, boolean>;
+  /** số lần chạm món đang bị che / bị buộc */
+  mistakes: number;
+  boosterUses: number;
   over: Outcome | null;
 }
 
@@ -90,6 +109,11 @@ export type GameEvent =
   | { t: 'wait'; uid: number; slot: number }
   | { t: 'complete'; tray: number; cat: CategoryId }
   | { t: 'blocked'; uid: number }
+  | { t: 'tether'; uid: number; other: number }
+  | { t: 'unwrap'; uid: number }
+  | { t: 'key'; uid: number; id: string }
+  | { t: 'unlock'; id: string }
+  | { t: 'locked'; id: string }
   | { t: 'container'; id: string; kind: ContainerKind }
   | { t: 'fever' }
   | { t: 'over'; result: Outcome };

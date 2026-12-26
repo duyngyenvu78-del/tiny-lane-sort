@@ -1,5 +1,5 @@
 import { IconBack, IconCoin, IconLock, IconStar } from '../components/Icons';
-import { BUILDINGS } from '../game/buildings';
+import { BUILDINGS, DIFFICULTY } from '../game/buildings';
 import type { GameMode, SaveData } from '../game/types';
 import { useI18n } from '../i18n';
 
@@ -52,6 +52,11 @@ export function BuildingMap({ save, onBack, onPick, onBonus, onMode }: Props) {
                   <span className="window" aria-hidden="true" />
                   <span className="floor-name">
                     <b>{t(`floor.${b.floors[f].theme}`)}</b>
+                    <span className="diff" role="img" aria-label={t('map.difficulty', { n: DIFFICULTY[index] })}>
+                      {[1, 2, 3].map((n) => (
+                        <i key={n} className={n <= DIFFICULTY[index] ? 'on' : ''} />
+                      ))}
+                    </span>
                     {!open && <small>{t('map.locked')}</small>}
                   </span>
                   <span className="floor-stars">{open ? [1, 2, 3].map((n) => <IconStar key={n} on={n <= stars} />) : <IconLock />}</span>

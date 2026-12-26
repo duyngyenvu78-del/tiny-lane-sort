@@ -69,7 +69,7 @@ export function t(key: TKey, vars?: Record<string, string | number>): string {
   let s: string = TABLES[current.lang][key] ?? TABLES.en[key] ?? key;
   if (vars) {
     for (const [k, v] of Object.entries(vars)) {
-      s = s.replace(`{${k}}`, typeof v === 'number' ? formatNumber(v) : v);
+      s = s.split(`{${k}}`).join(typeof v === 'number' ? formatNumber(v) : v);
     }
   }
   return s;
