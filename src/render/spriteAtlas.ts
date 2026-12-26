@@ -3,7 +3,23 @@ import type { CategoryId } from '../game/types';
 
 export const SPRITE_PX = 160;
 
-export const INK = '#492818';
+export const INK = '#4a3224';
+/** viền nâu ấm dịu cho chỗ không có màu nền để pha */
+export const LINE = '#9a7a63';
+
+const edges = new Map<string, string>();
+/** viền cùng tông, sẫm hơn mảng tô khoảng 30% */
+export function edge(color: string | CanvasGradient): string {
+  if (typeof color !== 'string' || color[0] !== '#' || color.length !== 7) return LINE;
+  let out = edges.get(color);
+  if (!out) {
+    const n = parseInt(color.slice(1), 16);
+    const f = (v: number, base: number) => Math.round(v * 0.62 + base * 0.08).toString(16).padStart(2, '0');
+    out = `#${f(n >> 16, 120)}${f((n >> 8) & 255, 78)}${f(n & 255, 52)}`;
+    edges.set(color, out);
+  }
+  return out;
+}
 const PAPER = '#ffffff';
 const CLAY = '#ff7a2f', SAGE = '#44c767', SUN = '#ffc83d', WOOD = '#c07a3e', HONEY = '#f4a44c';
 const CREAM = '#fff0c4', SKY = '#6fd4f7', NAVY = '#4a78d6', PLUM = '#9b7bff', RED = '#ff5b6e';
@@ -222,28 +238,25 @@ export function drawShapes(ctx: CanvasRenderingContext2D, shapes: Shape[], stick
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   if (sticker) {
-    // mép die-cut trắng mỏng bọc ngoài viền mực
-    for (const [color, width] of [[PAPER, 14], [INK, 8]] as const) {
-      ctx.strokeStyle = color;
-      ctx.fillStyle = color;
-      shapes.forEach((s, i) => {
-        ctx.lineWidth = width + (s[2] ?? 0);
-        ctx.stroke(paths[i]);
-        if (s[2] === undefined) ctx.fill(paths[i]);
-      });
-    }
+    // một lớp viền bao mảnh quanh cả món đồ để tách khỏi sàn
+    ctx.strokeStyle = ctx.fillStyle = '#b99a82';
+    shapes.forEach((s, i) => {
+      ctx.lineWidth = 4.6 + (s[2] ?? 0);
+      ctx.stroke(paths[i]);
+      if (s[2] === undefined) ctx.fill(paths[i]);
+    });
   }
   shapes.forEach((s, i) => {
     if (s[2] === undefined) {
       celFill(ctx, paths[i], s[0]);
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 3.4;
+      ctx.strokeStyle = edge(s[0]);
+      ctx.lineWidth = 2.2;
       ctx.stroke(paths[i]);
     } else {
       // nét dày (quai, cán) cũng có viền mực
       if (s[2] >= 5 && s[0] !== INK && s[0] !== WHITE && s[0] !== CREAM) {
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = s[2] + 5;
+        ctx.strokeStyle = edge(s[0]);
+        ctx.lineWidth = s[2] + 2.8;
         ctx.stroke(paths[i]);
       }
       ctx.strokeStyle = s[0];
@@ -274,7 +287,7 @@ function gloss(ctx: CanvasRenderingContext2D, shapes: Shape[]) {
   const [x, y] = best.pts.reduce((a, b) => (Math.hypot(b[0] - ix, b[1] - iy) < Math.hypot(a[0] - ix, a[1] - iy) ? b : a));
   ctx.save();
   ctx.clip(best.path);
-  ctx.fillStyle = 'rgba(255,255,255,0.72)';
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
   ctx.beginPath();
   ctx.ellipse(x + 1, y + 1, 8, 4.6, -0.75, 0, Math.PI * 2);
   ctx.fill();
@@ -358,7 +371,7 @@ export function dimSprite(id: string): HTMLCanvasElement {
   const [canvas, ctx] = blank();
   ctx.drawImage(sprite(id), 0, 0);
   ctx.globalCompositeOperation = 'source-atop';
-  ctx.fillStyle = 'rgba(73,40,24,0.24)';
+  ctx.fillStyle = 'rgba(70,45,25,0.2)';
   ctx.fillRect(0, 0, SPRITE_PX, SPRITE_PX);
   cv = canvas;
   dimCache.set(id, cv);
@@ -370,31 +383,6 @@ export function spriteUrl(id: string): string {
   if (!u) {
     u = sprite(id).toDataURL();
     urlCache.set(id, u);
-  }
-  return u;
-}
-
-const stickers = new Map<string, string>();
-/** sticker viền trắng dày cho intro và nền desktop */
-export function stickerUrl(id: string): string {
-  let u = stickers.get(id);
-  if (!u) {
-    const pad = 12;
-    const [white, w] = blank();
-    w.drawImage(sprite(id), 0, 0);
-    w.globalCompositeOperation = 'source-in';
-    w.fillStyle = '#fff';
-    w.fillRect(0, 0, SPRITE_PX, SPRITE_PX);
-    const cv = document.createElement('canvas');
-    cv.width = cv.height = SPRITE_PX + pad * 2;
-    const g = cv.getContext('2d')!;
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      g.drawImage(white, pad + Math.cos(a) * 9, pad + Math.sin(a) * 9);
-    }
-    g.drawImage(sprite(id), pad, pad);
-    u = cv.toDataURL();
-    stickers.set(id, u);
   }
   return u;
 }

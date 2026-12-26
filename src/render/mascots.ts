@@ -2,7 +2,7 @@
 import type { AccessoryId } from '../game/shopCatalog';
 import type { MascotId, Mood } from '../game/types';
 import { drawAccessory, drawAccessoryBack, replacesTop } from './accessories';
-import { celFill, INK } from './spriteAtlas';
+import { celFill, edge, INK } from './spriteAtlas';
 
 const TAU = Math.PI * 2;
 
@@ -12,9 +12,9 @@ function oval(x: number, y: number, rx: number, ry: number, rot = 0) {
   return p;
 }
 
-function part(g: CanvasRenderingContext2D, path: Path2D, color: string, depth = 5, line = 3.4) {
+function part(g: CanvasRenderingContext2D, path: Path2D, color: string, depth = 5, line = 2.3) {
   celFill(g, path, color, depth);
-  g.strokeStyle = INK;
+  g.strokeStyle = edge(color);
   g.lineWidth = line;
   g.stroke(path);
 }
@@ -190,13 +190,10 @@ export function drawMascot(g: CanvasRenderingContext2D, id: MascotId, mood: Mood
   g.lineCap = 'round';
 
   // mép sticker trắng quanh đầu
-  g.strokeStyle = '#fff';
-  g.lineWidth = 11;
-  g.stroke(oval(50, 58, 39, 34));
   look.behind(g, sway);
   if (accessory) drawAccessoryBack(g, accessory, time);
   const head = oval(50, 58, 39, 34);
-  part(g, head, look.head, 7, 3.8);
+  part(g, head, look.head, 7, 2.5);
   look.face?.(g);
   flat(g, oval(31, 37, 9, 5, -0.6), 'rgba(255,255,255,0.65)');
 

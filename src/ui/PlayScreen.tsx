@@ -33,7 +33,6 @@ interface Props {
   onMap(): void;
   onRewarded(p: Placement): Promise<boolean>;
   onLevelEnd(): void;
-  onSound(): void;
   onHome(): void;
   onIntro(): void;
   onShop(tab?: ShopTab): void;
@@ -49,7 +48,7 @@ function elementSpot(selector: string): Spot | null {
 }
 
 export function PlayScreen(props: Props) {
-  const { index, save, update, onLanguage, onReset, onReplay, onNext, onRetry, onMap, onRewarded, onLevelEnd, onSound, onHome, onIntro, onShop, overlay } = props;
+  const { index, save, update, onLanguage, onReset, onReplay, onNext, onRetry, onMap, onRewarded, onLevelEnd, onHome, onIntro, onShop, overlay } = props;
   const adActive = useSyncExternalStore(ads.subscribe, ads.isShowingAd);
   const { t } = useI18n();
   const [game] = useState<GameState>(() => {
@@ -411,8 +410,7 @@ export function PlayScreen(props: Props) {
         flashes={flashes}
         incoming={incoming.current}
         combo={game.combo}
-        muted={!save.musicEnabled && !save.sfxEnabled}
-        onSound={onSound}
+        clean={engine.cleanliness(game)}
         onPause={() => setMenu(true)}
       />
       <main className="playfield">
@@ -423,7 +421,7 @@ export function PlayScreen(props: Props) {
           </div>
         )}
       </main>
-      <BottomBar boosters={save.boosters} clean={engine.cleanliness(game)} bagUsed={game.capacity > engine.BASE_CAPACITY} onUse={useBooster} />
+      <BottomBar boosters={save.boosters} bagUsed={game.capacity > engine.BASE_CAPACITY} onUse={useBooster} />
       <canvas ref={fxRef} className="fx" />
       {menu && (
         <SettingsModal

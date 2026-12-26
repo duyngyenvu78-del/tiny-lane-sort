@@ -60,7 +60,6 @@ export function BuildingMap({ save, onBack, onPick, onBonus, onMode, onShop, onU
               return (
                 <button key={f} className="floor" data-locked={!open || undefined} onClick={() => (open ? onPick(index) : setLocked(index))}>
                   <span className="floor-num">{formatNumber(index + 1)}</span>
-                  <span className="window" aria-hidden="true" />
                   <span className="floor-name">
                     <b>{t(`floor.${b.floors[f].theme}`)}</b>
                     <span className="diff" role="img" aria-label={t('map.difficulty', { n: DIFFICULTY[index] })}>

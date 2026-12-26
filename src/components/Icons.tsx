@@ -1,11 +1,11 @@
 // Bộ icon SVG đồng bộ viền nâu gỗ.
 import type { ReactNode } from 'react';
 
-const S = '#492818';
+const S = '#5c4333';
 
 function Svg({ children }: { children: ReactNode }) {
   return (
-    <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke={S} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke={S} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {children}
     </svg>
   );

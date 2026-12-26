@@ -1,6 +1,6 @@
 // Bối cảnh isometric xiên cho 9 tầng + lớp bụi/bừa tan dần khi dọn.
 import type { ThemeId } from '../game/types';
-import { drawShapes, INK, type Shape } from './spriteAtlas';
+import { drawShapes, LINE, type Shape } from './spriteAtlas';
 
 interface Theme {
   wall: [string, string];
@@ -24,6 +24,13 @@ export const THEMES: Record<ThemeId, Theme> = {
   workshop: { wall: ['#8ff0d2', '#63dcb8'], floor: ['#f0a868', '#e09656'], floorStyle: 'plank', trim: '#d8622c', valance: ['#ffc83d', '#fff6d8'], rug: ['#e6fff6', '#22c3b6'], glow: '255,222,130', night: false },
   keepsake: { wall: ['#b8f3e0', '#8fe3c8'], floor: ['#ff9f78', '#f28a62'], floorStyle: 'checker', trim: '#1fa58a', valance: ['#22c3b6', '#eafff8'], rug: ['#fff1e0', '#3fcfa8'], glow: '255,210,130', night: false },
 };
+
+/** pha màu về phía kem để nền tương phản thấp, món đồ nổi lên */
+function soft(hex: string, k: number) {
+  const n = parseInt(hex.slice(1), 16);
+  const f = (v: number, to: number) => Math.round(v + (to - v) * k).toString(16).padStart(2, '0');
+  return `#${f(n >> 16, 255)}${f((n >> 8) & 255, 249)}${f(n & 255, 238)}`;
+}
 
 /** vùng thế giới được vẽ (rộng hơn 360×470 để lấp hết canvas khi màn hình dài/rộng) */
 export const ROOM_RECT = { x: -180, y: -140, w: 720, h: 760 };
@@ -98,7 +105,10 @@ const PROPS: Record<ThemeId, Shape[]> = {
 
 /** Phần tĩnh: tường, sàn lát xiên, đạo cụ. Vẽ trong hệ toạ độ thế giới. */
 export function drawRoomStatic(g: CanvasRenderingContext2D, id: ThemeId) {
-  const th = THEMES[id];
+  const raw = THEMES[id];
+  const k = raw.night ? 0.3 : 0.58;
+  const pair = (c: [string, string], v = k): [string, string] => [soft(c[0], v), soft(c[1], v)];
+  const th: Theme = { ...raw, wall: pair(raw.wall), floor: pair(raw.floor), trim: soft(raw.trim, 0.45), valance: pair(raw.valance, 0.4), rug: pair(raw.rug, 0.5) };
   const R = ROOM_RECT;
   const wall = g.createLinearGradient(0, -60, 0, WALL_H);
   wall.addColorStop(0, th.wall[0]);
@@ -106,7 +116,7 @@ export function drawRoomStatic(g: CanvasRenderingContext2D, id: ThemeId) {
   g.fillStyle = wall;
   g.fillRect(R.x, R.y, R.w, WALL_H - R.y);
   // sọc giấy dán tường
-  g.fillStyle = 'rgba(255,248,234,0.10)';
+  g.fillStyle = 'rgba(255,255,255,0.08)';
   for (let x = R.x; x < R.x + R.w; x += 44) g.fillRect(x, R.y, 20, WALL_H - R.y);
 
   floor(g, th);
@@ -115,12 +125,10 @@ export function drawRoomStatic(g: CanvasRenderingContext2D, id: ThemeId) {
   g.fillRect(R.x, WALL_H - 10, R.w, 14);
   g.fillStyle = 'rgba(255,255,255,0.45)';
   g.fillRect(R.x, WALL_H - 8, R.w, 3);
-  g.fillStyle = INK;
-  g.fillRect(R.x, WALL_H + 4, R.w, 3);
-  g.fillStyle = 'rgba(73,40,24,0.18)';
-  g.fillRect(R.x, WALL_H + 7, R.w, 10);
+  g.fillStyle = 'rgba(70,45,25,0.08)';
+  g.fillRect(R.x, WALL_H + 4, R.w, 7);
 
-  drawShapes(g, PROPS[id], false);
+  drawShapes(g, PROPS[id].map(([c, ...rest]) => [soft(c.length === 7 ? c : '#c9a98c', k * 0.5), ...rest] as Shape), false);
   valance(g, th);
   rug(g, th);
   plant(g, -22, 168, 1.25, '#ff7a2f');
@@ -154,9 +162,9 @@ function floor(g: CanvasRenderingContext2D, th: Theme) {
     for (let row = 0, y = WALL_H; y < bottom; row++, y += 38) {
       g.fillStyle = th.floor[row % 2];
       g.fillRect(R.x, y, R.w, 38);
-      g.fillStyle = 'rgba(255,255,255,0.3)';
+      g.fillStyle = 'rgba(255,255,255,0.22)';
       g.fillRect(R.x, y + 3, R.w, 2.5);
-      g.fillStyle = 'rgba(73,40,24,0.22)';
+      g.fillStyle = 'rgba(112,78,52,0.08)';
       g.fillRect(R.x, y + 36, R.w, 2);
       for (let x = R.x + ((row * 67) % 150); x < R.x + R.w; x += 150) g.fillRect(x, y, 2.5, 38);
     }
@@ -167,8 +175,8 @@ function floor(g: CanvasRenderingContext2D, th: Theme) {
 /** rèm mái lượn sóng hai màu */
 function valance(g: CanvasRenderingContext2D, th: Theme) {
   const R = ROOM_RECT;
-  g.lineWidth = 3;
-  g.strokeStyle = INK;
+  g.lineWidth = 1.2;
+  g.strokeStyle = 'rgba(112,78,52,0.22)';
   for (let i = 0, x = R.x; x < R.x + R.w; i++, x += 40) {
     g.fillStyle = th.valance[i % 2];
     g.beginPath();
@@ -194,12 +202,12 @@ function rug(g: CanvasRenderingContext2D, th: Theme) {
     g.fill();
   };
   g.save();
-  g.globalAlpha = 0.62;
+  g.globalAlpha = 0.45;
   disc(162, 112, th.rug[1]);
   disc(146, 98, th.rug[0]);
   disc(96, 62, th.rug[1]);
   disc(82, 52, th.rug[0]);
-  g.globalAlpha = 0.9;
+  g.globalAlpha = 0.5;
   g.fillStyle = '#fff';
   for (let i = 0; i < 28; i++) {
     const a = (i / 28) * Math.PI * 2;
@@ -281,7 +289,7 @@ export function drawRoomMood(g: CanvasRenderingContext2D, id: ThemeId, clean: nu
 
   if (th.night) {
     // dây đèn nhấp nháy
-    g.strokeStyle = INK;
+    g.strokeStyle = LINE;
     g.lineWidth = 2;
     g.beginPath();
     for (let x = -20; x < 380; x += 100) {
@@ -323,30 +331,14 @@ export function drawRoomMood(g: CanvasRenderingContext2D, id: ThemeId, clean: nu
   }
 
   if (dirt > 0.01) {
-    g.fillStyle = `rgba(90,84,110,${0.2 * dirt})`;
+    g.fillStyle = `rgba(120,100,90,${0.05 * dirt})`;
     g.fillRect(ROOM_RECT.x, ROOM_RECT.y, ROOM_RECT.w, ROOM_RECT.h);
-    // mạng nhện góc
-    g.strokeStyle = `rgba(255,250,240,${0.6 * dirt})`;
-    g.lineWidth = 1.2;
-    for (const [cx, dir] of [[0, 1], [360, -1]]) {
-      for (let k = 0; k <= 4; k++) {
-        g.beginPath();
-        g.moveTo(cx, 0);
-        g.lineTo(cx + dir * 56 * Math.cos((k * Math.PI) / 8), 56 * Math.sin((k * Math.PI) / 8));
-        g.stroke();
-      }
-      for (const rad of [18, 34, 50]) {
-        g.beginPath();
-        g.arc(cx, 0, rad, dir > 0 ? 0 : Math.PI / 2, dir > 0 ? Math.PI / 2 : Math.PI);
-        g.stroke();
-      }
-    }
     // cuộn bụi rối và giấy vụn, biến mất dần từng cái
-    const visible = Math.ceil(18 * dirt);
+    const visible = Math.ceil(7 * dirt);
     for (let i = 0; i < visible; i++) {
       const x = (i * 137) % 344 + 8;
       const y = 180 + ((i * 89) % 280);
-      g.globalAlpha = 0.55 * Math.min(1, dirt * 2);
+      g.globalAlpha = 0.35 * Math.min(1, dirt * 2);
       if (i % 3 === 0) {
         g.fillStyle = '#efe6d2';
         g.beginPath();

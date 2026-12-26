@@ -147,7 +147,7 @@ export function App() {
 
   return (
     <div className="stage" data-building={building}>
-      <Backdrop building={building} />
+      <Backdrop />
       <div className={`frame ${banner ? 'has-banner' : ''}`}>
         <div className="host">
         {screen.name === 'splash' && <SplashScreen onDone={() => setScreen(forceIntro || !save.hasSeenIntro ? { name: 'intro' } : { name: 'title' })} />}
@@ -193,7 +193,6 @@ export function App() {
             onRetry={() => void moveOn(screen.index)}
             onRewarded={rewarded}
             onLevelEnd={levelEnd}
-            onSound={toggleSound}
             onMap={() => setScreen({ name: 'map' })}
             onHome={() => setScreen({ name: 'title' })}
             onIntro={showIntro}

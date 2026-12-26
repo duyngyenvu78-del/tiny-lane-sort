@@ -5,7 +5,7 @@ import type { Container, GameState } from '../game/types';
 import { dprCap, lowPower } from './device';
 import { drawLock, drawRibbon, keySprite, wrapSprite } from './gadgets';
 import { drawMotes, drawRoomMood, drawRoomStatic, ROOM_RECT } from './roomThemes';
-import { dimSprite, drawShapes, INK, sprite } from './spriteAtlas';
+import { dimSprite, drawShapes, edge, INK, LINE, sprite } from './spriteAtlas';
 
 interface Handlers {
   onItem(uid: number): void;
@@ -319,8 +319,8 @@ export class Scene {
     const { w, h } = c;
     const rect = (rx: number, ry: number, rw: number, rh: number, r: number, fill: string) => {
       g.fillStyle = fill;
-      g.strokeStyle = INK;
-      g.lineWidth = 3.2;
+      g.strokeStyle = edge(fill);
+      g.lineWidth = 1.6;
       g.beginPath();
       g.moveTo(rx + r, ry);
       g.arcTo(rx + rw, ry, rx + rw, ry + rh, r);
@@ -336,7 +336,7 @@ export class Scene {
         g.fillRect(rx + r, ry + 3, rw - r * 2, 3);
       }
     };
-    g.fillStyle = 'rgba(60,35,20,0.22)';
+    g.fillStyle = 'rgba(70,45,25,0.14)';
     g.beginPath();
     g.ellipse(c.x + 5, y + h, w / 2, 9, 0, 0, Math.PI * 2);
     g.fill();
@@ -535,7 +535,7 @@ export class Scene {
       // đèn lồng treo ở góc: tắt thì xám, sáng thì cam
       const x = i ? 326 : 34;
       const y = i ? 250 : 80;
-      g.strokeStyle = INK;
+      g.strokeStyle = LINE;
       g.lineWidth = 2.5;
       g.beginPath();
       g.moveTo(x, y - 26);
@@ -578,7 +578,7 @@ export class Scene {
     g.restore();
     g.save();
     g.setTransform(d, 0, 0, d, 0, 0);
-    for (const [color, width] of [[INK, 8], ['#fffaf0', 3]] as const) {
+    for (const [color, width] of [[LINE, 6], ['#fffaf0', 3.5]] as const) {
       g.strokeStyle = color;
       g.lineWidth = width;
       g.beginPath();

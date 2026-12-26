@@ -1,5 +1,4 @@
-import type { CSSProperties } from 'react';
-import { IconCheck, IconClock, IconPause, IconSound } from '../components/Icons';
+import { IconCheck, IconClock, IconPause } from '../components/Icons';
 import { nextUp, TRAY_SIZE } from '../game/engine';
 import type { CategoryId, GameState, Mood } from '../game/types';
 import { useI18n } from '../i18n';
@@ -22,13 +21,14 @@ interface Props {
   flashes: (Flash | null)[];
   incoming: Set<number>;
   combo: number;
-  muted: boolean;
-  onSound(): void;
+  /** tỷ lệ đã dọn 0..1 */
+  clean: number;
   onPause(): void;
 }
 
-export function TopHud({ game, coins, accessory, frame, onShop, flashes, incoming, combo, muted, onSound, onPause }: Props) {
+export function TopHud({ game, coins, accessory, frame, onShop, flashes, incoming, combo, clean, onPause }: Props) {
   const { t, formatNumber } = useI18n();
+  const pct = Math.round(clean * 100);
   const nervous = game.waiting.length >= game.capacity - 2;
   const danger = game.waiting.length >= game.capacity - 1;
   const next = nextUp(game);
@@ -41,13 +41,13 @@ export function TopHud({ game, coins, accessory, frame, onShop, flashes, incomin
           <button className="btn-round" onClick={onPause} aria-label={t('hud.menu')}>
             <IconPause />
           </button>
-          <div className="hud-title">
+          <div className="hud-title" title={t(`floor.${game.level.theme}`)}>
             <b>{t('hud.level', { n: game.level.index + 1 })}</b>
-            <span>{t(`floor.${game.level.theme}`)}</span>
+            <i className="clean" aria-label={t('hud.clean', { n: pct })}>
+              ✦ {formatNumber(pct)}%
+            </i>
+            <span className="floor-sub">{t(`floor.${game.level.theme}`)}</span>
           </div>
-          <button className="btn-round quick-sound" onClick={onSound} aria-label={t('settings.sound')} aria-pressed={!muted}>
-            <IconSound off={muted} />
-          </button>
           <div className="next-up" data-next={next ?? ''}>
             <small>{t('hud.next')}</small>
             {next ? (
@@ -77,13 +77,12 @@ export function TopHud({ game, coins, accessory, frame, onShop, flashes, incomin
             const mood: Mood = flash ? 'cheer' : nervous || hurry ? 'impatient' : count >= 3 ? 'happy' : 'idle';
             return (
               <div key={i} className={`tray fr-${frame} ${accessory === 'lanternFrame' ? 'tray-lantern' : ''} ${cat ? '' : 'tray-empty'} ${flash ? 'tray-done' : ''}`} data-tray={i} data-cat={cat ?? ''}>
-                <Mascot className={`mood-${mood}`} id={tray.mascot} mood={mood} accessory={accessory} label={t(`mascot.${tray.mascot}`)} />
+                <Mascot id={tray.mascot} mood={mood} accessory={accessory} label={t(`mascot.${tray.mascot}`)} />
                 {cat ? (
                   <>
                     <img className="tray-sample" src={spriteUrl(`${cat}-0`)} alt="" />
                     <span className="tray-label">{t(`cat.${cat}`)}</span>
                     <span className={`badge ${flash ? 'badge-done' : ''}`}>{flash ? <IconCheck /> : `${count}/${TRAY_SIZE}`}</span>
-                    <span className="tray-pips" style={{ '--fill': count / TRAY_SIZE } as CSSProperties} />
                   </>
                 ) : (
                   <span className="tray-label">✓</span>
@@ -116,8 +115,7 @@ export function TopHud({ game, coins, accessory, frame, onShop, flashes, incomin
         </div>
       </div>
 
-      <div className="fever">
-        <span>{t('hud.fever')}</span>
+      <div className={`fever ${game.fever >= 100 ? 'fever-full' : ''}`} title={t('hud.fever')}>
         <div className="meter">
           <i style={{ width: `${game.fever}%` }} />
         </div>
