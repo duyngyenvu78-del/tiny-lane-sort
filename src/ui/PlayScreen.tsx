@@ -428,6 +428,7 @@ export function PlayScreen(props: Props) {
           save={save}
           update={update}
           onClose={() => setMenu(false)}
+          place={t(`floor.${game.level.theme}`)}
           onLanguage={onLanguage}
           onReset={onReset}
           onRestart={onReplay}

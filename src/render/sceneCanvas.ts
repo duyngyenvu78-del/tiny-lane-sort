@@ -5,7 +5,7 @@ import type { Container, GameState } from '../game/types';
 import { dprCap, lowPower } from './device';
 import { drawLock, drawRibbon, keySprite, wrapSprite } from './gadgets';
 import { drawMotes, drawRoomMood, drawRoomStatic, ROOM_RECT } from './roomThemes';
-import { dimSprite, drawShapes, edge, INK, LINE, sprite } from './spriteAtlas';
+import { dimSprite, drawShapes, INK, sprite } from './spriteAtlas';
 
 interface Handlers {
   onItem(uid: number): void;
@@ -15,6 +15,8 @@ interface Handlers {
 
 /** sprite có lề giấy: vẽ lớn hơn hitbox một chút */
 const DRAW_SCALE = 1.14;
+/** cỡ vẽ theo kích thước thật tương đối (không đổi vùng chạm) */
+const REAL_SIZE: Record<string, number> = { plush: 1.06, plants: 1.04, lanterns: 1.02, ceramics: 0.98, sweets: 0.95, stationery: 0.93, fruits: 0.95 };
 const MAX_ZOOM = 2.2;
 /** ngón tay đi dưới ngưỡng này vẫn tính là chạm */
 const TAP_SLOP = 10;
@@ -319,8 +321,8 @@ export class Scene {
     const { w, h } = c;
     const rect = (rx: number, ry: number, rw: number, rh: number, r: number, fill: string) => {
       g.fillStyle = fill;
-      g.strokeStyle = edge(fill);
-      g.lineWidth = 1.6;
+      g.strokeStyle = INK;
+      g.lineWidth = 3.2;
       g.beginPath();
       g.moveTo(rx + r, ry);
       g.arcTo(rx + rw, ry, rx + rw, ry + rh, r);
@@ -336,7 +338,7 @@ export class Scene {
         g.fillRect(rx + r, ry + 3, rw - r * 2, 3);
       }
     };
-    g.fillStyle = 'rgba(70,45,25,0.14)';
+    g.fillStyle = 'rgba(60,35,20,0.22)';
     g.beginPath();
     g.ellipse(c.x + 5, y + h, w / 2, 9, 0, 0, Math.PI * 2);
     g.fill();
@@ -409,7 +411,14 @@ export class Scene {
     drawRoomMood(g, s.level.theme, this.cleanShown, now);
 
     for (const c of s.level.containers) {
+      // tủ đóng nhún nhẹ mời chạm
+      const bounce = s.opened[c.id] ? 0 : Math.max(0, Math.sin(now / 300 + c.x)) ** 6 * 0.035;
+      g.save();
+      g.translate(c.x, c.y + c.h / 2);
+      g.scale(1 + bounce * 0.4, 1 + bounce);
+      g.translate(-c.x, -c.y - c.h / 2);
       this.drawContainer(c, now);
+      g.restore();
       if (!s.opened[c.id] && isLocked(s, c.id)) drawLock(g, c.x, c.y, c.lockCat, now);
     }
 
@@ -417,11 +426,11 @@ export class Scene {
     for (let layer = 0; layer <= 3; layer++) {
       for (const it of field) {
         if (it.layer !== layer) continue;
-        // bóng đổ theo độ cao
-        g.globalAlpha = 0.2 + layer * 0.03;
+        // món đáy đổ bóng xuống mặt đỡ, món chồng trên chỉ có bóng mảnh ngay dưới chân
+        g.globalAlpha = layer ? 0.12 : 0.18;
         g.fillStyle = '#3c2314';
         g.beginPath();
-        g.ellipse(it.x + 2 + layer * 3, it.y + it.size * 0.4 + layer * 3, it.size * 0.4, it.size * 0.14, 0, 0, Math.PI * 2);
+        g.ellipse(it.x, it.y + it.size * 0.43, it.size * (layer ? 0.3 : 0.42), it.size * 0.11, 0, 0, Math.PI * 2);
         g.fill();
         g.globalAlpha = 1;
 
@@ -440,12 +449,13 @@ export class Scene {
           else dx = Math.sin(t * Math.PI * 7) * 5 * (1 - t);
         }
         const lifted = this.held === it.uid && !this.covered.has(it.uid);
-        const size = it.size * DRAW_SCALE * grow * (lifted ? 1.14 : 1);
+        const real = REAL_SIZE[it.cat] ?? 1;
+        const size = it.size * DRAW_SCALE * real * grow * (lifted ? 1.14 : 1);
         const covered = this.covered.has(it.uid);
         const special = it.keyFor ? keySprite() : isWrapped(s, it.uid) ? wrapSprite() : null;
         const img = special ?? (covered ? dimSprite(it.itemId) : sprite(it.itemId));
         g.save();
-        g.translate(it.x + dx, it.y - (lifted ? 5 : 0));
+        g.translate(it.x + dx, it.y + (it.size * DRAW_SCALE * (1 - real)) / 2 - (lifted ? 5 : 0));
         g.rotate(it.rot);
         if (special && covered) g.globalAlpha = 0.72;
         g.drawImage(img, -size / 2, -size / 2, size, size);
@@ -527,7 +537,7 @@ export class Scene {
       const glow = this.lit[i] === undefined ? 0 : Math.min(1, (now - this.lit[i]) / 700);
       if (glow < 1) {
         const shade = g.createRadialGradient(spot.x, spot.y, 40, spot.x, spot.y, 135);
-        shade.addColorStop(0, `rgba(30,18,66,${0.68 * (1 - glow)})`);
+        shade.addColorStop(0, `rgba(30,18,66,${0.52 * (1 - glow)})`);
         shade.addColorStop(1, 'rgba(30,18,66,0)');
         g.fillStyle = shade;
         g.fillRect(spot.x - 135, spot.y - 135, 270, 270);
@@ -535,7 +545,7 @@ export class Scene {
       // đèn lồng treo ở góc: tắt thì xám, sáng thì cam
       const x = i ? 326 : 34;
       const y = i ? 250 : 80;
-      g.strokeStyle = LINE;
+      g.strokeStyle = INK;
       g.lineWidth = 2.5;
       g.beginPath();
       g.moveTo(x, y - 26);
@@ -578,7 +588,7 @@ export class Scene {
     g.restore();
     g.save();
     g.setTransform(d, 0, 0, d, 0, 0);
-    for (const [color, width] of [[LINE, 6], ['#fffaf0', 3.5]] as const) {
+    for (const [color, width] of [[INK, 8], ['#fffaf0', 3]] as const) {
       g.strokeStyle = color;
       g.lineWidth = width;
       g.beginPath();

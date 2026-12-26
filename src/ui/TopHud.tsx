@@ -41,12 +41,11 @@ export function TopHud({ game, coins, accessory, frame, onShop, flashes, incomin
           <button className="btn-round" onClick={onPause} aria-label={t('hud.menu')}>
             <IconPause />
           </button>
-          <div className="hud-title" title={t(`floor.${game.level.theme}`)}>
+          <div className="hud-title">
             <b>{t('hud.level', { n: game.level.index + 1 })}</b>
             <i className="clean" aria-label={t('hud.clean', { n: pct })}>
               ✦ {formatNumber(pct)}%
             </i>
-            <span className="floor-sub">{t(`floor.${game.level.theme}`)}</span>
           </div>
           <div className="next-up" data-next={next ?? ''}>
             <small>{t('hud.next')}</small>
@@ -77,7 +76,7 @@ export function TopHud({ game, coins, accessory, frame, onShop, flashes, incomin
             const mood: Mood = flash ? 'cheer' : nervous || hurry ? 'impatient' : count >= 3 ? 'happy' : 'idle';
             return (
               <div key={i} className={`tray fr-${frame} ${accessory === 'lanternFrame' ? 'tray-lantern' : ''} ${cat ? '' : 'tray-empty'} ${flash ? 'tray-done' : ''}`} data-tray={i} data-cat={cat ?? ''}>
-                <Mascot id={tray.mascot} mood={mood} accessory={accessory} label={t(`mascot.${tray.mascot}`)} />
+                <Mascot className={`mood-${mood}`} id={tray.mascot} mood={mood} accessory={accessory} label={t(`mascot.${tray.mascot}`)} />
                 {cat ? (
                   <>
                     <img className="tray-sample" src={spriteUrl(`${cat}-0`)} alt="" />
@@ -115,10 +114,11 @@ export function TopHud({ game, coins, accessory, frame, onShop, flashes, incomin
         </div>
       </div>
 
-      <div className={`fever ${game.fever >= 100 ? 'fever-full' : ''}`} title={t('hud.fever')}>
+      <div className="fever" title={t('hud.fever')}>
         <div className="meter">
           <i style={{ width: `${game.fever}%` }} />
         </div>
+        {game.fever >= 100 && <strong className="fever-full">FEVER!</strong>}
         <em>{combo >= 2 ? t('hud.combo', { n: combo }) : ''}</em>
       </div>
     </>

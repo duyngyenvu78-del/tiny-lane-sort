@@ -147,7 +147,7 @@ export function App() {
 
   return (
     <div className="stage" data-building={building}>
-      <Backdrop />
+      <Backdrop building={building} />
       <div className={`frame ${banner ? 'has-banner' : ''}`}>
         <div className="host">
         {screen.name === 'splash' && <SplashScreen onDone={() => setScreen(forceIntro || !save.hasSeenIntro ? { name: 'intro' } : { name: 'title' })} />}

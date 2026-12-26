@@ -78,12 +78,16 @@ export function IntroScreen({ mode, paused, onMode, onLanguage, onDone }: Props)
 
   return (
     <div className={`intro screen ${leaving ? 'leaving' : ''}`}>
+      {[0, 1, 2].map((i) => (
+        <div key={i} className={`intro-bg bg-${i + 1} ${i === page ? 'on' : ''}`} />
+      ))}
+      <div className="sunburst" />
       <div className="intro-top">
         <button className="btn-round lang-btn" onClick={onLanguage} aria-label={t('lang.title')}>
           <IconGlobe />
           <span>{NATIVE_NAMES[lang]}</span>
         </button>
-        <button className="skip-btn" onClick={() => setLeaving(true)}>
+        <button className="btn-round skip-btn" onClick={() => setLeaving(true)}>
           {t('intro.skip')}
         </button>
       </div>
@@ -135,7 +139,7 @@ export function IntroScreen({ mode, paused, onMode, onLanguage, onDone }: Props)
             {t('intro.back')}
           </button>
         )}
-        <button className="btn3d next-btn btn-primary" onClick={next}>
+        <button className={`btn3d next-btn ${page === PAGES - 1 ? 'btn-primary' : ''}`} onClick={next}>
           {page === PAGES - 1 ? t('intro.enter') : t('intro.next')}
         </button>
       </div>

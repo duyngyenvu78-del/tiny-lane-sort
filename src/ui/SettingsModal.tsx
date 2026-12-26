@@ -21,9 +21,11 @@ interface Props {
   onIntro(): void;
   /** đã thao tác trong màn: rời đi phải hỏi lại */
   dirty?: boolean;
+  /** tên tầng đang chơi */
+  place?: string;
 }
 
-export function SettingsModal({ save, update, onClose, onLanguage, onReset, onRestart, onMap, onHome, onIntro, dirty }: Props) {
+export function SettingsModal({ save, update, onClose, onLanguage, onReset, onRestart, onMap, onHome, onIntro, dirty, place }: Props) {
   const { t, lang } = useI18n();
   const [confirming, setConfirming] = useState(false);
   const [privacy, setPrivacy] = useState(false);
@@ -55,6 +57,7 @@ export function SettingsModal({ save, update, onClose, onLanguage, onReset, onRe
   const ask = (to: 'home' | 'intro') => (dirty ? setLeaving(to) : leave(to));
   return (
     <Modal title={t('settings.title')} onClose={onClose}>
+      {place && <p className="place-name">{place}</p>}
       <div className="audio-block">
         {toggle('musicEnabled', t('settings.music'))}
         {volume('musicVolume', save.musicEnabled, t('settings.music'))}

@@ -1,29 +1,41 @@
 import { useEffect, useRef } from 'react';
-import { IconGear, IconGift, IconGlobe, IconHelp, IconMap, IconPlay, IconSound } from '../components/Icons';
+import { IconGear, IconBag, IconGlobe, IconHelp, IconMap, IconPlay, IconSound } from '../components/Icons';
 import { audio } from '../game/audio';
-import { makeLevel, WORLD_H, WORLD_W } from '../game/buildings';
+import { makeLevel } from '../game/buildings';
 import type { GameMode, SaveData } from '../game/types';
+import { giftState } from '../game/ads';
 import { useI18n } from '../i18n';
 import { dprCap } from '../render/device';
 import { drawMascot } from '../render/mascots';
-import { drawMotes, drawRoomMood, drawRoomStatic } from '../render/roomThemes';
-import { sprite } from '../render/spriteAtlas';
+import { drawMotes, THEMES } from '../render/roomThemes';
+import { INK, sprite } from '../render/spriteAtlas';
 import { CoinPill } from './CoinPill';
-import { Logo } from './Logo';
+import { Awning, Logo } from './Logo';
+import { Mascot } from './Mascot';
 
 const VERSION = 'v1.0';
 const CREW = ['fox', 'cat', 'bunny'] as const;
 
-/** diorama sống: phòng zoom cận, mascot đi lại nhún nhảy, ngăn kéo hé sáng nhấp nháy */
+/** tiệm thu nhỏ: kệ bày đồ phía sau, quầy gỗ cho mascot đứng, nắng xiên */
 function Diorama({ levelIndex, accessory }: { levelIndex: number; accessory: SaveData['equippedAccessory'] }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const cv = ref.current!;
     const g = cv.getContext('2d')!;
     const level = makeLevel(levelIndex);
-    const loose = level.items.filter((i) => !i.hiddenInsideContainerId);
+    const goods = level.items.filter((i) => !i.hiddenInsideContainerId);
+    const th = THEMES[level.theme];
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     let raf = 0;
+    const block = (x: number, y: number, w: number, h: number, fill: string, r = 9) => {
+      g.fillStyle = fill;
+      g.strokeStyle = INK;
+      g.lineWidth = 2.5;
+      g.beginPath();
+      g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h);
+      g.fill();
+      g.stroke();
+    };
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
       const dpr = dprCap();
@@ -34,55 +46,95 @@ function Diorama({ levelIndex, accessory }: { levelIndex: number; accessory: Sav
         cv.height = Math.round(h * dpr);
       }
       const t = still ? 0 : now;
-      const s = Math.max(w / WORLD_W, h / WORLD_H) * (1.08 + Math.sin(t / 5200) * 0.04);
-      const k = s * dpr;
-      g.setTransform(k, 0, 0, k, dpr * ((w - WORLD_W * s) / 2 + Math.sin(t / 3900) * 10), dpr * (h - WORLD_H * s) * 0.45);
-      drawRoomStatic(g, level.theme);
-      drawRoomMood(g, level.theme, 1, t);
-      drawMotes(g, level.theme, t, 8);
-
-      // diễn viên xếp theo dải trống giữa bảng hiệu và cụm nút (toạ độ CSS px)
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      // sân khấu nằm gọn giữa bảng hiệu và cụm nút (toạ độ CSS px)
       const host = cv.parentElement!;
       const top = host.querySelector<HTMLElement>('.title-head')!;
       const low = host.querySelector<HTMLElement>('.title-bottom')!;
-      const from = top.offsetTop + top.offsetHeight;
-      const to = Math.max(from + 80, low.offsetTop);
-      // phủ sáng dịu sau logo và sau cụm nút để chữ luôn đọc được
-      const veil = (y0: number, y1: number) => {
-        const grad = g.createLinearGradient(0, y0, 0, y1);
-        grad.addColorStop(0, 'rgba(253,246,233,1)');
-        grad.addColorStop(0.8, 'rgba(253,246,233,0.99)');
-        grad.addColorStop(1, 'rgba(253,246,233,0)');
-        g.fillStyle = grad;
-        g.fillRect(0, Math.min(y0, y1), w, Math.abs(y1 - y0));
-      };
-      veil(0, from + 56);
-      veil(h, low.offsetTop - 36);
-      const size = Math.max(56, Math.min(w * 0.28, (to - from) * 0.5, 170));
-      const floor = from + (to - from) * 0.5 + size * 0.3;
+      const from = top.offsetTop + top.offsetHeight + 8;
+      const to = Math.max(from + 90, low.offsetTop - 8);
+      const size = Math.max(44, Math.min(w * 0.29, (to - from) * 0.42, 160));
+      const counter = to - Math.min(34, (to - from) * 0.14);
+      const shelf = counter - size * 1.12;
 
-      loose.slice(0, 3).forEach((it, i) => {
-        const x = w * [0.42, 0.55, 0.64][i];
-        const y = floor + size * [0.5, 0.62, 0.48][i];
-        g.drawImage(sprite(it.itemId), x - size * 0.22, y - size * 0.22, size * 0.44, size * 0.44);
-      });
+      const wall = g.createLinearGradient(0, 0, 0, h);
+      wall.addColorStop(0, th.wall[0]);
+      wall.addColorStop(1, th.wall[1]);
+      g.fillStyle = wall;
+      g.fillRect(0, 0, w, h);
+      // nắng xiên
+      g.fillStyle = 'rgba(255,255,255,0.28)';
+      for (const [x, wide] of [[0.02, 0.16], [0.34, 0.09], [0.62, 0.2]]) {
+        g.beginPath();
+        g.moveTo(w * x, 0);
+        g.lineTo(w * (x + wide), 0);
+        g.lineTo(w * (x + wide) + h * 0.3, h);
+        g.lineTo(w * x + h * 0.3, h);
+        g.fill();
+      }
+
+      // kệ sau lưng bày sẵn đồ, đáy đồ chạm mặt kệ
+      const span = Math.min(w - 24, 460);
+      const left = (w - span) / 2;
+      const small = Math.min(size * 0.5, span / 6.5);
+      // còn chỗ thì thêm kệ, tối đa hai tầng
+      for (let row = 0; row < 2; row++) {
+        const y = shelf - row * small * 1.6;
+        if (y - small < from) break;
+        for (let i = 0; i < 6; i++) {
+          const it = goods[(row * 6 + i) % goods.length];
+          g.drawImage(sprite(it.itemId), left + (span / 6) * (i + 0.5) - small / 2, y - small * 0.92, small, small);
+        }
+        block(left, y, span, 11, '#e9a85c', 5);
+      }
+
+      // dây cờ lấp khoảng tường trống phía trên kệ
+      if (shelf - small - from > 34) {
+        const flags = Math.ceil(w / 34);
+        const sag = (x: number) => from + 8 + Math.sin((x / w) * Math.PI) * 14;
+        g.strokeStyle = INK;
+        g.lineWidth = 1.6;
+        g.beginPath();
+        for (let x = 0; x <= w; x += 12) g.lineTo(x, sag(x));
+        g.stroke();
+        for (let i = 0; i < flags; i++) {
+          const x = (i + 0.5) * (w / flags);
+          g.fillStyle = ['#ffc83d', '#ff7a2f', '#3ec6f5', '#ff5b6e', '#7b6dff'][i % 5];
+          g.beginPath();
+          g.moveTo(x - 10, sag(x - 10));
+          g.lineTo(x + 10, sag(x + 10));
+          g.lineTo(x, sag(x) + 20);
+          g.closePath();
+          g.fill();
+          g.stroke();
+        }
+      }
+
+      // quầy gỗ kéo dài xuống sau cụm nút
+      block(-6, counter + 8, w + 12, h - counter, th.floor[1], 0);
+      g.fillStyle = 'rgba(73,40,24,0.12)';
+      for (let x = 26; x < w; x += 56) g.fillRect(x, counter + 20, 3, h - counter);
+      block(-6, counter - 6, w + 12, 18, '#f6c584', 6);
 
       CREW.forEach((m, i) => {
-        const x = w * [0.19, 0.5, 0.81][i] + Math.sin(t / 1500 + i * 2.1) * w * 0.035;
-        const hop = Math.abs(Math.sin(t / 300 + i * 1.6)) * size * 0.09;
-        const y = floor - size * [0.3, 0.4, 0.3][i];
-        g.fillStyle = 'rgba(70,45,25,0.14)';
+        const x = w / 2 + (i - 1) * Math.min(w * 0.3, size * 1.18);
+        const hop = Math.abs(Math.sin(t / 420 + i * 1.6)) * size * 0.05;
+        g.fillStyle = 'rgba(73,40,24,0.22)';
         g.beginPath();
-        g.ellipse(x, y + size * 0.44, size * 0.3, size * 0.07, 0, 0, Math.PI * 2);
+        g.ellipse(x, counter - 1, size * 0.3, size * 0.06, 0, 0, Math.PI * 2);
         g.fill();
-        drawMascot(g, m, i === 1 ? 'cheer' : 'happy', x, y - hop, size, t, accessory);
+        drawMascot(g, m, i === 1 ? 'cheer' : 'happy', x, counter - size * 0.42 - hop, size, t, accessory);
       });
+      g.save();
+      g.scale(w / 360, h / 470);
+      drawMotes(g, level.theme, t, 14);
+      g.restore();
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
   }, [levelIndex, accessory]);
-  return <canvas ref={ref} className="diorama" data-accessory={accessory ?? undefined} />;
+  return <canvas ref={ref} className="diorama" />;
 }
 
 interface Props {
@@ -101,6 +153,7 @@ interface Props {
 export function TitleScreen({ save, levelIndex, onPlay, onMap, onMode, onSound, onShop, onLanguage, onSettings, onIntro }: Props) {
   const { t } = useI18n();
   const started = Object.keys(save.stars).length > 0;
+  const gift = giftState(save.adStats);
   return (
     <div className="title screen">
       <Diorama levelIndex={levelIndex} accessory={save.equippedAccessory} />
@@ -113,9 +166,6 @@ export function TitleScreen({ save, levelIndex, onPlay, onMap, onMode, onSound, 
         <button className="btn-round lang-btn" onClick={onLanguage} aria-label={t('lang.title')}>
           <IconGlobe />
         </button>
-        <button className="btn-round shop-btn" onClick={onShop} aria-label={t('shop.title')}>
-          <IconGift />
-        </button>
         <button className="btn-round intro-btn" onClick={onIntro} aria-label={t('title.about')}>
           <IconHelp />
         </button>
@@ -124,9 +174,14 @@ export function TitleScreen({ save, levelIndex, onPlay, onMap, onMode, onSound, 
         </button>
       </div>
       <div className="title-head">
-        <div className="marquee sign">
-          <Logo />
-          <p>{t('title.tagline')}</p>
+        <div className="marquee">
+          <Mascot id="owl" mood="happy" className="peek peek-l" accessory={save.equippedAccessory} />
+          <Mascot id="duck" mood="happy" className="peek peek-r" accessory={save.equippedAccessory} />
+          <Awning />
+          <div className="sign">
+            <Logo />
+            <p>{t('title.tagline')}</p>
+          </div>
         </div>
       </div>
       <div className="title-bottom">
@@ -141,17 +196,21 @@ export function TitleScreen({ save, levelIndex, onPlay, onMap, onMode, onSound, 
           <IconPlay /> {started ? t('title.continue', { n: levelIndex + 1 }) : t('title.play')}
         </button>
         <div className="title-links">
-          <button className="btn3d title-map" onClick={onMap}>
-            <IconMap /> {t('title.map')}
+          <button className="btn3d shop-btn" onClick={onShop}>
+            <IconBag /> {t('shop.title')}
+            {gift.left > 0 && <span className="gift-dot" aria-hidden="true" />}
           </button>
-          <div className="modes candy-toggle" data-mode={save.mode}>
-            {(['chill', 'rush'] as const).map((m) => (
-              <button key={m} className={`btn3d ${save.mode === m ? 'btn-on' : ''}`} aria-pressed={save.mode === m} onClick={() => onMode(m)}>
-                <b>{t(`mode.${m}`)}</b>
-                <small>{t(`mode.${m}Desc`)}</small>
-              </button>
-            ))}
-          </div>
+          <button className="btn3d btn-sky title-map" onClick={onMap}>
+            <IconMap /> {t('result.map')}
+          </button>
+        </div>
+        <div className="modes candy-toggle" data-mode={save.mode}>
+          {(['chill', 'rush'] as const).map((m) => (
+            <button key={m} className={`btn3d ${save.mode === m ? 'btn-on' : ''}`} aria-pressed={save.mode === m} onClick={() => onMode(m)}>
+              <b>{t(`mode.${m}`)}</b>
+              <small>{t(`mode.${m}Desc`)}</small>
+            </button>
+          ))}
         </div>
         <span className="version">{VERSION}</span>
       </div>

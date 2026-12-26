@@ -1,4 +1,5 @@
 import type { AccessoryId, FrameId, TapFxId } from './shopCatalog';
+import type { ZoneId } from './roomZones';
 export type CategoryId =
   | 'bakery' | 'drinks' | 'stationery' | 'plush' | 'ceramics' | 'plants'
   | 'sea' | 'tools' | 'lanterns' | 'fruits' | 'sweets' | 'retro';
@@ -26,6 +27,8 @@ export interface LevelItem {
   layer: Layer;
   rot: number;
   hiddenInsideContainerId?: string;
+  /** vùng nội thất đang đặt món */
+  zoneId?: ZoneId;
   /** chìa khóa gỗ: không phải đồ để phân loại, nhặt là mở tủ này */
   keyFor?: string;
   /** gói giấy kraft: chạm một lần (hoặc dọn món đè/kề) mới lộ hình */

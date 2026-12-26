@@ -1,14 +1,14 @@
 // Phụ kiện mascot, vẽ bằng Path2D trong hệ toạ độ 100×100 của drawMascot.
 import type { AccessoryId } from '../game/shopCatalog';
-import { edge, INK } from './spriteAtlas';
+import { INK } from './spriteAtlas';
 
 type G = CanvasRenderingContext2D;
 
-function part(g: G, d: string, color: string | CanvasGradient, line = 2) {
+function part(g: G, d: string, color: string | CanvasGradient, line = 3) {
   const p = new Path2D(d);
   g.fillStyle = color;
   g.fill(p);
-  g.strokeStyle = edge(color);
+  g.strokeStyle = INK;
   g.lineWidth = line;
   g.stroke(p);
 }

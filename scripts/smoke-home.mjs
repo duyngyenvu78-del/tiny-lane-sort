@@ -140,7 +140,7 @@ await run(process.env.SHOTS_DIR ?? '', async ({ base, send, evaluate, waitFor, t
     assert(d.coins === 20 && d.equippedAccessory === 'strawHat' && d.ownedItems.includes('strawHat'), JSON.stringify(d));
     await shot('shop-decor');
     await click('[aria-label="Đóng"]');
-    assert(await evaluate(`document.querySelector('.diorama').dataset.accessory==='strawHat'`), 'Title chưa đeo');
+    assert(await evaluate(`document.querySelectorAll('.title .mascot[data-accessory="strawHat"]').length===2`), 'Title chưa đeo');
     await sleep(300);
     await shot('title-hat');
     await enter();

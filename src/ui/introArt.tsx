@@ -1,13 +1,14 @@
 // Ba minh hoạ sống cho IntroScreen, tái dùng roomThemes, mascot và sprite.
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react';
 import { audio } from '../game/audio';
+import { useI18n } from '../i18n';
 import { dprCap } from '../render/device';
 import { drawMascot } from '../render/mascots';
 import { drawMotes, drawRoomMood, drawRoomStatic } from '../render/roomThemes';
-import { edge, sprite } from '../render/spriteAtlas';
+import { drawShapes, INK, sprite } from '../render/spriteAtlas';
 
 type Draw = (g: CanvasRenderingContext2D, vw: number, vh: number, time: number) => void;
-const PAPERS = ['#fbbf24', '#f9a8a8', '#86d9a8', '#93d5f0', '#c4b5fd'];
+const PAPERS = ['#ffc83d', '#ff7a2f', '#44c767', '#3ec6f5', '#ff5b6e', '#7b6dff'];
 
 /** Canvas co giãn theo khung 360×300; chỉ chạy rAF khi thẻ đang hiện. */
 function Art({ active, still, draw, onTap }: { active: boolean; still: number; draw: Draw; onTap?(x: number, y: number): void }) {
@@ -67,15 +68,26 @@ const span = (p: number, a: number, b: number) => ease(clamp((p - a) / (b - a)))
 /** nảy quá đà rồi về */
 const spring = (v: number) => (v <= 0 ? 0 : v >= 1 ? 1 : 1 + 2.7 * (v - 1) ** 3 + 1.7 * (v - 1) ** 2);
 
-/** khối bo tròn phẳng, viền cùng tông rất mảnh */
 function box(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, fill: string, r = 12) {
   g.fillStyle = fill;
-  g.strokeStyle = edge(fill);
-  g.lineWidth = 1.2;
+  g.strokeStyle = INK;
+  g.lineWidth = 3.5;
   g.beginPath();
   g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h);
   g.fill();
   g.stroke();
+}
+
+function star(g: CanvasRenderingContext2D, x: number, y: number, r: number, color: string) {
+  g.fillStyle = color;
+  g.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+    const k = i % 2 ? r * 0.45 : r;
+    g.lineTo(x + Math.cos(a) * k, y + Math.sin(a) * k);
+  }
+  g.closePath();
+  g.fill();
 }
 
 /** pháo giấy: age tính theo giây */
@@ -94,82 +106,178 @@ function burst(g: CanvasRenderingContext2D, x: number, y: number, age: number) {
   }
 }
 
-/** Thẻ 1: một nền trời êm, ba căn tiệm gọn, mỗi căn một mascot đứng ở bệ cửa. */
+/** đường bao ô vòm: đỉnh tròn, đáy bo nhẹ */
+function arch(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
+  const r = w / 2;
+  g.beginPath();
+  g.moveTo(x, y + r);
+  g.arc(x + r, y + r, r, Math.PI, 0);
+  g.lineTo(x + w, y + h - 14);
+  g.quadraticCurveTo(x + w, y + h, x + w - 14, y + h);
+  g.lineTo(x + 14, y + h);
+  g.quadraticCurveTo(x, y + h, x, y + h - 14);
+  g.closePath();
+}
+
+/** bong bóng thoại: mũi nhọn nằm đúng (x, tipY), chữ tự co hoặc xuống hai dòng */
+function speech(g: CanvasRenderingContext2D, text: string, x: number, tipY: number, maxW: number, k: number) {
+  let px = 14;
+  let lines = [text];
+  const font = () => (g.font = `800 ${px}px 'Baloo 2', Nunito, system-ui, sans-serif`);
+  const widest = () => Math.max(...lines.map((l) => g.measureText(l).width));
+  font();
+  if (widest() > maxW - 16 && text.includes(' ')) {
+    const words = text.split(' ');
+    let best = Infinity;
+    for (let i = 1; i < words.length; i++) {
+      const two = [words.slice(0, i).join(' '), words.slice(i).join(' ')];
+      const w = Math.max(...two.map((l) => g.measureText(l).width));
+      if (w < best) [best, lines] = [w, two];
+    }
+  }
+  while (widest() > maxW - 16 && px > 9) {
+    px -= 0.5;
+    font();
+  }
+  const w = widest() + 16;
+  const h = lines.length * px * 1.2 + 10;
+  g.save();
+  g.translate(x, tipY);
+  g.scale(k, k);
+  box(g, -w / 2, -h - 8, w, h, '#fff', 12);
+  g.beginPath();
+  g.moveTo(-7, -10);
+  g.lineTo(0, 0);
+  g.lineTo(7, -10);
+  g.fillStyle = '#fff';
+  g.fill();
+  g.stroke();
+  g.fillStyle = INK;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  lines.forEach((line, i) => g.fillText(line, 0, -h - 8 + 5 + px * 1.2 * (i + 0.5)));
+  g.restore();
+}
+
+const TALK = 1500;
+
+/** Thẻ 1: ba ô vòm, mỗi ô một tiệm, một mascot và một chậu cây thẳng trục. */
 export function BuildingsArt({ active }: { active: boolean }) {
+  const { t } = useI18n();
   const draw: Draw = (g, vw, vh, time) => {
     const houses = [
-      { wall: '#fde8b8', roof: '#f2a45c', who: 'fox' as const, tall: 0.9 },
-      { wall: '#ddd5f5', roof: '#9d8fd8', who: 'cat' as const, tall: 1 },
-      { wall: '#cfeee2', roof: '#ee8c86', who: 'bunny' as const, tall: 0.95 },
+      { wall: '#ffe680', roof: '#ff7a2f', sky: ['#a9e6ff', '#e4f8ff'], who: 'fox' as const, plant: 'plants-0' },
+      { wall: '#8b7bff', roof: '#ffc83d', sky: ['#453f9e', '#8d7fe0'], who: 'cat' as const, plant: 'plants-2' },
+      { wall: '#9af0d6', roof: '#ff5b6e', sky: ['#8fe6ff', '#dcfaf2'], who: 'bunny' as const, plant: 'plants-0' },
     ];
-    const sky = g.createLinearGradient(0, 0, 0, vh);
-    sky.addColorStop(0, '#dff1f7');
-    sky.addColorStop(1, '#fdf1df');
-    g.fillStyle = sky;
+    const back = g.createLinearGradient(0, 0, 0, vh);
+    back.addColorStop(0, '#fff6d8');
+    back.addColorStop(1, '#ffe7b0');
+    g.fillStyle = back;
     g.fillRect(0, 0, vw, vh);
 
-    const all = Math.min(vw, 400);
-    const pw = (all - 40) / 3;
-    const floor = vh - Math.max(36, (vh - pw * 2.4) * 0.45);
-    const size = Math.min(70, pw * 0.7);
-    const full = Math.min(floor - 44, pw * 2);
-
-    // mây mờ
-    g.fillStyle = 'rgba(255,255,255,0.75)';
-    for (const [fx, fy] of [[0.2, 0.12], [0.78, 0.2]]) {
-      const cx = vw * fx + Math.sin(time / 1800 + fy * 20) * 6;
-      const cy = Math.max(26, (floor - full) * fy * 2.4);
-      g.beginPath();
-      for (const [dx, dy, r] of [[-16, 3, 10], [0, -2, 15], [17, 3, 10]]) {
-        g.moveTo(cx + dx + r, cy + dy);
-        g.arc(cx + dx, cy + dy, r, 0, Math.PI * 2);
-      }
-      g.fill();
-    }
-    g.fillStyle = '#e6d9bf';
-    g.fillRect(0, floor, vw, vh - floor);
-    g.fillStyle = 'rgba(255,255,255,0.45)';
-    g.fillRect(0, floor, vw, 4);
+    const all = Math.min(vw, 440);
+    const gap = 8;
+    const pw = (all - gap * 4) / 3;
+    // cụm vòm cao theo bề ngang, phần thừa chia đều trên dưới
+    const tall = Math.min(vh - 60, pw * 3.3);
+    const top = 50 + (vh - 60 - tall) / 2;
+    const bottom = top + tall;
+    const floor = bottom - 74;
+    const size = Math.min(78, pw * 0.72);
+    const height = Math.min(floor - top - 46, pw * 2.35);
+    const roof = floor - height;
+    const mascotTop = floor - size - 8;
+    const talking = Math.floor(time / TALK) % 3;
+    const at = (i: number) => (vw - all) / 2 + gap + i * (pw + gap) + pw / 2;
 
     houses.forEach((house, i) => {
-      const cx = (vw - all) / 2 + 10 + i * (pw + 10) + pw / 2;
-      const h = full * house.tall;
-      const top = floor - h;
-      g.fillStyle = 'rgba(70,45,25,0.1)';
-      g.beginPath();
-      g.ellipse(cx, floor + 2, pw * 0.56, 6, 0, 0, Math.PI * 2);
+      const cx = at(i);
+      const x = cx - pw / 2;
+      g.save();
+      arch(g, x, top, pw, bottom - top);
+      const sky = g.createLinearGradient(0, top, 0, floor);
+      sky.addColorStop(0, house.sky[0]);
+      sky.addColorStop(1, house.sky[1]);
+      g.fillStyle = sky;
       g.fill();
-      box(g, cx - pw / 2, top + 16, pw, h - 16, house.wall, 8);
-      box(g, cx - pw / 2 - 3, top, pw + 6, 22, house.roof, 11);
-      // cửa sổ vòm, chỉ ở phía trên đầu mascot
-      const mascotTop = floor - size - 14;
-      const rows = Math.max(1, Math.min(3, Math.floor((mascotTop - top - 30) / 34)));
+      g.clip();
+      if (i === 1) {
+        for (let k = 0; k < 5; k++) star(g, x + 14 + ((k * 37) % (pw - 28)), top + 20 + ((k * 53) % Math.max(20, roof - top - 20)), 3 + Math.sin(time / 300 + k * 2) * 1.2, '#fff3a8');
+      } else {
+        g.fillStyle = '#fff';
+        const drift = Math.sin(time / 1400 + i) * 5;
+        g.beginPath();
+        for (const [dx, dy, r] of [[-13, 3, 8], [0, -2, 12], [14, 3, 8]]) {
+          g.moveTo(cx + dx + drift + r, top + 30 + dy);
+          g.arc(cx + dx + drift, top + 30 + dy, r, 0, Math.PI * 2);
+        }
+        g.fill();
+      }
+      g.fillStyle = '#44c767';
+      g.fillRect(x, floor + 14, pw, bottom - floor);
+      g.restore();
+
+      const w = pw * 0.78;
+      box(g, cx - w / 2, roof + 22, w, floor - roof - 22, house.wall, 6);
+      g.fillStyle = house.roof;
+      g.beginPath();
+      g.moveTo(cx - w / 2 - 5, roof + 28);
+      g.quadraticCurveTo(cx, roof - 24, cx + w / 2 + 5, roof + 28);
+      g.closePath();
+      g.fill();
+      g.stroke();
+      // cửa sổ chỉ nằm phía trên đầu mascot, không bị che
+      const rows = Math.max(1, Math.min(3, Math.floor((mascotTop - roof - 34) / 30)));
       for (let row = 0; row < rows; row++) {
         for (const side of [-1, 1]) {
-          g.fillStyle = Math.sin(time / 700 + i + side * 2 + row * 3) > -0.5 ? '#fff4c9' : '#ffffff';
-          g.strokeStyle = edge(house.wall);
-          g.lineWidth = 1.2;
-          g.beginPath();
-          const wx = cx + side * pw * 0.22 - 8;
-          const wy = top + 32 + row * 34;
-          g.roundRect ? g.roundRect(wx, wy, 16, 22, [8, 8, 3, 3]) : g.rect(wx, wy, 16, 22);
-          g.fill();
-          g.stroke();
+          const lit = Math.sin(time / 500 + i + side * 2 + row * 3) > -0.4;
+          box(g, cx + side * w * 0.23 - 9, roof + 36 + row * 30, 18, 20, lit ? '#fff3a8' : '#fff9d8', 5);
         }
       }
-      // bệ cửa
-      box(g, cx - pw * 0.42, floor - 8, pw * 0.84, 10, '#fffaf0', 5);
-      const bob = Math.abs(Math.sin(time / 520 + i * 1.2)) * 5;
-      drawMascot(g, house.who, 'happy', cx, floor - 6 - size * 0.44 - bob, size, time);
+      // bệ và chậu cây cùng trục với tiệm
+      box(g, cx - w / 2 - 4, floor, w + 8, 18, '#fffaf0', 8);
+      g.drawImage(sprite(house.plant), cx - 22, floor + 22, 44, 44);
+      const bob = Math.abs(Math.sin(time / 340 + i * 1.1)) * 8;
+      drawMascot(g, house.who, i === talking ? 'cheer' : 'happy', cx, floor - size * 0.44 - bob, size, time);
+      arch(g, x, top, pw, bottom - top);
+      g.strokeStyle = INK;
+      g.lineWidth = 3.5;
+      g.stroke();
     });
+
+    // dây cờ
+    g.strokeStyle = INK;
+    g.lineWidth = 2.5;
+    g.beginPath();
+    g.moveTo(0, 5);
+    g.quadraticCurveTo(vw / 2, 27, vw, 5);
+    g.stroke();
+    for (let i = 0; i < 11; i++) {
+      const u = (i + 0.5) / 11;
+      const x = u * vw;
+      const y = 5 + 44 * u * (1 - u);
+      g.fillStyle = PAPERS[i % PAPERS.length];
+      g.beginPath();
+      g.moveTo(x - 9, y);
+      g.lineTo(x + 9, y);
+      g.lineTo(x + Math.sin(time / 500 + i) * 2, y + 17);
+      g.closePath();
+      g.fill();
+      g.stroke();
+    }
+
+    const pop = spring(clamp((time % TALK) / 260));
+    speech(g, t(`intro.bubble${(talking + 1) as 1 | 2 | 3}`), at(talking), mascotTop - 6, pw + 4, pop);
   };
-  return <Art active={active} still={0} draw={draw} />;
+  return <Art active={active} still={TALK * 2.6} draw={draw} />;
 }
 
 const LOOP = 4200;
 
 /** Thẻ 2: chạm → ngăn kéo bật → hai món bay lên khay → 4/6, 5/6, 6/6 → Nice! Chạm để thêm pháo giấy. */
 export function DrawerArt({ active }: { active: boolean }) {
+  const { t } = useI18n();
   const taps = useRef<{ x: number; y: number; at: number }[]>([]);
   const tap = (x: number, y: number) => {
     taps.current = [...taps.current.slice(-5), { x, y, at: performance.now() }];
@@ -179,69 +287,112 @@ export function DrawerArt({ active }: { active: boolean }) {
   const draw: Draw = (g, vw, vh, time) => {
     const p = (time % LOOP) / LOOP;
     const cx = vw / 2;
-    // cả cảnh canh giữa và phóng vừa khung
-    const zoom = Math.min(1.45, vh / 270, vw / 250);
-    const mid = vh / 2;
-    const tray = mid - 116;
-    const low = mid + 14;
-    const open = spring(clamp((p - 0.18) / 0.14));
-    const fly = span(p, 0.36, 0.6);
-    const full = fly >= 1;
+    const tray = Math.max(22, vh * 0.15);
+    const low = Math.min(vh - 124, vh * 0.6);
+    const open = spring(clamp((p - 0.17) / 0.13));
+    const flights = [
+      { from: -36, id: 'bakery-2', f: span(p, 0.32, 0.48) },
+      { from: 36, id: 'bakery-4', f: span(p, 0.48, 0.64) },
+    ];
+    const count = 4 + flights.filter((f) => f.f >= 1).length;
+    const full = count === 6;
 
-    const back = g.createLinearGradient(0, 0, 0, vh);
-    back.addColorStop(0, '#fdf6e9');
-    back.addColorStop(1, '#f9ead6');
-    g.fillStyle = back;
+    // sân khấu gọn: tường chấm bi và bệ gỗ, không có đạo cụ chen vào giữa
+    g.fillStyle = '#ffe07a';
     g.fillRect(0, 0, vw, vh);
-    g.save();
-    g.translate(cx, mid);
-    g.scale(zoom, zoom);
-    g.translate(-cx, -mid);
+    g.fillStyle = 'rgba(255,255,255,0.45)';
+    for (let row = 0; row * 34 < vh; row++) {
+      for (let x = (row % 2) * 22; x < vw + 20; x += 44) {
+        g.beginPath();
+        g.arc(x, row * 34 + 14, 5, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+    box(g, -10, low + 96, vw + 20, vh, '#f4a44c', 0);
+    box(g, -10, low + 96, vw + 20, 16, '#ffc77a', 0);
 
-    const shadow = (y: number, rx: number) => {
-      g.fillStyle = 'rgba(70,45,25,0.1)';
-      g.beginPath();
-      g.ellipse(cx, y, rx, 8, 0, 0, Math.PI * 2);
-      g.fill();
-    };
-    // khay
-    const bump = fly > 0.95 && fly < 1 ? 4 : 0;
-    shadow(tray + 104, 82);
-    box(g, cx - 84, tray - bump, 168, 98, full ? '#e3f9e9' : '#ffffff', 20);
-    drawMascot(g, 'bear', full ? 'cheer' : 'happy', cx - 58, tray + 22 - bump, 42, time);
-    g.drawImage(sprite('bakery-0'), cx - 32, tray + 18 - bump, 64, 64);
-    box(g, cx + 30, tray + 8 - bump, 46, 24, full ? '#22c55e' : '#f4ede1', 12);
-    g.fillStyle = full ? '#fff' : '#3a2a1f';
-    g.font = '900 14px Nunito, system-ui, sans-serif';
+    // khay mascot
+    const bump = flights.some((f) => f.f > 0.96 && f.f < 1) ? 4 : 0;
+    box(g, cx - 108, tray - bump, 216, 100, full ? '#d4f7c9' : '#fffaf0', 22);
+    const jump = full ? Math.abs(Math.sin(time / 130)) * 16 : 0;
+    drawMascot(g, 'bear', full ? 'cheer' : 'happy', cx - 52, tray + 48 - jump, 96, time);
+    g.drawImage(sprite('bakery-0'), cx + 14, tray + 16, 68, 68);
+    box(g, cx + 62, tray - 12 - bump, 62, 32, full ? '#44c767' : '#ff7a2f', 16);
+    g.fillStyle = '#fff';
+    g.font = "800 19px 'Baloo 2', Nunito, system-ui, sans-serif";
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText(full ? '✓ 6/6' : '5/6', cx + 53, tray + 21 - bump);
+    g.fillText(`${count}/6`, cx + 93, tray + 5 - bump);
 
-    // ngăn kéo
-    shadow(low + 108, 100);
-    box(g, cx - 88, low, 176, 102, '#e3b98d', 16);
-    box(g, cx - 74, low + 12, 148, 76, '#a9815f', 10);
-    if (fly === 0 && open > 0.2) g.drawImage(sprite('bakery-2'), cx - 30, low + 6 - open * 10, 60, 60);
-    const slide = open * 32;
-    box(g, cx - 76, low + 12 + slide, 152, 76 - slide * 0.5, '#f1cda3', 10);
-    box(g, cx - 22, low + 40 + slide * 0.8, 44, 11, '#fff6e2', 6);
+    // tủ ngăn kéo
+    box(g, cx - 90, low, 180, 110, '#e08b45', 16);
+    box(g, cx - 76, low + 13, 152, 84, '#7a4523', 10);
+    for (const f of flights) {
+      if (f.f === 0 && open > 0.2) g.drawImage(sprite(f.id), cx + f.from - 33, low + 38 - 34 - open * 10, 68, 68);
+    }
+    const slide = open * 36;
+    box(g, cx - 78, low + 13 + slide, 156, 84 - slide * 0.55, '#ffb561', 10);
+    box(g, cx - 24, low + 44 + slide * 0.8, 48, 15, '#ffc83d', 7);
 
-    if (fly > 0 && fly < 1) {
-      const q = 1 - fly;
-      const x = q * q * cx + 2 * q * fly * (cx + 90) + fly * fly * cx;
-      const y = q * q * (low + 26) + 2 * q * fly * (low - 90) + fly * fly * (tray + 50);
-      const size = 60 + fly * 4;
-      g.drawImage(sprite('bakery-2'), x - size / 2, y - size / 2, size, size);
+    for (const f of flights) {
+      if (f.f <= 0 || f.f >= 1) continue;
+      const at = (k: number) => {
+        const q = 1 - k;
+        const a = { x: cx + f.from, y: low + 20 };
+        const b = { x: cx + f.from * 4, y: tray + 56 };
+        const c = { x: cx + 48, y: tray + 50 };
+        return { x: q * q * a.x + 2 * q * k * b.x + k * k * c.x, y: q * q * a.y + 2 * q * k * b.y + k * k * c.y };
+      };
+      for (let i = 4; i >= 1; i--) {
+        const s = at(Math.max(0, f.f - i * 0.07));
+        g.globalAlpha = 1 - i * 0.2;
+        star(g, s.x, s.y, 11 - i * 1.6, PAPERS[i % PAPERS.length]);
+      }
+      g.globalAlpha = 1;
+      const pos = at(f.f);
+      const size = 72 - f.f * 16;
+      g.drawImage(sprite(f.id), pos.x - size / 2, pos.y - size / 2, size, size);
     }
-    if (p < 0.24) {
-      const k = span(p, 0.02, 0.2);
-      g.strokeStyle = `rgba(245,158,11,${1 - k * 0.6})`;
-      g.lineWidth = 3;
-      g.beginPath();
-      g.arc(cx, low + 46, 10 + k * 16, 0, Math.PI * 2);
-      g.stroke();
+
+    // bàn tay cartoon
+    if (p < 0.3) {
+      const come = span(p, 0, 0.13);
+      const press = p > 0.13 && p < 0.2;
+      g.save();
+      g.translate(cx + 8 + (1 - come) * 80, low + 52 + slide + (1 - come) * 55 + (press ? 5 : 0));
+      if (press) {
+        g.strokeStyle = '#fff';
+        g.lineWidth = 5;
+        g.beginPath();
+        g.arc(0, 0, 26, 0, Math.PI * 2);
+        g.stroke();
+      }
+      g.scale(1.15, 1.15);
+      drawShapes(g, [['#ffd9ae', 'M0 2q6-6 10 2l8 16q6-6 10 1q8-3 10 5q8-1 8 8l-3 18q-4 12-18 12H14Q4 60-4 44l-6-12q2-9 12-2l4 6L-1 8q-2-3 1-6Z']]);
+      g.restore();
     }
-    g.restore();
+
+    if (full) {
+      const k = spring(clamp((p - 0.64) / 0.12));
+      g.save();
+      g.translate(cx, (tray + 100 + low) / 2);
+      g.rotate(-0.14);
+      g.scale(k, k);
+      g.font = "800 40px 'Baloo 2', Nunito, system-ui, sans-serif";
+      const label = t('hud.nice');
+      const w = g.measureText(label).width + 40;
+      box(g, -w / 2, -30, w, 60, '#44c767', 30);
+      g.lineJoin = 'round';
+      g.lineWidth = 7;
+      g.strokeStyle = INK;
+      g.strokeText(label, 0, 2);
+      g.fillStyle = '#fff';
+      g.fillText(label, 0, 2);
+      g.restore();
+      const age = ((p - 0.64) * LOOP) / 1000;
+      burst(g, cx - 70, (tray + 100 + low) / 2, age);
+      burst(g, cx + 70, (tray + 100 + low) / 2, age);
+    }
     const now = performance.now();
     for (const tapped of taps.current) burst(g, tapped.x, tapped.y, (now - tapped.at) / 1000);
   };
@@ -250,12 +401,12 @@ export function DrawerArt({ active }: { active: boolean }) {
 
 const MESS: [string, number, number, number, number, number][] = [
   // sprite, x bừa, y bừa, góc bừa, x gọn, y gọn
-  ['drinks-0', 60, 230, -0.7, 108, 96],
-  ['fruits-0', 290, 215, 0.6, 156, 96],
-  ['ceramics-3', 120, 262, 0.9, 204, 96],
-  ['sweets-4', 235, 268, -1, 252, 96],
-  ['bakery-3', 172, 218, 0.5, 132, 158],
-  ['plush-0', 318, 272, -0.4, 186, 158],
+  ['drinks-0', 60, 230, -0.7, 108, 85],
+  ['fruits-0', 290, 215, 0.6, 156, 85],
+  ['ceramics-3', 120, 262, 0.9, 204, 85],
+  ['sweets-4', 235, 268, -1, 252, 85],
+  ['bakery-3', 172, 218, 0.5, 132, 195],
+  ['plush-0', 318, 272, -0.4, 186, 195],
 ];
 
 /** Thẻ 3: phòng từ bừa bụi chuyển sang sáng gọn, cây nở hoa. */
@@ -267,9 +418,6 @@ export function ShineArt({ active }: { active: boolean }) {
     g.translate(vw / 2 - 180, (vh - 300) / 2);
     drawRoomStatic(g, 'grocery');
     drawRoomMood(g, 'grocery', clean, time);
-    // lớp mờ tan dần khi dọn xong
-    g.fillStyle = `rgba(150,135,125,${0.22 * (1 - clean)})`;
-    g.fillRect(-200, -160, 760, 620);
     MESS.forEach(([id, x0, y0, rot, x1, y1]) => {
       g.save();
       g.translate(x0 + (x1 - x0) * clean, y0 + (y1 - y0) * clean - Math.sin(clean * Math.PI) * 30);
@@ -278,8 +426,8 @@ export function ShineArt({ active }: { active: boolean }) {
       g.restore();
     });
     const bloom = 0.45 + clean * 0.55;
-    g.drawImage(sprite('plants-2'), 52 - 48 * bloom, 272 - 94 * bloom, 96 * bloom, 96 * bloom);
-    drawMascot(g, 'duck', clean > 0.8 ? 'cheer' : 'idle', 306, 240, 88, time);
+    g.drawImage(sprite('plants-2'), 52 - 48 * bloom, 222 - 90 * bloom, 96 * bloom, 96 * bloom);
+    drawMascot(g, 'duck', clean > 0.8 ? 'cheer' : 'idle', 306, 180, 88, time);
     drawMotes(g, 'grocery', time, 14);
     g.restore();
   };

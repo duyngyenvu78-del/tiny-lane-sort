@@ -1,5 +1,5 @@
 // Hình vẽ cho các cơ chế cản trở: chìa gỗ, gói giấy, ổ khóa, ruy-băng.
-import { drawShapes, INK, LINE, SPRITE_PX, sprite } from './spriteAtlas';
+import { drawShapes, INK, SPRITE_PX, sprite } from './spriteAtlas';
 
 let keyCv: HTMLCanvasElement | null = null;
 let wrapCv: HTMLCanvasElement | null = null;
@@ -38,11 +38,11 @@ export const wrapSprite = () =>
     g.beginPath();
     g.arc(50, 58, 17, 0, Math.PI * 2);
     g.fill();
-    g.strokeStyle = LINE;
+    g.strokeStyle = INK;
     g.lineWidth = 3;
     g.stroke();
     g.fillStyle = INK;
-    g.font = "800 27px Nunito, system-ui, sans-serif";
+    g.font = "800 27px 'Baloo 2', system-ui, sans-serif";
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillText('?', 50, 60);
@@ -53,7 +53,7 @@ export function drawLock(g: CanvasRenderingContext2D, x: number, y: number, cat:
   g.save();
   g.translate(x, y + Math.sin(now / 500 + x) * 1.5);
   g.lineCap = 'round';
-  g.strokeStyle = LINE;
+  g.strokeStyle = INK;
   g.lineWidth = 9;
   g.beginPath();
   g.arc(-18, -5, 10, Math.PI, 0);
@@ -65,7 +65,7 @@ export function drawLock(g: CanvasRenderingContext2D, x: number, y: number, cat:
   g.lineWidth = 4;
   g.stroke();
   g.fillStyle = '#ffc83d';
-  g.strokeStyle = LINE;
+  g.strokeStyle = INK;
   g.lineWidth = 3;
   g.beginPath();
   g.rect(-33, 0, 30, 24);
@@ -87,7 +87,7 @@ export function drawLock(g: CanvasRenderingContext2D, x: number, y: number, cat:
     g.fill();
     g.stroke();
     g.fillStyle = '#fff';
-    g.font = "800 13px Nunito, system-ui, sans-serif";
+    g.font = "800 13px 'Baloo 2', system-ui, sans-serif";
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     g.fillText('×6', 30, 25);
@@ -109,14 +109,14 @@ export function drawRibbon(g: CanvasRenderingContext2D, ax: number, ay: number, 
     g.stroke();
   };
   if (tug > 0) line(`rgba(255,240,150,${tug})`, 16);
-  line(LINE, 5.5);
+  line(INK, 7);
   line('#ff5b6e', 4.5);
   g.setLineDash([2, 9]);
   line('#ffe36b', 2);
   g.setLineDash([]);
   for (const [x, y] of [[ax, ay], [bx, by]]) {
     g.fillStyle = '#ff5b6e';
-    g.strokeStyle = LINE;
+    g.strokeStyle = INK;
     g.lineWidth = 2;
     for (const dir of [-1, 1]) {
       g.beginPath();
