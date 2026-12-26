@@ -1,5 +1,5 @@
 import { IconCoin, IconHome, IconMap, IconStar } from '../components/Icons';
-import type { AccessoryId } from '../game/prices';
+import type { AccessoryId } from '../game/shopCatalog';
 import type { Outcome } from '../game/types';
 import { useI18n } from '../i18n';
 import { Mascot } from './Mascot';

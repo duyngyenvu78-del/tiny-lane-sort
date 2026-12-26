@@ -1,4 +1,4 @@
-import type { AccessoryId } from './prices';
+import type { AccessoryId, FrameId, TapFxId } from './shopCatalog';
 export type CategoryId =
   | 'bakery' | 'drinks' | 'stationery' | 'plush' | 'ceramics' | 'plants'
   | 'sea' | 'tools' | 'lanterns' | 'fruits' | 'sweets' | 'retro';
@@ -149,8 +149,13 @@ export interface SaveData {
   removeAds: boolean;
   adStats: AdStats;
   adConsent: AdConsent;
-  ownedAccessories: AccessoryId[];
+  /** id món trong SHOP_ITEMS đã mở khóa */
+  ownedItems: string[];
   equippedAccessory: AccessoryId | null;
+  equippedFrame: FrameId;
+  equippedTapFx: TapFxId | null;
+  /** số video đã xem cho từng món chưa đủ */
+  shopAdProgress: Record<string, number>;
   /** tầng đã bỏ xu mở sớm */
   unlockedEarly: number[];
   haptics: boolean;

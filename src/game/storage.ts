@@ -19,8 +19,11 @@ export const defaultSave = (): SaveData => ({
     totalInterstitialShown: 0,
   },
   adConsent: 'unknown',
-  ownedAccessories: [],
+  ownedItems: [],
   equippedAccessory: null,
+  equippedFrame: 'wood',
+  equippedTapFx: null,
+  shopAdProgress: {},
   unlockedEarly: [],
   haptics: true,
   mode: 'chill',
@@ -37,7 +40,7 @@ export function migrate(raw: unknown): SaveData {
   const base = defaultSave();
   if (!raw || typeof raw !== 'object') return base;
   // bản cũ chỉ có hai công tắc `sound` / `music`
-  const { sound, music, ...r } = raw as Partial<SaveData> & { sound?: boolean; music?: boolean };
+  const { sound, music, ownedAccessories, ...r } = raw as Partial<SaveData> & { sound?: boolean; music?: boolean; ownedAccessories?: string[] };
   return {
     ...base,
     ...r,
@@ -46,8 +49,12 @@ export function migrate(raw: unknown): SaveData {
     sfxEnabled: r.sfxEnabled ?? sound ?? base.sfxEnabled,
     adStats: { ...base.adStats, ...(r.adStats ?? {}) },
     boosters: { ...base.boosters, ...(r.boosters ?? {}) },
-    ownedAccessories: [...(r.ownedAccessories ?? [])],
+    // phụ kiện mua ở bản trước vẫn là của người chơi
+    ownedItems: [...new Set([...(r.ownedItems ?? []), ...(ownedAccessories ?? [])])],
     equippedAccessory: r.equippedAccessory ?? null,
+    equippedFrame: r.equippedFrame ?? base.equippedFrame,
+    equippedTapFx: r.equippedTapFx ?? null,
+    shopAdProgress: { ...(r.shopAdProgress ?? {}) },
     unlockedEarly: [...(r.unlockedEarly ?? [])],
     stars: { ...(r.stars ?? {}) },
     best: { ...(r.best ?? {}) },

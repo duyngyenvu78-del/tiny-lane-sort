@@ -98,11 +98,11 @@ await run(process.env.SHOTS_DIR ?? '', async ({ base, send, evaluate, waitFor, t
     await enter();
     await click('.play .coin-btn');
     await shot('shop-boosters');
-    await click('[data-shop="undo"] .shop-buy');
+    await click('[data-item="boost.undo"] .shop-buy');
     await sleep(200);
     const d = await save();
     assert(d.coins === 60 && d.boosters.undo === 2, JSON.stringify([d.coins, d.boosters]));
-    await click('[data-shop="magnet"] .shop-buy');
+    await click('[data-item="boost.magnet"] .shop-buy');
     assert((await exists('.shop-short .shop-earn')) && (await save()).coins === 60, 'không báo thiếu xu');
     await shot('shop-short');
     await click('.shop-earn');
@@ -125,7 +125,7 @@ await run(process.env.SHOTS_DIR ?? '', async ({ base, send, evaluate, waitFor, t
   await step('gói combo 280 xu: mỗi loại +2', async () => {
     await boot({ coins: 300 });
     await click('.shop-btn');
-    await click('.shop-buy-combo');
+    await click('[data-item="pack.quick"] .shop-buy');
     const d = await save();
     assert(d.coins === 20 && Object.values(d.boosters).every((n) => n === 3), JSON.stringify([d.coins, d.boosters]));
   });
@@ -134,10 +134,10 @@ await run(process.env.SHOTS_DIR ?? '', async ({ base, send, evaluate, waitFor, t
     await boot();
     await click('.coin-btn');
     await click('[data-tab="decor"]');
-    await click('[data-acc="strawHat"] .shop-buy');
+    await click('[data-item="strawHat"] .shop-buy');
     await sleep(200);
     let d = await save();
-    assert(d.coins === 20 && d.equippedAccessory === 'strawHat' && d.ownedAccessories.includes('strawHat'), JSON.stringify(d));
+    assert(d.coins === 20 && d.equippedAccessory === 'strawHat' && d.ownedItems.includes('strawHat'), JSON.stringify(d));
     await shot('shop-decor');
     await click('[aria-label="Đóng"]');
     assert(await evaluate(`document.querySelectorAll('.title .mascot[data-accessory="strawHat"]').length===2`), 'Title chưa đeo');
@@ -148,10 +148,10 @@ await run(process.env.SHOTS_DIR ?? '', async ({ base, send, evaluate, waitFor, t
     await shot('play-hat');
     await click('.play .coin-btn');
     await click('[data-tab="decor"]');
-    await click('[data-acc="strawHat"] .shop-equip');
+    await click('[data-item="strawHat"] .shop-equip');
     await click('[aria-label="Đóng"]');
     d = await save();
-    assert(d.equippedAccessory === null && d.ownedAccessories.length === 1 && !(await exists('.tray .mascot[data-accessory]')), 'không gỡ được');
+    assert(d.equippedAccessory === null && d.ownedItems.length === 1 && !(await exists('.tray .mascot[data-accessory]')), 'không gỡ được');
   });
 
   await step('booster về 0: badge +, popup mua & dùng / xem QC', async () => {
@@ -186,7 +186,7 @@ await run(process.env.SHOTS_DIR ?? '', async ({ base, send, evaluate, waitFor, t
     await waitFor(`document.querySelector('.stars')`);
     await sleep(600);
     const coins = (await save()).coins;
-    assert(coins >= 95 && coins <= 115, `3 sao phải 95–115, được ${coins}`);
+    assert(coins >= 100 && coins <= 120, `T1 3 sao phải 100–120, được ${coins}`);
     await shot('result-win');
     await click('.result-home');
     await onTitle();
@@ -210,10 +210,69 @@ await run(process.env.SHOTS_DIR ?? '', async ({ base, send, evaluate, waitFor, t
     await onTitle();
   });
 
+  await step('VIP chỉ vàng: không có nút video; mua được khi đủ xu', async () => {
+    await boot({ coins: 2000 });
+    await click('.shop-btn');
+    for (const tab of ['boosters', 'decor', 'fx']) {
+      await click(`[data-tab="${tab}"]`);
+      const bad = await evaluate(`[...document.querySelectorAll('[data-payment="coin_only"]')].filter(e=>e.querySelector('.shop-video')||!e.querySelector('.tag-vip')).map(e=>e.dataset.item)`);
+      assert(!bad.length, bad.join());
+    }
+    await click('[data-item="frame.royal"] .shop-buy');
+    await click('[data-item="fx.gems"] .shop-head');
+    await sleep(500);
+    await shot('vip-fx-preview');
+    const d = await save();
+    assert(d.coins === 500 && d.equippedFrame === 'royal', JSON.stringify([d.coins, d.equippedFrame]));
+    await click('.modal-head .btn-round');
+    await enter();
+    assert(await evaluate(`document.querySelectorAll('.tray.fr-royal').length===3`), 'khung không hiện trong màn');
+    await shot('play-royal');
+  });
+
+  await step('vàng hoặc video: 2 video mở Mũ Rơm, tiến độ lưu qua lần tải lại', async () => {
+    const claim = async () => {
+      await waitFor(`document.querySelector('.ad-claim:not(:disabled)')`, 9000);
+      await click('.ad-claim');
+      await sleep(300);
+    };
+    await boot({ coins: 0 });
+    await click('.shop-btn');
+    await click('[data-tab="decor"]');
+    await click('[data-item="strawHat"] .shop-video');
+    await claim();
+    let d = await save();
+    assert(d.shopAdProgress.strawHat === 1 && !d.ownedItems.length, JSON.stringify(d.shopAdProgress));
+    await send('Page.reload');
+    await click('.splash');
+    await click('.shop-btn');
+    await click('[data-tab="decor"]');
+    assert(await evaluate(`document.querySelector('[data-item="strawHat"] .shop-video').textContent.includes('1/2')`), 'mất tiến độ');
+    await click('[data-item="strawHat"] .shop-video');
+    await claim();
+    d = await save();
+    assert(d.ownedItems.includes('strawHat') && d.equippedAccessory === 'strawHat' && !d.shopAdProgress.strawHat, JSON.stringify(d));
+  });
+
+  await step('phụ kiện mua từ bản trước vẫn còn', async () => {
+    await boot({ ownedAccessories: ['tinyCrown'], equippedAccessory: 'tinyCrown' });
+    const d = await save();
+    assert(d.ownedItems.includes('tinyCrown') && d.equippedAccessory === 'tinyCrown', JSON.stringify(d));
+  });
+
+  await step('màn 1: đứng yên 5 giây thì có gợi ý', async () => {
+    await boot();
+    await enter();
+    await evaluate(`(()=>{const h=__tls.scene.highlight.bind(__tls.scene);window.__hints=0;__tls.scene.highlight=(u,m)=>{window.__hints++;h(u,m)}})()`);
+    await sleep(7000);
+    assert((await evaluate('__hints')) >= 1, 'không gợi ý');
+    await shot('hint');
+  });
+
   await step('bản lưu cũ giữ nguyên xu, sao, booster', async () => {
     await boot({ coins: 777, stars: { 0: 3, 1: 2 }, boosters: { hint: 5 } });
     const d = await save();
-    assert(d.coins === 777 && d.stars[1] === 2 && d.boosters.hint === 5 && d.boosters.undo === 1 && d.ownedAccessories.length === 0, JSON.stringify(d));
+    assert(d.coins === 777 && d.stars[1] === 2 && d.boosters.hint === 5 && d.boosters.undo === 1 && d.ownedItems.length === 0, JSON.stringify(d));
   });
 
   const sizes = [[360, 640, 'de'], [390, 844, 'vi'], [768, 1024, 'vi'], [1280, 720, 'vi'], [390, 844, 'fr'], [360, 640, 'th']];
@@ -225,12 +284,12 @@ await run(process.env.SHOTS_DIR ?? '', async ({ base, send, evaluate, waitFor, t
         await shot(`${w}x${h}-${lang}-${name}`);
         bad.push(...(await problems()).map((x) => `${name} ${x}`));
       };
-      await boot({ coins: 9999, stars: { 0: 3 }, equippedAccessory: 'tinyCrown', ownedAccessories: ['tinyCrown'], mode: 'rush' }, { w, h, lang });
+      await boot({ coins: 9999, stars: { 0: 3 }, equippedAccessory: 'tinyCrown', ownedItems: ['tinyCrown'], mode: 'rush' }, { w, h, lang });
       await check('title');
       await click('.title-map');
       await check('map');
       await click('.map .shop-btn');
-      for (const tab of ['boosters', 'decor', 'coins']) {
+      for (const tab of ['boosters', 'decor', 'fx', 'coins']) {
         await click(`[data-tab="${tab}"]`);
         await check(`shop-${tab}`);
       }

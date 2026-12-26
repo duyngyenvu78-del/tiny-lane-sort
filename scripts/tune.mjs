@@ -1,34 +1,48 @@
-// Tìm "attempt" đạt ngưỡng cho 9 màn thiết kế. Chạy: node scripts/tune.mjs
+// Dò tham số 9 màn thiết kế sao cho BlindBot nằm đúng dải và SmartBot thắng. Chạy: node scripts/tune.mjs [1,2,...]
 import { build } from 'esbuild';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-const dir = mkdtempSync('/dev/shm/tls-tune-');
+
+const dir = mkdtempSync(join(existsSync('/dev/shm') ? '/dev/shm' : tmpdir(), 'tls-tune-'));
 const out = join(dir, 'm.mjs');
-await build({ stdin: { contents: `export * from './src/game/solver'; export { tryLevel, specFor } from './src/game/buildings';`, resolveDir: process.cwd(), loader: 'ts' }, bundle: true, format: 'esm', outfile: out, logLevel: 'error' });
+await build({ stdin: { contents: `export * from './src/game/solver'; export { tryLevel, specFor, BANDS } from './src/game/buildings';`, resolveDir: process.cwd(), loader: 'ts' }, bundle: true, format: 'esm', outfile: out, logLevel: 'error' });
 const m = await import(pathToFileURL(out).href);
-const RANGE = [[0.58, 0.78], [0, 0.42], [0, 0.42], [0, 0.23], [0, 0.23], [0, 0.23], [0, 0.1], [0, 0.1], [0, 0.1]];
-const only = process.argv[2] ? process.argv[2].split(',').map(Number) : RANGE.map((_, i) => i);
-// người chơi "thấy khớp thì bấm" cũng phải có lúc thua; SmartBot phải thật sự dùng tới khay chờ
-const MATCH = [1, 0.6, 0.55, 0.45, 0.4, 0.35, 0.3, 0.25, 0.2];
-const PEAK = [0, 2, 2, 2, 3, 3, 3, 3, 3];
+
+const only = process.argv[2] ? process.argv[2].split(',').map((n) => Number(n) - 1) : m.BANDS.map((_, i) => i);
+// Trong dải BlindBot còn nhiều ứng viên; từ tầng 3 trở đi chọn cái người "thấy khớp thì bấm" khó thắng nhất
+// (nhưng không vượt ngưỡng sàn), để độ khó tới từ việc phải tính toán chứ không chỉ từ số món.
+const FLOOR = [0.99, 0.85, 0.6, 0.5, 0.35, 0.25, 0.15, 0.08, 0.02];
+const BURY = [-1, -0.7, -0.4, -0.2, 0, 0.15, 0.3, 0.45, 0.6, 0.8, 1];
 for (const i of only) {
+  const [lo, hi] = m.BANDS[i];
+  const spec = m.specFor(i);
   const t0 = Date.now();
-  let found = null;
+  let best = null;
   let tried = 0;
-  for (let a = 0; a < 4000 && !found && Date.now() - t0 < 30000; a++) {
-    const level = m.tryLevel(i, m.specFor(i).seed, a);
-    if (!level) continue;
-    tried++;
-    const b = m.blindPlay(level, 50).winRate;
-    if (b < RANGE[i][0] || b > RANGE[i][1]) continue;
-    const match = m.matchPlay(level, 60);
-    if (match > MATCH[i]) continue;
-    const s = m.smartPlay(level);
-    if (!s.win || s.peak < PEAK[i] || s.peak > 5) continue;
-    found = { a, blind: b, match: +match.toFixed(2), peak: s.peak };
+  for (let a = 0; a < 3000 && Date.now() - t0 < 45000 && !(i < 2 && best); a++) {
+    for (const extra of i === 0 ? [1, 2] : [0, 1, 2]) {
+      for (const bury of BURY) {
+        for (const tall of [0, 0.5]) {
+          const tune = { batches: Math.min(spec.cats + extra, i === 0 ? 6 : 10), bury, avgHeight: spec.avgHeight + tall };
+          const level = m.tryLevel(i, spec.seed, a, tune);
+          if (!level) continue;
+          tried++;
+          const quick = m.blindPlay(level, 50);
+          if (quick.stuck || quick.winRate < lo || quick.winRate > hi) continue;
+          const match = m.matchPlay(level, 60);
+          if (match < FLOOR[i] || (best && i >= 2 && match >= best.match)) continue;
+          const long = m.blindPlay(level, 300, 7).winRate;
+          if (long < lo || long > hi) continue;
+          const smart = m.smartPlay(level);
+          if (!smart.win || !m.countsDivisible(level)) continue;
+          best = { ...tune, attempt: a, match: +match.toFixed(2), blind50: quick.winRate, blind300: +long.toFixed(3), smartPeak: smart.peak };
+        }
+      }
+    }
   }
-  console.log(i + 1, JSON.stringify(found), `tried=${tried} ${Date.now() - t0}ms`);
+  console.log(`màn ${i + 1}`, JSON.stringify(best), `tried=${tried} ${Date.now() - t0}ms`);
 }
 rmSync(dir, { recursive: true, force: true });
 process.exit(0);

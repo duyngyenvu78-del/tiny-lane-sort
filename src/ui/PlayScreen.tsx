@@ -125,6 +125,7 @@ export function PlayScreen(props: Props) {
   const play = (events: GameEvent[]) => {
     const settings = saveRef.current;
     let delay = 0;
+    idleSince.current = performance.now();
     if (events.some((e) => e.t === 'tray' || e.t === 'wait' || e.t === 'container')) acted.current = true;
     for (const ev of events) {
       if (ev.t === 'blocked') {
@@ -282,6 +283,30 @@ export function PlayScreen(props: Props) {
   }, [game]);
 
   useEffect(updateTutorial, [save.tutorialDone]);
+  useEffect(() => {
+    if (fx.current) fx.current.style = save.equippedTapFx;
+  }, [save.equippedTapFx, game]);
+
+  // màn làm quen: đứng yên 5 giây hoặc khay chờ 5/7 thì nháy một món đang lộ, đúng khay
+  const [beat, setBeat] = useState(0);
+  const idleSince = useRef(performance.now());
+  useEffect(() => {
+    if (index !== 0) return;
+    const id = setInterval(() => setBeat((b) => b + 1), 1000);
+    return () => clearInterval(id);
+  }, [index]);
+  useEffect(() => {
+    if (index !== 0 || game.over || menu || shop || overlay || adActive) {
+      idleSince.current = performance.now();
+      return;
+    }
+    const crowded = game.waiting.length >= game.capacity - 2;
+    if (!crowded && performance.now() - idleSince.current < 5000) return;
+    const uid = engine.accessibleItems(game).find((u) => engine.trayFor(game, game.level.items[u].cat) >= 0 && !engine.isWrapped(game, u));
+    if (uid === undefined) return;
+    scene.current?.highlight([uid], 1800);
+    idleSince.current = performance.now() - 2500;
+  }, [beat, game.waiting.length]);
 
   const paused = menu || shop !== null || result !== null || adActive || overlay;
   useEffect(() => {
@@ -381,6 +406,7 @@ export function PlayScreen(props: Props) {
         game={game}
         coins={save.coins}
         accessory={save.equippedAccessory}
+        frame={save.equippedFrame}
         onShop={() => onShop()}
         flashes={flashes}
         incoming={incoming.current}
@@ -437,7 +463,7 @@ export function PlayScreen(props: Props) {
                   if (await onRewarded(shop)) grant(shop);
                 }}
               >
-                {t('booster.watch')} · +1
+                {t('shop.watchOne')}
               </button>
             )}
           </div>

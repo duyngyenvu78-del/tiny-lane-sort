@@ -1,7 +1,7 @@
 // 6 mascot chibi nguyên bản: đầu tròn to, mắt long lanh biết chớp, tai/đuôi nhún theo sin(t).
-import type { AccessoryId } from '../game/prices';
+import type { AccessoryId } from '../game/shopCatalog';
 import type { MascotId, Mood } from '../game/types';
-import { drawAccessory, replacesTop } from './accessories';
+import { drawAccessory, drawAccessoryBack, replacesTop } from './accessories';
 import { celFill, INK } from './spriteAtlas';
 
 const TAU = Math.PI * 2;
@@ -194,6 +194,7 @@ export function drawMascot(g: CanvasRenderingContext2D, id: MascotId, mood: Mood
   g.lineWidth = 11;
   g.stroke(oval(50, 58, 39, 34));
   look.behind(g, sway);
+  if (accessory) drawAccessoryBack(g, accessory, time);
   const head = oval(50, 58, 39, 34);
   part(g, head, look.head, 7, 3.8);
   look.face?.(g);
@@ -233,7 +234,7 @@ export function drawMascot(g: CanvasRenderingContext2D, id: MascotId, mood: Mood
     else line(g, 'M41 69q4.5 6.5 9 0q4.5 6.5 9 0', 2.8);
   }
   if (!accessory || !replacesTop(accessory)) look.top?.(g, sway);
-  if (accessory) drawAccessory(g, accessory);
+  if (accessory) drawAccessory(g, accessory, time);
 
   // hai bàn tay tròn
   for (const s of [-1, 1]) {

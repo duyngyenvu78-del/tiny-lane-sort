@@ -8,13 +8,11 @@ import { pathToFileURL } from 'node:url';
 
 const dir = mkdtempSync(join(existsSync('/dev/shm') ? '/dev/shm' : tmpdir(), 'tls-solver-'));
 const out = join(dir, 'solver.mjs');
-/** ngưỡng thắng của BlindBot */
-const LIMIT = (i) => (i === 0 ? [0.55, 0.8] : i < 3 ? [0, 0.45] : i < 6 ? [0, 0.25] : [0, 0.12]);
 let failed = 0;
 try {
   await build({
     stdin: {
-      contents: `export * from './src/game/solver'; export { makeLevel, rng } from './src/game/buildings';`,
+      contents: `export * from './src/game/solver'; export { makeLevel, rng, BANDS } from './src/game/buildings';`,
       resolveDir: process.cwd(),
       loader: 'ts',
     },
@@ -47,7 +45,8 @@ try {
       (o) => !o.keyFor && !first.includes(o.cat) && level.items.some((u) => u.layer < o.layer && first.includes(u.cat) && !u.hiddenInsideContainerId && !o.hiddenInsideContainerId && Math.abs(u.x - o.x) < 36 && Math.abs(u.y - o.y) < 36),
     ).length;
     const locks = level.containers.filter((k) => k.lockCat || k.lockKey).length;
-    const [lo, hi] = LIMIT(c.index);
+    // màn vô hạn (seed) phải khó như tầng cuối
+    const [lo, hi] = m.BANDS[c.index] ?? [0, 0.1];
     const ok = smart.win && m.countsDivisible(level) && blind.stuck === 0 && blind.winRate >= lo && blind.winRate <= hi;
     if (!ok) failed++;
     const cell = (v, n) => String(v).padStart(n);

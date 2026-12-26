@@ -4,7 +4,7 @@ import { nextUp, TRAY_SIZE } from '../game/engine';
 import type { CategoryId, GameState, Mood } from '../game/types';
 import { useI18n } from '../i18n';
 import { spriteUrl } from '../render/spriteAtlas';
-import type { AccessoryId } from '../game/prices';
+import type { AccessoryId, FrameId } from '../game/shopCatalog';
 import { CoinPill } from './CoinPill';
 import { Mascot } from './Mascot';
 
@@ -17,6 +17,7 @@ interface Props {
   game: GameState;
   coins: number;
   accessory: AccessoryId | null;
+  frame: FrameId;
   onShop(): void;
   flashes: (Flash | null)[];
   incoming: Set<number>;
@@ -26,7 +27,7 @@ interface Props {
   onPause(): void;
 }
 
-export function TopHud({ game, coins, accessory, onShop, flashes, incoming, combo, muted, onSound, onPause }: Props) {
+export function TopHud({ game, coins, accessory, frame, onShop, flashes, incoming, combo, muted, onSound, onPause }: Props) {
   const { t, formatNumber } = useI18n();
   const nervous = game.waiting.length >= game.capacity - 2;
   const danger = game.waiting.length >= game.capacity - 1;
@@ -75,7 +76,7 @@ export function TopHud({ game, coins, accessory, onShop, flashes, incoming, comb
             const count = flash ? TRAY_SIZE : tray.count;
             const mood: Mood = flash ? 'cheer' : nervous || hurry ? 'impatient' : count >= 3 ? 'happy' : 'idle';
             return (
-              <div key={i} className={`tray ${accessory === 'lanternFrame' ? 'tray-lantern' : ''} ${cat ? '' : 'tray-empty'} ${flash ? 'tray-done' : ''}`} data-tray={i} data-cat={cat ?? ''}>
+              <div key={i} className={`tray fr-${frame} ${accessory === 'lanternFrame' ? 'tray-lantern' : ''} ${cat ? '' : 'tray-empty'} ${flash ? 'tray-done' : ''}`} data-tray={i} data-cat={cat ?? ''}>
                 <Mascot className={`mood-${mood}`} id={tray.mascot} mood={mood} accessory={accessory} label={t(`mascot.${tray.mascot}`)} />
                 {cat ? (
                   <>

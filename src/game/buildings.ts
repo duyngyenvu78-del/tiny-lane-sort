@@ -38,31 +38,38 @@ interface FloorSpec {
 }
 
 /** huy hiệu độ khó 1..3 trên bản đồ */
-export const DIFFICULTY = [1, 2, 2, 2, 2, 3, 3, 3, 3];
+export const DIFFICULTY = [1, 1, 2, 2, 2, 2, 3, 3, 3];
+
+/** dải tỉ lệ thắng mong muốn của BlindBot (bấm bừa) cho 9 màn; màn vô hạn giữ ≤ 10% */
+export const BANDS: [number, number][] = [
+  [0.85, 0.95], [0.65, 0.8], [0.45, 0.6],
+  [0.35, 0.45], [0.25, 0.35], [0.18, 0.28],
+  [0.15, 0.22], [0, 0.15], [0, 0.1],
+];
 
 export const BUILDINGS: { id: number; floors: FloorSpec[] }[] = [
   {
     id: 0,
     floors: [
-      { theme: 'bakery', cats: 4, batches: 5, boxes: [['drawer', null]], hidden: 2, maxHeight: 3, avgHeight: 2.4, wrapped: 0, pairs: 0, dim: 0, peak: 6, bury: -1, seed: 101, attempt: 0 },
-      { theme: 'grocery', cats: 5, batches: 5, boxes: [['drawer', 'cat'], ['box', null]], hidden: 3, maxHeight: 3, avgHeight: 1.6, wrapped: 0, pairs: 0, dim: 0, peak: 5, bury: 0.6, seed: 202, attempt: 4 },
-      { theme: 'attic', cats: 5, batches: 6, boxes: [['drawer', 'key'], ['box', null], ['curtain', 'cat']], hidden: 3, maxHeight: 3, avgHeight: 1.8, wrapped: 0, pairs: 0, dim: 0, peak: 5, bury: 0.7, seed: 303, attempt: 5 },
+      { theme: 'bakery', cats: 4, batches: 6, boxes: [['drawer', null]], hidden: 2, maxHeight: 2, avgHeight: 1.8, wrapped: 0, pairs: 0, dim: 0, peak: 5, bury: 0, seed: 101, attempt: 0 },
+      { theme: 'grocery', cats: 4, batches: 6, boxes: [['drawer', null]], hidden: 3, maxHeight: 3, avgHeight: 2.1, wrapped: 0, pairs: 0, dim: 0, peak: 5, bury: 0, seed: 202, attempt: 0 },
+      { theme: 'attic', cats: 5, batches: 5, boxes: [['drawer', 'key'], ['box', null]], hidden: 3, maxHeight: 3, avgHeight: 2.2, wrapped: 0, pairs: 0, dim: 0, peak: 5, bury: 0, seed: 303, attempt: 215 },
     ],
   },
   {
     id: 1,
     floors: [
-      { theme: 'drinkbar', cats: 6, batches: 6, boxes: [['curtain', null], ['drawer', 'cat']], hidden: 3, maxHeight: 3, avgHeight: 1.9, wrapped: 4, pairs: 0, dim: 1, peak: 5, bury: 0.8, seed: 404, attempt: 2 },
-      { theme: 'snacks', cats: 6, batches: 7, boxes: [['drawer', 'key'], ['box', 'cat'], ['curtain', null]], hidden: 3, maxHeight: 4, avgHeight: 2.1, wrapped: 5, pairs: 0, dim: 2, peak: 5, bury: 0.8, seed: 505, attempt: 3 },
-      { theme: 'rooftop', cats: 7, batches: 7, boxes: [['box', 'cat'], ['drawer', 'key'], ['curtain', null]], hidden: 3, maxHeight: 4, avgHeight: 2.2, wrapped: 6, pairs: 0, dim: 2, peak: 5, bury: 0.9, seed: 606, attempt: 10 },
+      { theme: 'drinkbar', cats: 5, batches: 5, boxes: [['curtain', null], ['drawer', null]], hidden: 3, maxHeight: 3, avgHeight: 1.8, wrapped: 2, pairs: 0, dim: 0, peak: 5, bury: -1, seed: 404, attempt: 252 },
+      { theme: 'snacks', cats: 6, batches: 6, boxes: [['drawer', null], ['box', 'cat']], hidden: 3, maxHeight: 3, avgHeight: 1.9, wrapped: 2, pairs: 0, dim: 2, peak: 5, bury: -1, seed: 505, attempt: 212 },
+      { theme: 'rooftop', cats: 7, batches: 7, boxes: [['box', 'cat'], ['drawer', 'key'], ['curtain', null]], hidden: 3, maxHeight: 4, avgHeight: 2.5, wrapped: 4, pairs: 0, dim: 0, peak: 5, bury: -0.4, seed: 606, attempt: 48 },
     ],
   },
   {
     id: 2,
     floors: [
-      { theme: 'beach', cats: 7, batches: 8, boxes: [['box', null], ['curtain', 'cat'], ['drawer', 'key']], hidden: 3, maxHeight: 4, avgHeight: 2.2, wrapped: 4, pairs: 3, dim: 0, peak: 5, bury: 0.9, seed: 707, attempt: 3 },
-      { theme: 'workshop', cats: 8, batches: 8, boxes: [['drawer', 'cat'], ['drawer', 'key'], ['box', 'cat'], ['curtain', null]], hidden: 3, maxHeight: 4, avgHeight: 2.3, wrapped: 5, pairs: 3, dim: 0, peak: 5, bury: 0.9, seed: 808, attempt: 2 },
-      { theme: 'keepsake', cats: 9, batches: 9, boxes: [['drawer', 'key'], ['curtain', 'cat'], ['box', 'cat'], ['drawer', null]], hidden: 3, maxHeight: 4, avgHeight: 2.5, wrapped: 6, pairs: 4, dim: 0, peak: 5, bury: 1, seed: 909, attempt: 2 },
+      { theme: 'beach', cats: 7, batches: 7, boxes: [['box', null], ['curtain', 'cat'], ['drawer', 'key']], hidden: 3, maxHeight: 4, avgHeight: 2.6, wrapped: 4, pairs: 2, dim: 0, peak: 5, bury: -0.7, seed: 707, attempt: 16 },
+      { theme: 'workshop', cats: 8, batches: 8, boxes: [['drawer', 'cat'], ['drawer', 'key'], ['box', 'cat'], ['curtain', null]], hidden: 3, maxHeight: 4, avgHeight: 2.8, wrapped: 5, pairs: 3, dim: 0, peak: 5, bury: -1, seed: 808, attempt: 0 },
+      { theme: 'keepsake', cats: 9, batches: 10, boxes: [['drawer', 'key'], ['curtain', 'cat'], ['box', 'cat'], ['drawer', null]], hidden: 3, maxHeight: 4, avgHeight: 3, wrapped: 6, pairs: 4, dim: 0, peak: 5, bury: -0.7, seed: 909, attempt: 0 },
     ],
   },
 ];
@@ -339,7 +346,8 @@ export const specFor = (index: number): FloorSpec =>
   index < DESIGNED_LEVELS ? BUILDINGS[Math.floor(index / 3)].floors[index % 3] : endlessSpec(index);
 
 /** Thử lần sinh thứ `attempt`: trả về màn nếu dựng được (chưa kiểm chứng). */
-export const tryLevel = (index: number, seed: number, attempt: number) => build(index, specFor(index), seed, attempt);
+export const tryLevel = (index: number, seed: number, attempt: number, tune?: Partial<FloorSpec>) =>
+  build(index, { ...specFor(index), ...tune }, seed, attempt);
 
 const cache = new Map<string, LevelDef>();
 

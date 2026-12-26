@@ -1,4 +1,5 @@
 // Lớp hiệu ứng phủ toàn khung: đường bay Bézier, hoa giấy, gợn tròn. Chỉ chạy rAF khi còn hạt.
+import type { TapFxId } from '../game/shopCatalog';
 import { dprCap, lowPower } from './device';
 
 export interface Spot {
@@ -8,7 +9,52 @@ export interface Spot {
 }
 
 interface Flight { img: CanvasImageSource; from: Spot; to: Spot; start: number; dur: number; done?: () => void }
-interface Bit { x: number; y: number; vx: number; vy: number; rot: number; vr: number; life: number; color: string }
+interface Bit { x: number; y: number; vx: number; vy: number; rot: number; vr: number; life: number; color: string; shape: Shape; size: number; gravity: number }
+type Shape = 'paper' | 'bubble' | 'leaf' | 'star' | 'diamond';
+
+/** kiểu hạt của từng hiệu ứng mua được */
+const STYLES: Record<TapFxId, { shape: Shape; colors: string[]; gravity: number; speed: number; lift: number; tap: number; size: number }> = {
+  bubble: { shape: 'bubble', colors: ['#ffc83d', '#ff9d52', '#fff2a8'], gravity: -90, speed: 70, lift: 40, tap: 7, size: 6 },
+  leaf: { shape: 'leaf', colors: ['#44c767', '#8ede4e', '#2f9d55'], gravity: 130, speed: 110, lift: 90, tap: 7, size: 7 },
+  fireworks: { shape: 'star', colors: ['#ffc83d', '#ff5b6e', '#3ec6f5', '#7b6dff', '#44c767'], gravity: 160, speed: 190, lift: 60, tap: 12, size: 7 },
+  gems: { shape: 'diamond', colors: ['#ff4d7d', '#ff8fb1', '#e0245e', '#ffd6e4'], gravity: 520, speed: 120, lift: 230, tap: 11, size: 7 },
+};
+
+function drawShape(g: CanvasRenderingContext2D, b: Bit) {
+  const r = b.size;
+  g.fillStyle = b.color;
+  g.strokeStyle = '#492818';
+  g.lineWidth = 1.5;
+  if (b.shape === 'paper') return g.fillRect(-4, -3, 8, 6 * Math.abs(Math.cos(b.rot * 2)) + 1);
+  g.beginPath();
+  if (b.shape === 'bubble') {
+    g.arc(0, 0, r, 0, Math.PI * 2);
+    g.strokeStyle = b.color;
+    g.lineWidth = 2.5;
+    g.stroke();
+    g.fillStyle = 'rgba(255,255,255,0.8)';
+    g.beginPath();
+    g.arc(-r * 0.3, -r * 0.3, r * 0.28, 0, Math.PI * 2);
+    return g.fill();
+  }
+  if (b.shape === 'leaf') g.ellipse(0, 0, r * 1.25, r * 0.6, 0, 0, Math.PI * 2);
+  else if (b.shape === 'diamond') {
+    g.moveTo(0, -r);
+    g.lineTo(r * 0.75, 0);
+    g.lineTo(0, r);
+    g.lineTo(-r * 0.75, 0);
+    g.closePath();
+  } else {
+    for (let i = 0; i < 10; i++) {
+      const a = (i * Math.PI) / 5;
+      const k = i % 2 ? r * 0.45 : r;
+      g.lineTo(Math.cos(a) * k, Math.sin(a) * k);
+    }
+    g.closePath();
+  }
+  g.fill();
+  g.stroke();
+}
 interface Ripple { x: number; y: number; start: number }
 
 const PAPERS = ['#d9734a', '#6f9c74', '#f2b949', '#fff8ea', '#86b6c9', '#c2503f'];
@@ -20,6 +66,8 @@ export class FxLayer {
   private ripples: Ripple[] = [];
   private raf = 0;
   private last = 0;
+  /** hiệu ứng đang trang bị (null = mặc định) */
+  style: TapFxId | null = null;
 
   constructor(private canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!;
@@ -43,19 +91,38 @@ export class FxLayer {
     this.wake();
   }
 
-  confetti(cx: number, cy: number, n = 26) {
-    const p = this.local(cx, cy);
+  private burst(x: number, y: number, n: number, strong: boolean) {
+    const style = this.style && STYLES[this.style];
     if (lowPower()) n = Math.ceil(n * 0.6);
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2;
-      const v = 60 + Math.random() * 190;
-      this.bits.push({ x: p.x, y: p.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 120, rot: a, vr: (Math.random() - 0.5) * 14, life: 0.9 + Math.random() * 0.5, color: PAPERS[i % PAPERS.length] });
+      const v = (style ? style.speed : 130) * (0.4 + Math.random()) * (strong ? 1.3 : 0.8);
+      this.bits.push({
+        x,
+        y,
+        vx: Math.cos(a) * v,
+        vy: Math.sin(a) * v - (style ? style.lift : 120) * (strong ? 1 : 0.6),
+        rot: a,
+        vr: (Math.random() - 0.5) * (style?.shape === 'diamond' ? 4 : 14),
+        life: (strong ? 0.9 : 0.55) + Math.random() * 0.4,
+        color: (style ? style.colors : PAPERS)[i % (style ? style.colors.length : PAPERS.length)],
+        shape: style ? style.shape : 'paper',
+        size: (style ? style.size : 4) * (0.75 + Math.random() * 0.5),
+        gravity: style ? style.gravity : 420,
+      });
     }
     this.wake();
   }
 
+  confetti(cx: number, cy: number, n = 26) {
+    const p = this.local(cx, cy);
+    this.burst(p.x, p.y, n, true);
+  }
+
   ripple(x: number, y: number) {
-    this.ripples.push({ ...this.local(x, y), start: performance.now() });
+    const p = this.local(x, y);
+    this.ripples.push({ ...p, start: performance.now() });
+    if (this.style) this.burst(p.x, p.y, STYLES[this.style].tap, false);
     this.wake();
   }
 
@@ -106,7 +173,7 @@ export class FxLayer {
 
     this.bits = this.bits.filter((b) => (b.life -= dt) > 0);
     for (const b of this.bits) {
-      b.vy += 420 * dt;
+      b.vy += b.gravity * dt;
       b.vx *= 0.98;
       b.x += b.vx * dt;
       b.y += b.vy * dt;
@@ -115,8 +182,7 @@ export class FxLayer {
       g.translate(b.x, b.y);
       g.rotate(b.rot);
       g.globalAlpha = Math.min(1, b.life * 2);
-      g.fillStyle = b.color;
-      g.fillRect(-4, -3, 8, 6 * Math.abs(Math.cos(b.rot * 2)) + 1);
+      drawShape(g, b);
       g.restore();
     }
 

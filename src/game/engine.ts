@@ -401,8 +401,15 @@ export function starsFor(s: GameState): number {
   return s.peakWaiting <= BASE_CAPACITY - 2 && s.boosterUses === 0 && s.mistakes <= 6 ? 3 : 2;
 }
 
+/** xu theo tòa (độ khó) và số sao */
+export const STAR_COINS = [
+  [50, 75, 100],
+  [70, 100, 135],
+  [90, 130, 175],
+];
+
 export function coinsFor(s: GameState): number {
-  const base = [40, 40, 65, 95][starsFor(s)];
+  const tier = Math.min(2, Math.floor(s.level.index / 3));
   // thưởng liên hoàn nhỏ; chế độ Thử Thách thêm một ít
-  return base + Math.min(20, Math.max(0, s.maxCombo - 1) * 2) + (s.mode === 'rush' ? 20 : 0);
+  return STAR_COINS[tier][starsFor(s) - 1] + Math.min(20, Math.max(0, s.maxCombo - 1) * 2) + (s.mode === 'rush' ? 20 : 0);
 }

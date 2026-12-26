@@ -31,7 +31,7 @@ export const AD_RULES = {
   minLevelsBetween: 2,
   minSecondsBetween: 90,
   dailyGifts: 5,
-  giftCoins: 40,
+  giftCoins: 60,
   giftCooldownSeconds: 30,
   demoRewardedSeconds: 5,
   demoInterstitialSeconds: 3,

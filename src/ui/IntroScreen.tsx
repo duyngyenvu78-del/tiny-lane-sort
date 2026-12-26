@@ -5,16 +5,10 @@ import { audio } from '../game/audio';
 import type { GameMode } from '../game/types';
 import { useI18n } from '../i18n';
 import { NATIVE_NAMES } from '../i18n/detectLocale';
-import { stickerUrl } from '../render/spriteAtlas';
 import { BuildingsArt, DrawerArt, ShineArt } from './introArt';
 
 const PAGES = 3;
 const LEAVE_MS = 260;
-const STICKERS = [
-  ['bakery-2', 'fruits-3'],
-  ['sweets-1', 'drinks-1'],
-  ['plants-2', 'sea-1'],
-];
 
 interface Props {
   mode: GameMode;
@@ -88,9 +82,6 @@ export function IntroScreen({ mode, paused, onMode, onLanguage, onDone }: Props)
         <div key={i} className={`intro-bg bg-${i + 1} ${i === page ? 'on' : ''}`} />
       ))}
       <div className="sunburst" />
-      {STICKERS[page].map((id, i) => (
-        <img key={id} className={`intro-sticker s${i}`} src={stickerUrl(id)} alt="" />
-      ))}
       <div className="intro-top">
         <button className="btn-round lang-btn" onClick={onLanguage} aria-label={t('lang.title')}>
           <IconGlobe />
@@ -107,9 +98,6 @@ export function IntroScreen({ mode, paused, onMode, onLanguage, onDone }: Props)
             <section key={n} className={`intro-card ${i === page ? 'on' : ''}`} inert={i !== page} data-card={n}>
               <div className="card-frame">
                 {n === 1 && <BuildingsArt active={page === 0} />}
-                {n === 1 && ([1, 2, 3] as const).map((k) => (
-                  <span key={k} className={`bubble bubble-${k}`}>{t(`intro.bubble${k}`)}</span>
-                ))}
                 {n === 2 && <DrawerArt active={page === 1} />}
                 {n === 2 && <span className="tap-hint">{t('intro.tapDemo')}</span>}
                 {n === 3 && <ShineArt active={page === 2} />}
@@ -145,10 +133,12 @@ export function IntroScreen({ mode, paused, onMode, onLanguage, onDone }: Props)
           </button>
         ))}
       </div>
-      <div className="intro-nav">
-        <button className="btn3d back-btn" disabled={page === 0} onClick={() => go(page - 1)}>
-          {t('intro.back')}
-        </button>
+      <div className={`intro-nav ${page === 0 ? 'single' : ''}`}>
+        {page > 0 && (
+          <button className="btn3d back-btn" onClick={() => go(page - 1)}>
+            {t('intro.back')}
+          </button>
+        )}
         <button className={`btn3d next-btn ${page === PAGES - 1 ? 'btn-primary' : ''}`} onClick={next}>
           {page === PAGES - 1 ? t('intro.enter') : t('intro.next')}
         </button>

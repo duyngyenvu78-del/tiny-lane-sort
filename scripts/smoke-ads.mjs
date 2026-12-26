@@ -201,7 +201,7 @@ await run(process.env.SHOTS_DIR ?? '', async ({ base, send, evaluate, waitFor, t
     });
   }
 
-  await step('quà xu mỗi ngày: +40, còn 4/5, cooldown, hết lượt, sang ngày mới', async () => {
+  await step('quà xu mỗi ngày: +60, còn 4/5, cooldown, hết lượt, sang ngày mới', async () => {
     await boot({ coins: 0 });
     await click('.shop-btn');
     await click('[data-tab="coins"]');
@@ -209,7 +209,7 @@ await run(process.env.SHOTS_DIR ?? '', async ({ base, send, evaluate, waitFor, t
     await click('.shop-gift');
     await claim();
     let d = await save();
-    assert(d.coins === 40 && d.adStats.rewardedToday === 1, JSON.stringify([d.coins, d.adStats]));
+    assert(d.coins === 60 && d.adStats.rewardedToday === 1, JSON.stringify([d.coins, d.adStats]));
     assert(await evaluate(`document.querySelector('.shop-left').dataset.left==='4' && document.querySelector('.shop-gift').disabled`), 'không cooldown');
     const today = new Date().toLocaleDateString('sv');
     await boot({ adStats: { rewardedToday: 5, rewardedDate: today } });

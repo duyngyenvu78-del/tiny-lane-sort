@@ -1,6 +1,6 @@
 // Mascot sống trong DOM: canvas nhỏ, vẽ ~15 khung/giây (chớp mắt, vẫy tai).
 import { useEffect, useRef } from 'react';
-import type { AccessoryId } from '../game/prices';
+import type { AccessoryId } from '../game/shopCatalog';
 import type { MascotId, Mood } from '../game/types';
 import { dprCap } from '../render/device';
 import { drawMascot } from '../render/mascots';

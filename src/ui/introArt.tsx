@@ -106,101 +106,171 @@ function burst(g: CanvasRenderingContext2D, x: number, y: number, age: number) {
   }
 }
 
-/** Thẻ 1: ba bệ nhà thu nhỏ, ba mascot nhảy nhún. */
+/** đường bao ô vòm: đỉnh tròn, đáy bo nhẹ */
+function arch(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
+  const r = w / 2;
+  g.beginPath();
+  g.moveTo(x, y + r);
+  g.arc(x + r, y + r, r, Math.PI, 0);
+  g.lineTo(x + w, y + h - 14);
+  g.quadraticCurveTo(x + w, y + h, x + w - 14, y + h);
+  g.lineTo(x + 14, y + h);
+  g.quadraticCurveTo(x, y + h, x, y + h - 14);
+  g.closePath();
+}
+
+/** bong bóng thoại: mũi nhọn nằm đúng (x, tipY), chữ tự co hoặc xuống hai dòng */
+function speech(g: CanvasRenderingContext2D, text: string, x: number, tipY: number, maxW: number, k: number) {
+  let px = 14;
+  let lines = [text];
+  const font = () => (g.font = `800 ${px}px 'Baloo 2', Nunito, system-ui, sans-serif`);
+  const widest = () => Math.max(...lines.map((l) => g.measureText(l).width));
+  font();
+  if (widest() > maxW - 16 && text.includes(' ')) {
+    const words = text.split(' ');
+    let best = Infinity;
+    for (let i = 1; i < words.length; i++) {
+      const two = [words.slice(0, i).join(' '), words.slice(i).join(' ')];
+      const w = Math.max(...two.map((l) => g.measureText(l).width));
+      if (w < best) [best, lines] = [w, two];
+    }
+  }
+  while (widest() > maxW - 16 && px > 9) {
+    px -= 0.5;
+    font();
+  }
+  const w = widest() + 16;
+  const h = lines.length * px * 1.2 + 10;
+  g.save();
+  g.translate(x, tipY);
+  g.scale(k, k);
+  box(g, -w / 2, -h - 8, w, h, '#fff', 12);
+  g.beginPath();
+  g.moveTo(-7, -10);
+  g.lineTo(0, 0);
+  g.lineTo(7, -10);
+  g.fillStyle = '#fff';
+  g.fill();
+  g.stroke();
+  g.fillStyle = INK;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  lines.forEach((line, i) => g.fillText(line, 0, -h - 8 + 5 + px * 1.2 * (i + 0.5)));
+  g.restore();
+}
+
+const TALK = 1500;
+
+/** Thẻ 1: ba ô vòm, mỗi ô một tiệm, một mascot và một chậu cây thẳng trục. */
 export function BuildingsArt({ active }: { active: boolean }) {
+  const { t } = useI18n();
   const draw: Draw = (g, vw, vh, time) => {
-    const col = vw / 3;
     const houses = [
-      { wall: '#ffe680', roof: '#ff7a2f', sky: '#bfeeff', who: 'fox' as const },
-      { wall: '#8b7bff', roof: '#ffc83d', sky: '#4a47ad', who: 'cat' as const },
-      { wall: '#9af0d6', roof: '#ff5b6e', sky: '#8fe6ff', who: 'bunny' as const },
+      { wall: '#ffe680', roof: '#ff7a2f', sky: ['#a9e6ff', '#e4f8ff'], who: 'fox' as const, plant: 'plants-0' },
+      { wall: '#8b7bff', roof: '#ffc83d', sky: ['#453f9e', '#8d7fe0'], who: 'cat' as const, plant: 'plants-2' },
+      { wall: '#9af0d6', roof: '#ff5b6e', sky: ['#8fe6ff', '#dcfaf2'], who: 'bunny' as const, plant: 'plants-0' },
     ];
+    const back = g.createLinearGradient(0, 0, 0, vh);
+    back.addColorStop(0, '#fff6d8');
+    back.addColorStop(1, '#ffe7b0');
+    g.fillStyle = back;
+    g.fillRect(0, 0, vw, vh);
+
+    const all = Math.min(vw, 440);
+    const gap = 8;
+    const pw = (all - gap * 4) / 3;
+    // cụm vòm cao theo bề ngang, phần thừa chia đều trên dưới
+    const tall = Math.min(vh - 60, pw * 3.3);
+    const top = 50 + (vh - 60 - tall) / 2;
+    const bottom = top + tall;
+    const floor = bottom - 74;
+    const size = Math.min(78, pw * 0.72);
+    const height = Math.min(floor - top - 46, pw * 2.35);
+    const roof = floor - height;
+    const mascotTop = floor - size - 8;
+    const talking = Math.floor(time / TALK) % 3;
+    const at = (i: number) => (vw - all) / 2 + gap + i * (pw + gap) + pw / 2;
+
     houses.forEach((house, i) => {
-      g.fillStyle = house.sky;
-      g.fillRect(i * col, 0, col + 1, vh);
-      const cx = i * col + col / 2;
-      const w = col * 0.82;
-      const floor = vh * 0.8;
-      const top = floor - Math.min(vh * 0.5, col * 1.85);
-      const skyY = top * 0.42;
+      const cx = at(i);
+      const x = cx - pw / 2;
+      g.save();
+      arch(g, x, top, pw, bottom - top);
+      const sky = g.createLinearGradient(0, top, 0, floor);
+      sky.addColorStop(0, house.sky[0]);
+      sky.addColorStop(1, house.sky[1]);
+      g.fillStyle = sky;
+      g.fill();
+      g.clip();
       if (i === 1) {
-        g.fillStyle = '#fff3a8';
-        g.beginPath();
-        g.arc(cx + 14, skyY, 17, 0, Math.PI * 2);
-        g.fill();
-        g.fillStyle = house.sky;
-        g.beginPath();
-        g.arc(cx + 23, skyY - 6, 15, 0, Math.PI * 2);
-        g.fill();
-        for (let k = 0; k < 5; k++) star(g, i * col + 14 + ((k * 47) % (col - 24)), 24 + ((k * 71) % Math.max(30, top - 70)), 3 + Math.sin(time / 300 + k * 2) * 1.5 + 2, '#fff');
+        for (let k = 0; k < 5; k++) star(g, x + 14 + ((k * 37) % (pw - 28)), top + 20 + ((k * 53) % Math.max(20, roof - top - 20)), 3 + Math.sin(time / 300 + k * 2) * 1.2, '#fff3a8');
       } else {
         g.fillStyle = '#fff';
-        const drift = Math.sin(time / 1400 + i) * 8;
+        const drift = Math.sin(time / 1400 + i) * 5;
         g.beginPath();
-        for (const [dx, dy, r] of [[-20, 6, 13], [0, -2, 19], [22, 6, 12]]) {
-          g.moveTo(cx + dx + drift + r, skyY + dy);
-          g.arc(cx + dx + drift, skyY + dy, r, 0, Math.PI * 2);
+        for (const [dx, dy, r] of [[-13, 3, 8], [0, -2, 12], [14, 3, 8]]) {
+          g.moveTo(cx + dx + drift + r, top + 30 + dy);
+          g.arc(cx + dx + drift, top + 30 + dy, r, 0, Math.PI * 2);
         }
         g.fill();
       }
-      box(g, cx - w / 2, top + 26, w, floor - top - 26, house.wall, 8);
-      // mái ngói
+      g.fillStyle = '#44c767';
+      g.fillRect(x, floor + 14, pw, bottom - floor);
+      g.restore();
+
+      const w = pw * 0.78;
+      box(g, cx - w / 2, roof + 22, w, floor - roof - 22, house.wall, 6);
       g.fillStyle = house.roof;
-      g.strokeStyle = INK;
       g.beginPath();
-      g.moveTo(cx - w / 2 - 8, top + 32);
-      g.quadraticCurveTo(cx, top - 34, cx + w / 2 + 8, top + 32);
+      g.moveTo(cx - w / 2 - 5, roof + 28);
+      g.quadraticCurveTo(cx, roof - 24, cx + w / 2 + 5, roof + 28);
       g.closePath();
       g.fill();
       g.stroke();
-      for (let k = 0; k < 4; k++) {
-        g.beginPath();
-        g.arc(cx - w / 2 + (w / 4) * (k + 0.5), top + 30, w / 8, 0, Math.PI);
-        g.fill();
-        g.stroke();
+      // cửa sổ chỉ nằm phía trên đầu mascot, không bị che
+      const rows = Math.max(1, Math.min(3, Math.floor((mascotTop - roof - 34) / 30)));
+      for (let row = 0; row < rows; row++) {
+        for (const side of [-1, 1]) {
+          const lit = Math.sin(time / 500 + i + side * 2 + row * 3) > -0.4;
+          box(g, cx + side * w * 0.23 - 9, roof + 36 + row * 30, 18, 20, lit ? '#fff3a8' : '#fff9d8', 5);
+        }
       }
-      for (const [dx, dy] of [[-0.24, 0.17], [0.24, 0.17], [-0.24, 0.34], [0.24, 0.34]]) {
-        const lit = 0.5 + 0.5 * Math.sin(time / 500 + i + dx * 9 + dy * 20);
-        box(g, cx + w * dx - 11, top + (floor - top) * dy + 22, 22, 24, lit > 0.3 ? '#fff3a8' : '#fff9d8', 5);
-      }
-      // bệ
-      box(g, cx - w / 2 - 4, floor, w + 8, 26, '#fffaf0', 9);
-      const bob = Math.abs(Math.sin(time / 340 + i * 1.1)) * 22;
-      const size = Math.min(108, col * 0.94);
-      g.fillStyle = 'rgba(73,40,24,0.25)';
-      g.beginPath();
-      g.ellipse(cx, floor + 3, size * (0.34 - bob / 260), 7, 0, 0, Math.PI * 2);
-      g.fill();
-      drawMascot(g, house.who, bob > 14 ? 'cheer' : 'happy', cx, floor - size * 0.44 - bob, size, time);
+      // bệ và chậu cây cùng trục với tiệm
+      box(g, cx - w / 2 - 4, floor, w + 8, 18, '#fffaf0', 8);
+      g.drawImage(sprite(house.plant), cx - 22, floor + 22, 44, 44);
+      const bob = Math.abs(Math.sin(time / 340 + i * 1.1)) * 8;
+      drawMascot(g, house.who, i === talking ? 'cheer' : 'happy', cx, floor - size * 0.44 - bob, size, time);
+      arch(g, x, top, pw, bottom - top);
+      g.strokeStyle = INK;
+      g.lineWidth = 3.5;
+      g.stroke();
     });
-    g.fillStyle = '#44c767';
-    g.fillRect(0, vh * 0.8 + 26, vw, vh);
-    g.fillStyle = INK;
-    g.fillRect(0, vh * 0.8 + 25, vw, 3.5);
+
     // dây cờ
     g.strokeStyle = INK;
     g.lineWidth = 2.5;
     g.beginPath();
-    g.moveTo(0, 6);
-    g.quadraticCurveTo(vw / 2, 38, vw, 6);
+    g.moveTo(0, 5);
+    g.quadraticCurveTo(vw / 2, 27, vw, 5);
     g.stroke();
     for (let i = 0; i < 11; i++) {
       const u = (i + 0.5) / 11;
       const x = u * vw;
-      const y = 6 + 64 * u * (1 - u);
+      const y = 5 + 44 * u * (1 - u);
       g.fillStyle = PAPERS[i % PAPERS.length];
       g.beginPath();
-      g.moveTo(x - 10, y);
-      g.lineTo(x + 10, y);
-      g.lineTo(x + Math.sin(time / 500 + i) * 3, y + 19);
+      g.moveTo(x - 9, y);
+      g.lineTo(x + 9, y);
+      g.lineTo(x + Math.sin(time / 500 + i) * 2, y + 17);
       g.closePath();
       g.fill();
       g.stroke();
     }
-    // bụi cây trước sân
-    for (let i = 0; i < 6; i++) g.drawImage(sprite(i % 2 ? 'plants-2' : 'plants-0'), (i + 0.1) * (vw / 6), vh * 0.8 + 40 + (i % 2) * 8, 44, 44);
+
+    const pop = spring(clamp((time % TALK) / 260));
+    speech(g, t(`intro.bubble${(talking + 1) as 1 | 2 | 3}`), at(talking), mascotTop - 6, pw + 4, pop);
   };
-  return <Art active={active} still={0} draw={draw} />;
+  return <Art active={active} still={TALK * 2.6} draw={draw} />;
 }
 
 const LOOP = 4200;
