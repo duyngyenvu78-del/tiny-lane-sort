@@ -1,29 +1,15 @@
-> **Cập nhật lõi Merge-2:** id món giờ là `bake-1…6`, `candy-1…4`, `tea-1…6`, `book-1…4`, `flower-1…6`, `ribbon-1…4`
-> và Máy Sinh Đồ `gen-oven`, `gen-flourbin`, `gen-kettle`, `gen-bookcart`, `gen-seedcart`, `gen-kiln` (khai trong `items` của `manifest.json`).
-> Các id món và phòng cũ bên dưới không còn được game dùng; mục `rooms` bỏ trống.
-
 # Prompt ảnh 3D cho Khu Phố Tí Hon
 
-Game đang vẽ toàn bộ bằng Canvas 2D. Thả ảnh WebP render vào `public/assets/sprites/`, khai tên trong
-`manifest.json`, build lại là game dùng ảnh đó. Món nào chưa khai thì vẫn vẽ bằng Canvas.
-
-```json
-{
-  "version": 1,
-  "items": { "fruits-0": "fruits-0.webp" },
-  "rooms": { "bakery_morning": "room-bakery_morning.webp" }
-}
-```
-
-Tên file chỉ gồm chữ, số, `.`, `-`, `_` (không có thư mục con).
+Game vẽ sẵn mọi thứ bằng Canvas 2D. Muốn nâng cấp hình thì thả ảnh WebP vào `public/assets/sprites/`,
+khai tên trong `manifest.json`, chạy `npm run build`. Món nào khai thì dùng ảnh, món chưa khai vẫn vẽ Canvas. **Không cần sửa code.**
 
 ## 1. Khối phong cách (dán trước mọi prompt)
 
 ```
-cozy matte-glossy 3D clay toy, soft rounded chunky shapes, warm pastel palette,
-3/4 isometric view (camera 30 degrees above, turned 45 degrees), orthographic, no perspective distortion,
-single key light from the upper left about 40 degrees, warm soft bounce light from the lower right,
-smooth subsurface shading, clean silhouette, no ink outline, no sticker border,
+top-down soft 3D clay toy, seen from straight above with a slight 15 degree tilt, orthographic,
+chunky rounded hand-sculpted shapes, smooth matte clay with a gentle satin highlight, warm pastel palette,
+single soft key light from the top left, warm bounce light from the lower right,
+one object centered, clean readable silhouette, no outline, no sticker border,
 transparent background, no ground plane, no cast shadow, no text, no watermark, no logo
 ```
 
@@ -31,73 +17,95 @@ Negative prompt (nếu công cụ hỗ trợ):
 
 ```
 flat vector, line art, hard black outline, white halo, photo, realistic grunge, face, eyes, blush,
-bedroom, bed, pillow, wooden crate with nails, background scenery, multiple objects
+background scenery, multiple unrelated objects, text, letters, cast shadow
 ```
-
-Bỏ `face, eyes, blush` khỏi negative khi render thú bông (`plush-*`).
 
 ## 2. Khổ ảnh
 
-| Loại | Kích thước | Ghi chú |
-| --- | --- | --- |
-| Vật phẩm | 256×256 WebP, chất lượng 80–85, mục tiêu ≤ 15 KB | nền trong suốt, món chiếm ~90% khung, canh giữa, không vẽ bóng đổ (game tự vẽ) |
-| Quầy tiệm | 1080×1500 WebP (tỷ lệ 360:500), mục tiêu ≤ 120 KB | ảnh đục, gồm cả tường, sàn, thảm và quầy |
+- 256×256 px, WebP nén (chất lượng 80–85), mục tiêu ≤ 15 KB mỗi ảnh.
+- Nền trong suốt; vật chiếm khoảng 85–90% khung, canh giữa; không vẽ bóng đổ (game tự vẽ).
+- Đèn luôn từ **góc trên bên trái**; render cả bộ trong một phiên, cùng seed hoặc cùng ảnh tham chiếu.
 
-Cả 72 món ở 15 KB là khoảng 1,1 MB. Nên nén trước khi đưa vào repo.
+## 3. Quy tắc đặt tên (khớp `manifest.json`)
 
-## 3. Quầy mẫu: Màn 1, Tiệm Bánh Sớm (`bakery_morning`)
+- Khóa trong `items`: `<chuỗi>-<cấp>` cho vật phẩm (`bake-1`), `gen-<máy>` cho Máy Sinh Đồ (`gen-oven`).
+- Tên file = khóa + `.webp`. Chỉ được gồm chữ, số, `_`, `.`, `-`, không có thư mục con (tên khác sẽ bị bỏ qua).
+- Chỉ khai những file đã có thật trong thư mục; khai thừa sẽ sinh request 404.
+- `rooms` để trống: lõi Merge-2 không dùng ảnh phòng.
 
+```json
+{
+  "version": 1,
+  "items": {
+    "gen-oven": "gen-oven.webp",
+    "bake-1": "bake-1.webp",
+    "tea-1": "tea-1.webp"
+  },
+  "rooms": {}
+}
 ```
-[khối phong cách, bỏ "transparent background, no ground plane, no cast shadow"]
-empty corner of a tiny street bakery stall seen in 3/4 isometric, two walls meeting at the back corner,
-cream subway tile walls, light oak plank floor running diagonally, warm peach-striped rug in the middle,
-left wall: light wooden bakery counter with cream top and small striped skirt,
-right wall: low glass display case with pastel sweets, window with a small cream-and-peach striped awning,
-round low wooden customer table in the middle, small hanging shop sign with a croissant icon,
-small potted plant tucked in the back corner, morning sunlight, all tabletops completely empty
+
+## 4. 6 Máy Sinh Đồ đại diện (Tòa 1)
+
+Ghép: khối phong cách + prompt riêng + `, slightly larger base so it reads as a machine you can tap`.
+
+| File | Tên trong game | Prompt riêng |
+| --- | --- | --- |
+| `gen-oven.webp` | Lò Nướng | a small rounded cream-and-coral bakery oven with an arched glowing window and two bread loaves inside |
+| `gen-flourbin.webp` | Giỏ Bột | a woven wicker basket holding a cream flour sack and a few golden wheat stalks |
+| `gen-kettle.webp` | Bếp Trà | a mint-green tea kettle on a tiny round stove with a soft puff of steam |
+| `gen-bookcart.webp` | Tủ Sách Trà | a small light-wood bookcase with pastel books and one teacup on top |
+| `gen-seedcart.webp` | Xe Hạt Giống | a tiny wooden garden cart with seed packets, sprouts and two round wheels |
+| `gen-kiln.webp` | Lò Gốm | a dome-shaped terracotta pottery kiln with a warm orange opening and a small vase beside it |
+
+## 5. Vật phẩm Tòa 1
+
+**15 ảnh ưu tiên** (★): cấp 1–5 của ba chuỗi chính `bake`, `tea`, `flower`, là những món nằm trên bàn nhiều nhất.
+Phần còn lại (cấp 6 và ba chuỗi phụ) làm sau, đủ 30 món của Tòa 1. Cấp càng cao thì hình càng nhiều chi tiết và to hơn trong khung.
+
+| Ưu tiên | File | Tên trong game | Prompt riêng |
+| :-: | --- | --- | --- |
+| ★ | `bake-1.webp` | Lúa mì | three golden wheat ears tied with a small band, bakery, crust golden brown and cream palette |
+| ★ | `bake-2.webp` | Bột | an open cream paper sack heaped with white flour, bakery, crust golden brown and cream palette |
+| ★ | `bake-3.webp` | Khối bột | a smooth round ball of pale dough on a light wooden disc, bakery, crust golden brown and cream palette |
+| ★ | `bake-4.webp` | Bánh sừng bò | a golden flaky croissant, bakery, crust golden brown and cream palette |
+| ★ | `bake-5.webp` | Bánh kem | a round cream cake with pink frosting and a red cherry, bakery, crust golden brown and cream palette |
+|  | `bake-6.webp` | Tháp bánh tiệc | a three-tier party cake tower with a star topper, bakery, crust golden brown and cream palette |
+| ★ | `tea-1.webp` | Lá trà | two fresh green tea leaves, tea, mint green and amber palette |
+| ★ | `tea-2.webp` | Nước nóng | a small pale-blue cup of hot water with a curl of steam, tea, mint green and amber palette |
+| ★ | `tea-3.webp` | Trà đá | a clear glass of amber iced tea with ice cubes and a straw, tea, mint green and amber palette |
+| ★ | `tea-4.webp` | Trà sữa | a cup of milk tea with tapioca pearls and a fat straw, tea, mint green and amber palette |
+| ★ | `tea-5.webp` | Ấm trà | a rounded mint ceramic teapot with a lid knob, tea, mint green and amber palette |
+|  | `tea-6.webp` | Mâm tiệc trà | a round tray with a teapot, two cups and small sweets, tea, mint green and amber palette |
+| ★ | `flower-1.webp` | Hạt giống | a few plump seeds spilling from a small paper packet, flowers, soft pink and leaf green palette |
+| ★ | `flower-2.webp` | Mầm | a two-leaf sprout in a little mound of soil, flowers, soft pink and leaf green palette |
+| ★ | `flower-3.webp` | Nụ tulip | a closed pink tulip bud with two leaves, flowers, soft pink and leaf green palette |
+| ★ | `flower-4.webp` | Bó hoa giấy | a small bouquet wrapped in cream kraft paper with a bow, flowers, soft pink and leaf green palette |
+| ★ | `flower-5.webp` | Bình đất nung | a terracotta vase holding three bright flowers, flowers, soft pink and leaf green palette |
+|  | `flower-6.webp` | Kệ khai trương | a tiered flower stand with a celebration ribbon, flowers, soft pink and leaf green palette |
+|  | `candy-1.webp` | Viên kẹo | a wrapped hard candy with twisted ends, sweets, coral pink and lemon palette |
+|  | `candy-2.webp` | Kẹo mút | a round swirl lollipop on a cream stick, sweets, coral pink and lemon palette |
+|  | `candy-3.webp` | Lọ kẹo | a clear candy jar full of pastel candies with a coral lid, sweets, coral pink and lemon palette |
+|  | `candy-4.webp` | Hộp kẹo | an open gift box filled with assorted candies, sweets, coral pink and lemon palette |
+|  | `book-1.webp` | Thẻ đánh dấu | a ribbon bookmark with a tassel, books, lavender and cream palette |
+|  | `book-2.webp` | Cuốn sách | one closed hardcover book, books, lavender and cream palette |
+|  | `book-3.webp` | Chồng sách | a stack of three pastel books, books, lavender and cream palette |
+|  | `book-4.webp` | Truyện tranh | an open storybook with a tiny pop-up star, books, lavender and cream palette |
+|  | `ribbon-1.webp` | Cuộn ruy băng | a spool of satin ribbon, gifts, raspberry and gold palette |
+|  | `ribbon-2.webp` | Nơ | a plump two-loop ribbon bow, gifts, raspberry and gold palette |
+|  | `ribbon-3.webp` | Hộp quà | a square gift box with a bow, gifts, raspberry and gold palette |
+|  | `ribbon-4.webp` | Chồng quà | a small pile of three gift boxes, gifts, raspberry and gold palette |
+
+## 6. Tòa 2 và Tòa 3
+
+Cùng khối phong cách và quy tắc tên. Chuỗi: `coffee feast clay ice shell cloud` (cấp 1–6), `cookie lamp brush card pearl wing` (cấp 1–4).
+Máy: `gen-roaster gen-cookiejar gen-steamer gen-lampdesk gen-wheel gen-paintbox gen-icecart gen-postbox gen-tidepail gen-oyster gen-cloudpot gen-cocoon`.
+
+## 7. Kiểm tra sau khi thả ảnh
+
+```bash
+npm run build && node scripts/shots.mjs /dev/shm/tls-shots
 ```
 
-Ảnh phủ đúng khung thế giới 360×500 (nhân 3 = 1080×1500). Đồ được xếp theo hình học trong
-`src/game/roomLayout.ts`, nên mặt quầy phải trùng các đỉnh sau (toạ độ pixel trên ảnh 1080×1500, sai số ±12 px):
-
-| Mặt | Cao độ | Đỉnh (sau → phải → trước → trái) |
-| --- | --- | --- |
-| Góc tường sát sàn | 0 | (540, 336) |
-| Quầy bánh bên trái | 40 | (378, 295) · (540, 373) · (243, 518) · (81, 439) |
-| Tủ kính bên phải | 30 | (702, 325) · (999, 469) · (837, 548) · (540, 403) |
-| Bàn tròn giữa | 32 | tâm (540, 755), bán trục ngang 279, dọc 136 |
-
-Cách chắc nhất: chụp màn 1 của game làm ảnh tham chiếu (image-to-image / depth control), giữ nguyên bố cục.
-Tủ ngăn kéo, hộp quà và túi rút **không** vẽ trong ảnh quầy, game vẽ riêng để chúng mở được.
-
-## 4. Bộ 15 món pilot (đủ các món lộ nhiều ở tòa 1)
-
-| File | Prompt riêng (ghép sau khối phong cách) |
-| --- | --- |
-| `bakery-0.webp` | a short golden baguette with three cream scored slashes, matte bread crust |
-| `bakery-2.webp` | a cupcake with swirled cream frosting, red cherry, orange paper liner |
-| `bakery-4.webp` | a donut with orange glaze and a few sprinkles |
-| `drinks-0.webp` | a small glass bottle of orange juice with a coral cap and cream label, glossy |
-| `drinks-1.webp` | a cup of bubble milk tea with tapioca pearls, green lid and coral straw, glossy |
-| `fruits-0.webp` | a plump red apple with one leaf, glossy, sharp curved highlight |
-| `fruits-2.webp` | a single ripe banana, glossy |
-| `fruits-3.webp` | a strawberry with cream seeds and green cap, glossy |
-| `sweets-0.webp` | a wrapped hard candy with yellow twisted ends, glossy |
-| `ceramics-0.webp` | a terracotta teacup on a sage saucer, glazed ceramic |
-| `plants-2.webp` | a sunflower in a small terracotta pot, matte vinyl toy |
-| `plush-0.webp` | a navy blue plush whale with a cute simple face, soft fabric toy |
-| `stationery-0.webp` | a yellow pencil with a coral eraser, matte |
-| `sea-0.webp` | a coral scallop shell, matte, soft ridges |
-| `lanterns-0.webp` | a round paper lantern, warm orange with a soft glowing center, red tassel |
-
-## 5. Mở rộng ra đủ 72 món
-
-- Id = `<nhóm>-<0..5>`, 12 nhóm: `bakery drinks stationery plush ceramics plants sea tools lanterns fruits sweets retro`.
-  Thứ tự biến thể đúng như mảng `ART` trong `src/render/spriteAtlas.ts` (mỗi món có chú thích tên).
-- Prompt = khối phong cách + "a/an <tên món>" + màu chủ đạo trùng bản Canvas + một từ chất liệu:
-  - `glossy`: fruits, sweets, drinks, ceramics, lanterns, phao (`sea-3`).
-  - `matte clay / vinyl toy`: bakery, plush, stationery, plants, sea, retro.
-  - `two-tone wood and metal, thin diagonal sheen`: tools, mỏ neo (`sea-4`).
-- Mặt, mắt, má hồng chỉ dành cho `plush-*`.
-- Render cả bộ trong một phiên, cùng seed phong cách hoặc cùng ảnh tham chiếu, để đèn và góc nhìn đồng nhất.
-- Kiểm tra sau khi thả ảnh: `npm run build && node scripts/shots.mjs`, rồi xem `grid-9.png`.
+Bước "sprite thật thay hình Canvas" trong kịch bản tự thả một ảnh thử vào `dist/`, kiểm tra game dùng ảnh đó rồi trả `dist/` về như cũ;
+bước cuối xác nhận không có request 404.

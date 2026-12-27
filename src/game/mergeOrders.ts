@@ -1,4 +1,6 @@
 // Kịch bản đơn của từng ca. Cố định để cân bằng được bằng balance-sim.
+import { ENDLESS, nightShops, SHOPS } from './mergeChains';
+import { rng } from './rng';
 import type { ItemKey, ShopId } from './mergeTypes';
 
 export interface OrderSpec {
@@ -7,9 +9,9 @@ export interface OrderSpec {
 }
 
 /** số khách đứng quầy cùng lúc */
-export const ACTIVE_ORDERS = [2, 3, 3];
+export const ACTIVE_ORDERS = [2, 3, 3, 3, 3, 3, 3, 3, 3, 3];
 
-export const SHIFTS: Record<ShopId, OrderSpec[]> = {
+const FIRST: Record<number, OrderSpec[]> = {
   // Tiệm Bánh Sớm — 5 đơn
   0: [
     { items: ['bake-4'] },
@@ -40,4 +42,93 @@ export const SHIFTS: Record<ShopId, OrderSpec[]> = {
     { items: ['flower-4', 'ribbon-2'] },
     { items: ['flower-6'], vip: true },
   ],
+  // Quán Cà Phê Mưa
+  3: [
+    { items: ['coffee-3'] },
+    { items: ['coffee-4'] },
+    { items: ['cookie-2', 'coffee-3'] },
+    { items: ['coffee-5'] },
+    { items: ['coffee-4', 'cookie-2'] },
+    { items: ['coffee-5', 'cookie-3'], vip: true },
+    { items: ['coffee-4', 'coffee-3'] },
+    { items: ['coffee-6'], vip: true },
+  ],
+  // Quầy Bếp Đèn Lồng — nhiều đơn đôi
+  4: [
+    { items: ['feast-3'] },
+    { items: ['feast-3', 'lamp-2'] },
+    { items: ['feast-4', 'feast-3'] },
+    { items: ['feast-4', 'lamp-2'] },
+    { items: ['feast-5'] },
+    { items: ['feast-4', 'feast-4'] },
+    { items: ['feast-5', 'lamp-3'], vip: true },
+    { items: ['feast-4', 'lamp-2'] },
+    { items: ['feast-5', 'feast-3'], vip: true },
+  ],
+  // Xưởng Gốm Sứ
+  5: [
+    { items: ['clay-4'] },
+    { items: ['clay-3', 'brush-2'] },
+    { items: ['clay-5'] },
+    { items: ['clay-4', 'brush-2'] },
+    { items: ['clay-5'] },
+    { items: ['brush-3', 'clay-4'] },
+    { items: ['clay-6'], vip: true },
+    { items: ['clay-4', 'clay-3'] },
+    { items: ['clay-5', 'brush-3'], vip: true },
+  ],
+  // Quầy Kem Biển
+  6: [
+    { items: ['ice-4'] },
+    { items: ['ice-3', 'card-2'] },
+    { items: ['ice-5'] },
+    { items: ['ice-4', 'card-2'] },
+    { items: ['ice-5', 'ice-3'] },
+    { items: ['ice-4', 'card-3'] },
+    { items: ['ice-6'], vip: true },
+    { items: ['ice-5'] },
+    { items: ['ice-5', 'card-3'], vip: true },
+  ],
+  // Sạp Vỏ Ốc
+  7: [
+    { items: ['shell-4'] },
+    { items: ['shell-3', 'pearl-3'] },
+    { items: ['shell-5'] },
+    { items: ['shell-3', 'shell-3'] },
+    { items: ['shell-4', 'pearl-3'] },
+    { items: ['shell-5'] },
+    { items: ['shell-6'], vip: true },
+    { items: ['shell-4', 'pearl-3'] },
+    { items: ['shell-5', 'shell-3'], vip: true },
+  ],
+  // Nhà Kính Mây
+  8: [
+    { items: ['cloud-4'] },
+    { items: ['cloud-3', 'wing-2'] },
+    { items: ['cloud-5'] },
+    { items: ['cloud-4', 'wing-3'] },
+    { items: ['cloud-5', 'cloud-3'] },
+    { items: ['cloud-6'], vip: true },
+    { items: ['cloud-4', 'wing-2'] },
+    { items: ['cloud-5', 'wing-3'], vip: true },
+    { items: ['cloud-5'] },
+    { items: ['cloud-6'], vip: true },
+  ],
 };
+
+const NIGHT_ORDERS = 6;
+
+/** đơn VIP của một đêm, lấy từ ba chuỗi đang mở; cùng đêm thì cùng đơn */
+function nightOrders(night: number): OrderSpec[] {
+  const r = rng(night * 977 + 13);
+  const mains = nightShops(night).map((s) => s.main);
+  const pick = (k: number, level: number): ItemKey => `${mains[(k + night) % 3]}-${level}`;
+  return [
+    [pick(0, 4)], [pick(1, 3), pick(2, 4)], [pick(2, 5)], [pick(0, 4)], [pick(1, 3), pick(0, 3)], [pick(1, 5)],
+  ].slice(0, NIGHT_ORDERS).map((items, i) => ({ items: i % 2 && r() < 0.5 ? [...items].reverse() : items, vip: true }));
+}
+
+/** kịch bản đơn của một ca */
+export const shiftOrders = (shop: ShopId, night = 0): OrderSpec[] => (shop === ENDLESS ? nightOrders(night) : FIRST[shop]);
+/** mọi món từng được gọi ở một tiệm (để ghi bù Sổ Tay) */
+export const shopOrderItems = (shop: ShopId): ItemKey[] => (shop < SHOPS.length ? FIRST[shop].flatMap((o) => o.items) : []);

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { IconGear, IconBag, IconGlobe, IconHelp, IconMap, IconPlay, IconSound } from '../components/Icons';
 import { audio } from '../game/audio';
-import { itemKey, SHOPS } from '../game/mergeChains';
+import { ENDLESS, itemKey, shopKey, SHOPS } from '../game/mergeChains';
 import type { ShopId } from '../game/mergeTypes';
 import type { SaveData } from '../game/types';
 import { giftState } from '../game/ads';
@@ -23,7 +23,7 @@ function Diorama({ shop, accessory }: { shop: ShopId; accessory: SaveData['equip
   useEffect(() => {
     const cv = ref.current!;
     const g = cv.getContext('2d')!;
-    const { main, side } = SHOPS[shop];
+    const { main, side } = SHOPS[shop === ENDLESS ? 4 : shop];
     const goods = [1, 2, 3, 4, 5, 6].map((n) => itemKey(main, n)).concat([1, 2, 3, 4].map((n) => itemKey(side, n)));
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     let raf = 0;
@@ -177,7 +177,7 @@ export function TitleScreen({ save, onPlay, onMap, onSound, onShop, onLanguage, 
             onPlay();
           }}
         >
-          <IconPlay /> {started ? t('title.continue', { name: t(`floor.${SHOPS[shop].key}`) }) : t('title.play')}
+          <IconPlay /> {started ? t('title.continue', { name: t(`floor.${shopKey(shop)}`) }) : t('title.play')}
         </button>
         <div className="title-links">
           <button className="btn3d shop-btn" onClick={onShop}>

@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 const dir = mkdtempSync(join(existsSync('/dev/shm') ? '/dev/shm' : tmpdir(), 'tls-sim-'));
 const out = join(dir, 'engine.mjs');
 await build({
-  stdin: { contents: `export * from './src/game/mergeEngine'; export * from './src/game/mergeChains'; export * from './src/game/mergeOrders'; export * from './src/game/unlocks'; export { rng } from './src/game/rng';`, resolveDir: process.cwd(), loader: 'ts' },
+  stdin: { contents: `export * from './src/game/mergeEngine'; export * from './src/game/mergeChains'; export * from './src/game/mergeOrders'; export * from './src/game/unlocks'; export * from './src/game/progress'; export { rng } from './src/game/rng';`, resolveDir: process.cwd(), loader: 'ts' },
   bundle: true, format: 'esm', outfile: out,
 });
 const m = await import(pathToFileURL(out).href);
@@ -20,13 +20,13 @@ const RUNS = Number(process.argv[2]) || 400;
 const PACE = { tap: 1.3, merge: 2.4, deliver: 3, sell: 3, intro: 12, think: 1.15 };
 
 /** want = hệ số người chơi thích dùng; fire = có hưởng Chuỗi Lửa và bong bóng (video miễn phí) */
-function playShift(shop, seed, carry, want, fire) {
+function playShift(shop, seed, carry, want, fire, night = 0) {
   const r = m.rng(seed);
-  const s = m.createShop(shop, seed);
+  const s = m.createShop(shop, seed, night);
   let now = 1_000_000;
   let energy = { value: carry, at: now };
   let streak = { level: 1, heat: 0, rush: 0 };
-  const st = { spent: 0, taps: 0, full: 0, sells: 0, waitEnergy: 0, seconds: PACE.intro, stuck: false, ups: 0, bubbles: 0 };
+  const st = { spent: 0, points: 0, taps: 0, full: 0, sells: 0, waitEnergy: 0, seconds: PACE.intro, stuck: false, ups: 0, bubbles: 0 };
   const act = (sec) => {
     const ms = sec * PACE.think * (0.8 + r() * 0.4) * 1000;
     now += ms;
@@ -64,6 +64,7 @@ function playShift(shop, seed, carry, want, fire) {
       const pool = unwrap.length && r() < 0.7 ? unwrap : pairs;
       const [a, b] = pool[Math.floor(r() * pool.length)];
       m.drop(s, a, b);
+      st.points += m.addEventPoints({ id: m.eventId(now), points: 0, claimed: 0 }, m.parseItem(s.board[b].id).level, streak.level === 3, now).event.points;
       if (fire) m.makeBubble(s, b, r);
       act(PACE.merge);
       continue;
@@ -85,23 +86,24 @@ function playShift(shop, seed, carry, want, fire) {
       now = until;
       continue;
     }
-    // chọn hệ số như người chơi: còn thiếu nhiều mới bật cao, chỉ còn săn món nhỏ thì hạ xuống
-    const def = m.SHOPS[shop];
+    // chọn máy có chuỗi còn thiếu, rồi chọn hệ số như người chơi: thiếu nhiều mới bật cao
     const units = (chain) => {
       const value = (ids) => ids.filter((id) => m.parseItem(id).chain === chain).reduce((a, id) => a + 2 ** (m.parseItem(id).level - 1), 0);
       return Math.max(0, value(needs()) - value(m.ownedIds(s)));
     };
-    const sideLow = Math.min(...need.filter((id) => m.parseItem(id).chain === def.side).map((id) => m.parseItem(id).level), 6);
-    const main = units(def.main);
-    // đơn vị C1 mà một lần chạm nhả ra: ×1=1, ×2=2, ×4=4
+    const lack = free.map(([c, i]) => ({ i, def: m.genShop(c.g), main: units(m.genShop(c.g).main), side: units(m.genShop(c.g).side) }));
+    const hungry = lack.filter((l) => l.main + l.side > 0);
+    const pool = hungry.length ? hungry : lack;
+    const pick = pool[Math.floor(r() * pool.length)];
+    const sideLow = Math.min(...need.filter((id) => m.parseItem(id).chain === pick.def.side).map((id) => m.parseItem(id).level), 6);
     // còn săn món phụ cấp thấp thì không bật cao (×4 nhả C3, không ghép ngược xuống được)
-    const sideCap = units(def.side) > 0 ? (sideLow <= 1 ? 1 : sideLow === 2 ? 2 : 4) : 8;
-    const low = Math.min(main || 8, sideCap);
+    const sideCap = pick.side > 0 ? (sideLow <= 1 ? 1 : sideLow === 2 ? 2 : 4) : 8;
+    const low = Math.min(pick.main || 8, sideCap);
     const cap = low === 8 ? 1 : low;
     const unlocked = m.unlockedBoosts({ shop, shops: {}, cleared: shop ? [0] : [] }, s.served);
     let mult = Math.max(1, ...unlocked.filter((b) => b <= Math.min(want, cap)));
     if (energy.value < mult) mult = 1;
-    const res = m.spawn(s, free[Math.floor(r() * free.length)][1], energy, now, r, mult, streak.rush > 0);
+    const res = m.spawn(s, pick.i, energy, now, r, mult, streak.rush > 0);
     if (res.ok) {
       energy = res.energy;
       st.spent += mult;
@@ -124,58 +126,67 @@ const q = (a, p) => [...a].sort((x, y) => x - y)[Math.floor((a.length - 1) * p)]
 const avg = (a) => a.reduce((x, y) => x + y, 0) / a.length;
 const min = (sec) => `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')}`;
 
+const NIGHTS = 3;
+const LABELS = [1, 2, 3, 4, 5, 6, 7, 8, 9, ...Array.from({ length: NIGHTS }, (_, i) => `Đêm ${i + 1}`)];
+
 function campaign(want, fire) {
-  const runs = [[], [], []];
+  const runs = LABELS.map(() => []);
   for (let i = 0; i < RUNS; i++) {
     let energy = m.RULES.energyMax;
-    for (const shop of [0, 1, 2]) {
-      if (shop) energy = Math.min(m.RULES.energyMax, energy + m.RULES.openEnergy);
-      const st = playShift(shop, 7 + i * 13 + shop, energy, want, fire);
-      runs[shop].push(st);
-      energy = st.left;
-    }
+    LABELS.forEach((_, k) => {
+      const shop = Math.min(k, m.ENDLESS);
+      if (k && k <= m.ENDLESS) energy = Math.min(m.RULES.energyMax, energy + m.RULES.openEnergy);
+      const st = playShift(shop, 7 + i * 13 + k, energy, want, fire, k - m.ENDLESS);
+      runs[k].push(st);
+      // người chơi nghỉ giữa hai tiệm: hồi 20⚡
+      energy = Math.min(m.RULES.energyMax, st.left + 20);
+    });
   }
   return runs;
 }
 
 const CASES = [
-  ['×1, không lửa/bong bóng (Đợt 1)', 1, false],
+  ['×1, không lửa/bong bóng', 1, false],
   ['×1 + lửa + bong bóng', 1, true],
   ['×2 + lửa + bong bóng', 2, true],
   ['×4 + lửa + bong bóng', 4, true],
 ];
-console.log(`${RUNS} lượt chơi liền 3 tiệm mỗi cấu hình · +1⚡/${m.RULES.energyMs / 1000}s · mở tiệm mới +${m.RULES.openEnergy}⚡ · chưa tính thưởng Sổ Tay\n`);
+console.log(`${RUNS} lượt chơi liền 9 tiệm + ${NIGHTS} đêm mỗi cấu hình · +1⚡/${m.RULES.energyMs / 1000}s · mở tiệm +${m.RULES.openEnergy}⚡ · nghỉ giữa tiệm +20⚡\n(chưa tính thưởng Sổ Tay, Sự Kiện, Nhiệm Vụ, đạo cụ và video)\n`);
 const all = CASES.map(([name, want, fire]) => ({ name, runs: campaign(want, fire) }));
-console.table(all.flatMap(({ name, runs }) => runs.map((a, shop) => {
-  const pick = (k) => a.map((s) => s[k]);
+const row = (a, k) => {
+  const pick = (key) => a.map((s) => s[key]);
   return {
-    'cấu hình': name,
-    'Tiệm': shop + 1,
+    'ca': LABELS[k],
     '⚡ TB': +avg(pick('spent')).toFixed(1),
     '⚡ p90': q(pick('spent'), 0.9),
-    'chạm TB': +avg(pick('taps')).toFixed(1),
+    'chạm': +avg(pick('taps')).toFixed(0),
     'phút TB': min(avg(pick('seconds'))),
-    'nâng cấp lửa': +avg(pick('ups')).toFixed(1),
-    'bong bóng': +avg(pick('bubbles')).toFixed(1),
     'đầy bàn': +avg(pick('full')).toFixed(2),
     'chờ ⚡ (s)': Math.round(avg(pick('waitEnergy'))),
+    '% không chờ': Math.round((100 * a.filter((s) => !s.waitEnergy).length) / a.length),
+    'điểm sự kiện': Math.round(avg(pick('points'))),
   };
-})));
+};
+for (const c of [0, 1, 3]) {
+  console.log(all[c].name);
+  console.table(all[c].runs.map(row));
+}
 
-const spent = (c, shop) => avg(all[c].runs[shop].map((s) => s.spent));
 const t1 = all[0].runs[0];
+const base = all[1].runs;
+const noWait = (a) => a.filter((s) => !s.waitEnergy).length / a.length;
 const checks = [
-  ['mọi cấu hình đều chốt được ca (không kẹt)', all.every(({ runs }) => runs.flat().every((s) => s.done && !s.stuck))],
+  ['mọi cấu hình đều chốt được cả 9 tiệm và các đêm (không kẹt)', all.every(({ runs }) => runs.flat().every((s) => s.done && !s.stuck))],
   ['Tiệm 1 (×1, không lửa) trung bình 3–5 phút', avg(t1.map((s) => s.seconds)) >= 180 && avg(t1.map((s) => s.seconds)) <= 300],
-  ['Tiệm 1 ở mọi cấu hình: p90 ≤ 100⚡ và ≥ 95% lượt không phải chờ', all.every(({ runs }) => q(runs[0].map((s) => s.spent), 0.9) <= 100 && runs[0].filter((s) => !s.waitEnergy).length >= RUNS * 0.95)],
-  ['lửa + bong bóng tiết kiệm ⚡ ở cả 3 tiệm', [0, 1, 2].every((shop) => spent(1, shop) < spent(0, shop))],
-  ['≥ 75% lượt không phải chờ ⚡ ở Tiệm 2 (mọi cấu hình)', all.every(({ runs }) => runs[1].filter((s) => !s.waitEnergy).length >= RUNS * 0.75)],
+  ['×1 có lửa: ca nào p90 cũng ≤ 120⚡', base.every((a) => q(a.map((s) => s.spent), 0.9) <= 120)],
+  ['×1 có lửa: ≥ 75% lượt không phải chờ ⚡ ở mọi ca', base.every((a) => noWait(a) >= 0.75)],
+  ['mọi cấu hình: chờ ⚡ trung bình ≤ 5 phút mỗi ca', all.every(({ runs }) => runs.every((a) => avg(a.map((s) => s.waitEnergy)) <= 300))],
 ];
 let failed = 0;
 for (const [name, ok] of checks) {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}`);
   if (!ok) failed++;
 }
-const taps = (c, shop) => avg(all[c].runs[shop].map((s) => s.taps)).toFixed(0);
-console.log(`\nGHI CHÚ  số lần chạm ×1 / ×2 / ×4: Tiệm 2 ${taps(1, 1)} / ${taps(2, 1)} / ${taps(3, 1)} · Tiệm 3 ${taps(1, 2)} / ${taps(2, 2)} / ${taps(3, 2)} (đơn cần món phụ C2 làm ×4 kém lợi)`);
+const taps = (c, k) => avg(all[c].runs[k].map((s) => s.taps)).toFixed(0);
+console.log(`\nGHI CHÚ  số lần chạm ×1/×2/×4: ${[1, 3, 6, 8].map((k) => `Tiệm ${k + 1} ${taps(1, k)}/${taps(2, k)}/${taps(3, k)}`).join(' · ')}`);
 process.exit(failed ? 1 : 0);

@@ -1,24 +1,52 @@
-// Ba tiệm của Tòa 1 · Phố Nắng Mai: chuỗi món, Máy Sinh Đồ và luật số.
+// Chín tiệm của 3 tòa + Phố Đêm: chuỗi món, Máy Sinh Đồ và luật số.
 import type { ChainId, GenId, ItemKey, ShopId } from './mergeTypes';
 
-export const CHAIN_MAX: Record<ChainId, number> = { bake: 6, candy: 4, tea: 6, book: 4, flower: 6, ribbon: 4 };
+/** chuỗi chính 6 cấp, chuỗi phụ 4 cấp */
+export const CHAIN_MAX: Record<ChainId, number> = {
+  bake: 6, candy: 4, tea: 6, book: 4, flower: 6, ribbon: 4,
+  coffee: 6, cookie: 4, feast: 6, lamp: 4, clay: 6, brush: 4,
+  ice: 6, card: 4, shell: 6, pearl: 4, cloud: 6, wing: 4,
+};
+
+export type ShopKey = 'bakery' | 'grocery' | 'attic' | 'drinkbar' | 'snacks' | 'rooftop' | 'beach' | 'workshop' | 'keepsake' | 'night';
 
 export interface ShopDef {
   id: ShopId;
   /** khóa i18n floor.* */
-  key: 'bakery' | 'grocery' | 'attic';
+  key: ShopKey;
   main: ChainId;
   side: ChainId;
   gens: GenId[];
   /** vàng thưởng khi chốt ca lần đầu */
   bonus: number;
+  /** tỉ lệ văng bong bóng riêng của tiệm */
+  bubbleRate?: number;
 }
 
 export const SHOPS: ShopDef[] = [
   { id: 0, key: 'bakery', main: 'bake', side: 'candy', gens: ['oven', 'flourbin'], bonus: 80 },
   { id: 1, key: 'grocery', main: 'tea', side: 'book', gens: ['kettle', 'bookcart'], bonus: 120 },
   { id: 2, key: 'attic', main: 'flower', side: 'ribbon', gens: ['seedcart', 'kiln'], bonus: 180 },
+  { id: 3, key: 'drinkbar', main: 'coffee', side: 'cookie', gens: ['roaster', 'cookiejar'], bonus: 240 },
+  { id: 4, key: 'snacks', main: 'feast', side: 'lamp', gens: ['steamer', 'lampdesk'], bonus: 300 },
+  { id: 5, key: 'rooftop', main: 'clay', side: 'brush', gens: ['wheel', 'paintbox'], bonus: 380 },
+  { id: 6, key: 'beach', main: 'ice', side: 'card', gens: ['icecart', 'postbox'], bonus: 450 },
+  { id: 7, key: 'workshop', main: 'shell', side: 'pearl', gens: ['tidepail', 'oyster'], bonus: 540, bubbleRate: 0.28 },
+  { id: 8, key: 'keepsake', main: 'cloud', side: 'wing', gens: ['cloudpot', 'cocoon'], bonus: 700 },
 ];
+
+export const ENDLESS: ShopId = 9;
+export const NIGHT_BONUS = 250;
+
+/** Phố Đêm: mỗi đêm ba tiệm ở ba tòa khác nhau cùng mở, mỗi tiệm góp một máy */
+export const nightShops = (night: number) => [night % 3, 3 + ((night + 1) % 3), 6 + ((night + 2) % 3)].map((i) => SHOPS[i]);
+
+/** Máy Sinh Đồ thuộc tiệm nào thì nhả chuỗi của tiệm đó */
+export const genShop = (g: GenId) => SHOPS.find((s) => s.gens.includes(g))!;
+
+export const shopKey = (id: ShopId): ShopKey => (id === ENDLESS ? 'night' : SHOPS[id].key);
+/** tòa 0..2 (Phố Đêm dùng tông đèn lồng) */
+export const buildingOf = (id: ShopId) => (id === ENDLESS ? 1 : Math.floor(id / 3));
 
 export const RULES = {
   energyMax: 100,

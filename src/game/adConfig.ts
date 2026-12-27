@@ -31,6 +31,8 @@ export const AD_RULES = {
   minLevelsBetween: 2,
   minSecondsBetween: 90,
   dailyGifts: 5,
+  /** số lượt video nạp ⚡ mỗi ngày */
+  dailyRefills: 8,
   giftCoins: 60,
   giftCooldownSeconds: 30,
   demoRewardedSeconds: 5,

@@ -6,10 +6,17 @@ export const ROWS = 8;
 export const CELLS = COLS * ROWS;
 export const BAG_SIZE = 4;
 
-export type ChainId = 'bake' | 'candy' | 'tea' | 'book' | 'flower' | 'ribbon';
+export type ChainId =
+  | 'bake' | 'candy' | 'tea' | 'book' | 'flower' | 'ribbon'
+  | 'coffee' | 'cookie' | 'feast' | 'lamp' | 'clay' | 'brush'
+  | 'ice' | 'card' | 'shell' | 'pearl' | 'cloud' | 'wing';
 export type ItemKey = `${ChainId}-${number}`;
-export type GenId = 'oven' | 'flourbin' | 'kettle' | 'bookcart' | 'seedcart' | 'kiln';
-export type ShopId = 0 | 1 | 2;
+export type GenId =
+  | 'oven' | 'flourbin' | 'kettle' | 'bookcart' | 'seedcart' | 'kiln'
+  | 'roaster' | 'cookiejar' | 'steamer' | 'lampdesk' | 'wheel' | 'paintbox'
+  | 'icecart' | 'postbox' | 'tidepail' | 'oyster' | 'cloudpot' | 'cocoon';
+/** 0–8: chín tiệm; 9: Phố Đêm Vô Tận */
+export type ShopId = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 
 /** món thường */
 export interface ItemCell {
@@ -52,6 +59,30 @@ export interface Album {
   claimed: ItemKey[];
 }
 
+/** đạo cụ chiến thuật */
+export type ToolId = 'star' | 'split';
+export type Tools = Record<ToolId, number>;
+
+/** Thanh Mốc Sự Kiện Mini: `id` = số chu kỳ, `claimed` = số mốc đã trao */
+export interface EventState {
+  id: number;
+  points: number;
+  claimed: number;
+}
+
+export type QuestKind = 'merge' | 'serve' | 'unwrap' | 'spawn';
+export interface Quest {
+  kind: QuestKind;
+  goal: number;
+  done: number;
+}
+export interface Daily {
+  date: string;
+  quests: Quest[];
+  /** đã mở Rương Bất Ngờ */
+  opened: boolean;
+}
+
 export interface Order {
   /** thứ tự trong ca (0..n-1) */
   n: number;
@@ -80,6 +111,8 @@ export interface ShopState {
   /** chuỗi lửa cao nhất và số lần được nâng cấp miễn phí trong ca */
   bestStreak?: number;
   feverUps?: number;
+  /** Phố Đêm: đêm thứ mấy (quyết định Máy Sinh Đồ và đơn) */
+  night?: number;
 }
 
 export interface Energy {

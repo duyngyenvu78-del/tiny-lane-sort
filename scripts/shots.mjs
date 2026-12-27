@@ -1,4 +1,5 @@
 // Soát màn Merge-2 bằng Chrome có sẵn (cần `npm run build` trước). Dùng: node scripts/shots.mjs [thư_mục_ảnh]
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { assert, run, sleep } from './cdp.mjs';
 
 const OUT = process.argv[2] ?? '/dev/shm/tls-shots';
@@ -35,12 +36,12 @@ await run(OUT, async ({ base, send, evaluate, waitFor, tap, click, shot, step, r
   /** thẻ khách, nút, bàn đều nằm trọn trong khung, ô đủ to để chạm */
   const layout = async () => {
     const out = await evaluate(`(()=>{const out=[];const f=document.querySelector('.frame').getBoundingClientRect();
-      for(const el of document.querySelectorAll('.topbar>:not(.fever),.order,.strip,.navrow button,.boardwrap')){const b=el.getBoundingClientRect();
+      for(const el of document.querySelectorAll('.topbar>:not(.fever),.progress-row>*,.order,.strip,.navrow button,.boardwrap')){const b=el.getBoundingClientRect();
         if(b.left<f.left-1||b.right>f.right+1||b.top<-1||b.bottom>innerHeight+1)out.push('lọt ngoài '+el.className);
         if(!el.matches('.boardwrap,.topbar>*')&&el.scrollWidth>el.clientWidth+2)out.push('tràn ngang '+el.className+' '+el.textContent)}
       const bar=[...document.querySelectorAll('.topbar>:not(.fever)')].map(e=>e.getBoundingClientRect());
       for(let i=1;i<bar.length;i++)if(bar[i-1].right>bar[i].left+0.5)out.push('thanh trên chồng nhau');
-      for(const [a,b] of [['.topbar','.orders'],['.orders','.boardwrap'],['.boardwrap','.dock']]){const A=document.querySelector(a).getBoundingClientRect(),B=document.querySelector(b).getBoundingClientRect();
+      for(const [a,b] of [['.topbar','.progress-row'],['.progress-row','.orders'],['.topbar','.orders'],['.orders','.boardwrap'],['.boardwrap','.dock']]){const A=document.querySelector(a).getBoundingClientRect(),B=document.querySelector(b).getBoundingClientRect();
         if(Math.min(A.right,B.right)-Math.max(A.left,B.left)>1&&Math.min(A.bottom,B.bottom)-Math.max(A.top,B.top)>1)out.push('chồng lấn '+a+'/'+b)}
       return out})()`);
     assert(!out.length, out.slice(0, 4).join(' | '));
@@ -335,15 +336,15 @@ await run(OUT, async ({ base, send, evaluate, waitFor, tap, click, shot, step, r
     assert(s.coins > before.coins && s.album.claimed.length === 1, JSON.stringify([s.coins - before.coins, s.album.claimed]));
     await shot('390-album');
     await click('.album-tabs button:nth-child(7)');
-    assert(await evaluate(`!!document.querySelector('.album .soon')`), 'trang 7 phải là Sắp mở');
-    await shot('390-album-soon');
+    assert((await count('.album-item')) === 10, 'trang 7 phải đủ 10 món');
+    await shot('390-album-p7');
   });
   await step('bản đồ: Tiệm 1 lên đèn, Tiệm 2 có tiến độ', async () => {
     await open(shop2());
     await click('.title-map');
     await sleep(700);
     const looks = await evaluate(`[...document.querySelectorAll('.facade')].map(e=>e.dataset.look).join()`);
-    assert(looks === 'locked,plain,lit', looks);
+    assert(looks === 'locked,locked,locked,locked,locked,locked,locked,plain,lit' || looks === 'locked,plain,lit,locked,locked,locked,locked,locked,locked', looks);
     await evaluate(`document.querySelector('.floor[data-shop="0"]').scrollIntoView({block:'end'})`);
     await sleep(500);
     await shot('390-map-lit');
@@ -360,6 +361,169 @@ await run(OUT, async ({ base, send, evaluate, waitFor, tap, click, shot, step, r
     await misses();
     assert(!cut.length, cut.join(' · '));
   });
+  // ---------- Đợt 3 ----------
+  const at3 = (shop, more = {}) => ({ ...fresh, tutorialDone: true, coins: 2000, merge: { shop, shops: {}, cleared: Array.from({ length: shop }, (_, i) => i) }, ...more });
+  /** đặt món vào ô trống, trả về chỉ số ô */
+  const put = (...ids) => evaluate(`(()=>{const b=__tls.state.board;return ${JSON.stringify(ids)}.map(id=>{const e=b.findIndex(c=>!c);b[e]={t:'item',id};return e})})()`);
+  const dragTool = async (tool, cell) => {
+    const a = await evaluate(`(()=>{const b=document.querySelector('.tool-${tool}').getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}})()`);
+    const z = await spot(cell);
+    await mouse('mousePressed', a);
+    for (let i = 1; i <= 6; i++) await mouse('mouseMoved', { x: a.x + ((z.x - a.x) * i) / 6, y: a.y + ((z.y - a.y) * i) / 6 });
+    await mouse('mouseReleased', z);
+    await sleep(350);
+  };
+  for (const [shop, name] of [[3, 'shop4-cafe'], [5, 'shop6-pottery'], [6, 'shop7-icecream'], [8, 'shop9-greenhouse']]) {
+    await step(`Tiệm ${shop + 1}: sinh đúng chuỗi, đủ hình`, async () => {
+      await open(at3(shop));
+      await play();
+      const made = [];
+      for (let i = 0; i < 4; i++) made.push(await produce());
+      assert(made.every(Boolean), made.join());
+      // bày thêm cả hai chuỗi của tiệm để soát hình
+      const chains = [...new Set(made.map((id) => id.split('-')[0]))];
+      await evaluate(`(()=>{const b=__tls.state.board;const ids=[];for(const c of ${JSON.stringify(chains)})for(let l=1;l<=6;l++)ids.push(c+'-'+l);
+        for(const id of ids){if(!['coffee','clay','ice','cloud','cookie','brush','card','wing'].includes(id.split('-')[0])||(['cookie','brush','card','wing'].includes(id.split('-')[0])&&+id.split('-')[1]>4))continue;const e=b.findIndex(c=>!c);if(e>=0)b[e]={t:'item',id}}})()`);
+      await sleep(500);
+      await shot(`390-${name}`);
+      return `${await layout()} · ${made.join(' ')}`;
+    });
+  }
+  await step('Kéo Tách Đôi và Sao Hợp Nhất: kéo thả, trừ đúng số', async () => {
+    await open(at3(5, { tools: { star: 1, split: 1 }, toolGifts: [2, 5] }));
+    await play();
+    const [a] = await put('clay-3');
+    await dragTool('split', a);
+    let s = await saved();
+    assert(s.tools.split === 0 && (await cells(`c?.id==='clay-2'`)).length >= 2, 'tách hỏng ' + JSON.stringify(s.tools));
+    const [b] = await put('clay-5');
+    await dragTool('star', b);
+    s = await saved();
+    assert(s.tools.star === 0 && (await evaluate(`__tls.state.board[${b}].id`)) === 'clay-6', 'sao hỏng ' + JSON.stringify(s.tools));
+    await shot('390-tools');
+  });
+  await step('quà đạo cụ một lần khi tới Tiệm 6', async () => {
+    await open(at3(5));
+    await play();
+    const s = await saved();
+    assert(s.tools.star === 1 && s.tools.split === 1, JSON.stringify(s.tools));
+  });
+  await step('sự kiện: ghép cộng điểm, đạt mốc nhận ⚡', async () => {
+    await open(at3(1));
+    await play();
+    await evaluate(`(()=>{const s=JSON.parse(localStorage.getItem('tls.save'));return s.event})()`);
+    const before = (await saved()).event;
+    const [a, b] = await put('tea-4', 'tea-4');
+    await tapCell(a);
+    await tapCell(b);
+    await sleep(400);
+    const s = await saved();
+    assert(s.event.points >= before.points + 8, `${before.points} -> ${s.event.points}`);
+    return `+${s.event.points - before.points} điểm`;
+  });
+  await step('Nhiệm Vụ Ngày: chấm đỏ, mở Rương Bất Ngờ một lần', async () => {
+    await evaluate(`(()=>{const s=JSON.parse(localStorage.getItem('tls.save'));for(const q of s.daily.quests)q.done=q.goal;localStorage.setItem('tls.save',JSON.stringify(s))})()`);
+    const save = await saved();
+    await open(save);
+    await play();
+    assert((await count('.quest-btn .new-dot')) === 1, 'không có chấm đỏ');
+    await click('.quest-btn');
+    await waitFor(`document.querySelector('.quests')`);
+    await sleep(500);
+    await shot('390-quests');
+    const before = await saved();
+    await click('.chest-btn');
+    const s = await saved();
+    assert(s.daily.opened && JSON.stringify([s.coins, s.energy.value, s.tools]) !== JSON.stringify([before.coins, before.energy.value, before.tools]), 'rương rỗng');
+    assert(await evaluate(`document.querySelector('.chest-btn').disabled`), 'mở được lần hai');
+  });
+  await step('cửa hàng: mua mặt bàn đá, ô kho 6, đạo cụ', async () => {
+    await open(at3(3, { coins: 3000 }));
+    await click('.title-map');
+    await click('.map-tools .shop-btn');
+    await sleep(400);
+    await click('.shop-tabs button:nth-child(3)');
+    await sleep(400);
+    await shot('390-shop-tools');
+    const buy = async (id) => evaluate(`(()=>{const el=document.querySelector('[data-item="${id}"] .btn-primary, [data-item="${id}"] button');el?.scrollIntoView({block:'center'});el?.click();return !!el})()`);
+    for (const id of ['skin.marble', 'bag.6', 'tool.star']) {
+      assert(await buy(id), 'không thấy ' + id);
+      await sleep(350);
+    }
+    const s = await saved();
+    assert(s.boardSkin === 'marble' && s.bagSlots === 6 && s.tools.star === 1, JSON.stringify([s.boardSkin, s.bagSlots, s.tools, s.coins]));
+    await shot('390-shop-tools-bought');
+  });
+  await step('mặt bàn đã mua + kho 6 ô vào ván', async () => {
+    const save = await saved();
+    await open(save);
+    await play();
+    assert((await evaluate('__tls.state.bag.length')) === 6, 'kho chưa nới');
+    await shot('390-skin-marble');
+    await open({ ...save, boardSkin: 'terrazzo' });
+    await play();
+    await shot('390-skin-terrazzo');
+    return await layout();
+  });
+  await step('Phố Đêm Vô Tận: mở sau Tiệm 9, chốt ca sang đêm kế', async () => {
+    await open(at3(9));
+    await play();
+    assert((await evaluate('__tls.state.shop')) === 9, 'không vào Phố Đêm');
+    await shot('390-night');
+    await evaluate(`(()=>{const s=__tls.state;s.orders=[s.orders[0]];s.called=6;s.served=5;const b=s.board;for(const id of s.orders[0].items){const e=b.findIndex(c=>!c);b[e]={t:'item',id}}})()`);
+    await waitFor(`document.querySelector('.order-ready')`);
+    await click('.order-ready');
+    await waitFor(`document.querySelector('.receipt-claim')`);
+    await click('.receipt-claim');
+    await waitFor(`window.__tls?.state.night === 1`);
+    return `đêm ${1 + (await evaluate('__tls.state.night'))}`;
+  });
+  await step('bản đồ 3 tòa + Phố Đêm', async () => {
+    await open(at3(6));
+    await click('.title-map');
+    await sleep(700);
+    assert((await count('.facade')) === 9 && (await count('.night-card:disabled')) === 1, 'bản đồ thiếu');
+    await shot('390-map-wave3');
+    await evaluate(`document.querySelector('.night-card').scrollIntoView({block:'end'})`);
+    await sleep(400);
+    await shot('390-map-wave3-end');
+  });
+  await step('Tiệm 7 · iPad 768x1024', async () => {
+    await open(at3(6, { tools: { star: 2, split: 1 }, toolGifts: [2, 5] }), 768, 1024);
+    await play();
+    for (let i = 0; i < 4; i++) await produce();
+    await shot('768-shop7');
+    return await layout();
+  });
+  await step('Tiệm 4 · 375x667 có đạo cụ và chuỗi lửa', async () => {
+    await open(at3(3, { tools: { star: 2, split: 1 }, toolGifts: [2, 5], streak: { level: 3, heat: 70000, rush: 3 } }), 375, 667);
+    await play();
+    await shot('375-shop4');
+    return await layout();
+  });
+  await step('sprite thật thay hình Canvas khi khai trong manifest', async () => {
+    const dir = 'dist/assets/sprites';
+    const manifest = readFileSync(`${dir}/manifest.json`, 'utf8');
+    try {
+      // ảnh thử: một ô đỏ thuần do chính Chrome nén
+      await open(at3(0));
+      const data = await evaluate(`(()=>{const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');g.fillStyle='#ff0000';g.fillRect(0,0,256,256);return c.toDataURL('image/webp').split(',')[1]})()`);
+      writeFileSync(`${dir}/bake-1.webp`, Buffer.from(data, 'base64'));
+      writeFileSync(`${dir}/manifest.json`, JSON.stringify({ version: 1, items: { 'bake-1': 'bake-1.webp' }, rooms: {} }));
+      await open(at3(0));
+      await play();
+      const [cell] = await put('bake-1');
+      await sleep(600);
+      const p = await spot(cell);
+      const r = await send('Page.captureScreenshot', { format: 'png', clip: { x: p.x - 1, y: p.y - 1, width: 2, height: 2, scale: 1 } });
+      const rgb = await evaluate(`new Promise(res=>{const i=new Image();i.onload=()=>{const c=document.createElement('canvas');c.width=i.width;c.height=i.height;const g=c.getContext('2d');g.drawImage(i,0,0);res([...g.getImageData(1,1,1,1).data].slice(0,3))};i.src='data:image/png;base64,${r.data}'})`);
+      assert(rgb[0] > 220 && rgb[1] < 40 && rgb[2] < 40, 'không dùng ảnh: ' + rgb);
+    } finally {
+      writeFileSync(`${dir}/manifest.json`, manifest);
+      rmSync(`${dir}/bake-1.webp`, { force: true });
+    }
+  });
+
   await step('favicon mới', async () => {
     await resize(390, 390);
     await send('Page.navigate', { url: `${base}icon.svg` });

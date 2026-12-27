@@ -1,6 +1,6 @@
 // Luật chơi Merge-2. Mọi hàm sửa thẳng ShopState truyền vào; không đụng DOM.
-import { CHAIN_MAX, isItemKey, itemKey, nextItem, orderValue, parseItem, RULES, sellValue, SHOPS } from './mergeChains';
-import { ACTIVE_ORDERS, SHIFTS } from './mergeOrders';
+import { CHAIN_MAX, ENDLESS, genShop, isItemKey, itemKey, nextItem, nightShops, orderValue, parseItem, RULES, sellValue, SHOPS } from './mergeChains';
+import { ACTIVE_ORDERS, shiftOrders } from './mergeOrders';
 import { BAG_SIZE, CELLS, COLS, ROWS, type Album, type Boost, type Cell, type Energy, type GenCell, type ItemKey, type Order, type ShopId, type ShopState, type Streak } from './mergeTypes';
 import { rng, shuffle } from './rng';
 import type { MascotId } from './types';
@@ -13,8 +13,10 @@ export const row = (i: number) => Math.floor(i / COLS);
 /** bóng dưới giấy gói: càng xa giữa bàn cấp càng cao (số = cấp, s = chuỗi phụ) */
 const WRAP_PLAN = ['2', '2', '2s', '2', '2', '2s', '2', '2', '2s', '2', '2', '2s', '2', '3', '3', '3s', '3', '3', '4', '4', '5'];
 
-export function createShop(shop: ShopId, seed = Date.now()): ShopState {
-  const def = SHOPS[shop];
+export function createShop(shop: ShopId, seed = Date.now(), night = 0): ShopState {
+  // Phố Đêm: ba máy của ba tiệm; tiệm thường: hai máy của chính nó
+  const homes = shop === ENDLESS ? nightShops(night) : [SHOPS[shop]];
+  const gens = shop === ENDLESS ? homes.map((h) => h.gens[0]) : homes[0].gens;
   const r = rng(seed);
   const board: Cell[] = Array.from({ length: CELLS }, () => null);
   // khoảng cách tới giữa bàn, xáo nhẹ để viền giấy không thẳng hàng
@@ -25,14 +27,16 @@ export function createShop(shop: ShopId, seed = Date.now()): ShopState {
     .reverse();
   far.forEach(({ i }, k) => {
     const plan = WRAP_PLAN[k];
-    board[i] = { t: 'wrap', id: itemKey(plan.endsWith('s') ? def.side : def.main, parseInt(plan, 10)) };
+    const home = homes[k % homes.length];
+    board[i] = { t: 'wrap', id: itemKey(plan.endsWith('s') ? home.side : home.main, parseInt(plan, 10)) };
   });
   const free = () => board.map((c, i) => [c, i] as const).filter(([c]) => !c).map(([, i]) => i);
   const center = free().sort((a, b) => Math.hypot(col(a) - 3, row(a) - 3.5) - Math.hypot(col(b) - 3, row(b) - 3.5));
-  def.gens.forEach((g, k) => (board[center[k]] = { t: 'gen', g, uses: 0, until: 0 }));
+  gens.forEach((g, k) => (board[center[k]] = { t: 'gen', g, uses: 0, until: 0 }));
   // vài món mồi để cú ghép đầu tiên có ngay
-  for (let k = 0; k < 4; k++) board[center[def.gens.length + k]] = { t: 'item', id: itemKey(def.main, 1) };
+  for (let k = 0; k < 4; k++) board[center[gens.length + k]] = { t: 'item', id: itemKey(homes[Math.floor(k / 2) % homes.length].main, 1) };
   const s: ShopState = { shop, board, bag: Array(BAG_SIZE).fill(null), orders: [], called: 0, served: 0, goods: 0, tips: 0, claimed: false, bestStreak: 1, feverUps: 0 };
+  if (shop === ENDLESS) s.night = night;
   callOrders(s);
   return s;
 }
@@ -43,14 +47,14 @@ export function restartShift(s: ShopState) {
   callOrders(s);
 }
 
-export const orderCount = (shop: ShopId) => SHIFTS[shop].length;
+export const orderCount = (shop: ShopId) => shiftOrders(shop).length;
 export const shiftDone = (s: ShopState) => s.served >= orderCount(s.shop);
 
 /** thời gian thanh tiền bo: món càng lớn càng được nhiều thời gian */
 const tipTime = (items: ItemKey[]) => 45_000 + items.reduce((a, id) => a + 2 ** parseItem(id).level * 4_000, 0);
 
 export function callOrders(s: ShopState) {
-  const list = SHIFTS[s.shop];
+  const list = shiftOrders(s.shop, s.night);
   while (s.orders.length < ACTIVE_ORDERS[s.shop] && s.called < list.length) {
     const spec = list[s.called];
     const busy = new Set(s.orders.map((o) => o.mascot));
@@ -116,7 +120,7 @@ export function spawn(s: ShopState, genAt: number, energy: Energy, now: number, 
   if (genResting(gen, now)) return { ok: false, reason: 'rest' };
   const e = energyNow(energy, now);
   if (e.value < mult) return { ok: false, reason: 'energy' };
-  const def = SHOPS[s.shop];
+  const def = genShop(gen.g);
   const chain = r() < RULES.sideRate ? def.side : def.main;
   const jackpot = mult === 4 && r() < RULES.jackpotRate;
   const rolled = mult === 1 ? (r() < RULES.level2Rate ? 2 : 1) : mult === 2 ? 2 : jackpot ? 4 : 3;
@@ -150,7 +154,7 @@ export function feverTick(f: Streak, ms: number): Streak {
 /** sau cú ghép ra món ≥ C4: may mắn thì văng thêm một bản sao bọc bong bóng */
 export function makeBubble(s: ShopState, from: number, r: () => number = Math.random): number | null {
   const c = s.board[from];
-  if (c?.t !== 'item' || parseItem(c.id).level < 4 || r() >= RULES.bubbleRate) return null;
+  if (c?.t !== 'item' || parseItem(c.id).level < 4 || r() >= (SHOPS[s.shop]?.bubbleRate ?? RULES.bubbleRate)) return null;
   const at = nearestEmpty(s, from);
   if (at !== null) s.board[at] = { t: 'bubble', id: c.id, left: RULES.bubbleMs };
   return at;
@@ -177,6 +181,33 @@ export function openBubble(s: ShopState, at: number): boolean {
 }
 
 export const bubblePrice = (id: ItemKey) => orderValue(id);
+
+// ---------- đạo cụ ----------
+
+export type ToolResult = 'ok' | 'target' | 'full';
+
+/** Sao Hợp Nhất: nâng thẳng một cấp cho món bất kỳ còn lên được */
+export function useStar(s: ShopState, at: number): ToolResult {
+  const c = s.board[at];
+  const up = c?.t === 'item' ? nextItem(c.id) : null;
+  if (!up) return 'target';
+  s.board[at] = { t: 'item', id: up };
+  return 'ok';
+}
+
+/** Kéo Tách Đôi: một món cấp ≥ 2 thành hai món thấp hơn một cấp */
+export function useSplit(s: ShopState, at: number): ToolResult {
+  const c = s.board[at];
+  if (c?.t !== 'item') return 'target';
+  const { chain, level } = parseItem(c.id);
+  if (level < 2) return 'target';
+  const other = nearestEmpty(s, at);
+  if (other === null) return 'full';
+  const id = itemKey(chain, level - 1);
+  s.board[at] = { t: 'item', id };
+  s.board[other] = { t: 'item', id };
+  return 'ok';
+}
 
 // ---------- sổ tay ----------
 
@@ -345,8 +376,9 @@ export function deliver(s: ShopState, n: number): Delivery | null {
 export function validShop(v: unknown, shop: ShopId): v is ShopState {
   const s = v as ShopState;
   if (!s || s.shop !== shop || !Array.isArray(s.board) || s.board.length !== CELLS) return false;
-  if (!Array.isArray(s.bag) || s.bag.length !== BAG_SIZE || !s.bag.every((b) => b === null || isItemKey(b))) return false;
-  const gens = SHOPS[shop].gens;
+  if (!Array.isArray(s.bag) || ![4, 6, 8].includes(s.bag.length) || !s.bag.every((b) => b === null || isItemKey(b))) return false;
+  const gens = shop === ENDLESS ? SHOPS.flatMap((d) => d.gens) : SHOPS[shop].gens;
+  if (shop === ENDLESS && !Number.isFinite(s.night)) return false;
   const cellOk = (c: Cell) =>
     c === null || (c.t === 'gen' ? gens.includes(c.g) : (c.t === 'item' || c.t === 'wrap' || (c.t === 'bubble' && Number.isFinite(c.left))) && isItemKey(c.id));
   if (!s.board.every(cellOk) || !s.board.some((c) => c?.t === 'gen')) return false;

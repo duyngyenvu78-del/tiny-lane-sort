@@ -4,6 +4,7 @@ import { parseItem } from '../game/mergeChains';
 import { canMerge } from '../game/mergeEngine';
 import { RULES } from '../game/mergeChains';
 import { COLS, ROWS, type BubbleCell, type Cell, type ShopState } from '../game/mergeTypes';
+import type { BoardSkin } from '../game/types';
 import { dprCap, lowPower } from './device';
 import { itemIcon } from './itemArt';
 
@@ -14,7 +15,19 @@ export interface BoardView {
   flash: { cells: number[]; until: number };
   /** Giờ Cao Điểm: viền bàn phát sáng */
   rush: boolean;
+  /** tòa 0..2 quyết định tông màu; `skin` là mặt bàn đã chọn */
+  zone: number;
+  skin: BoardSkin;
+  /** ô mà đạo cụ đang cầm dùng được */
+  targets: number[];
 }
+
+/** nền bàn và hai màu ô theo tòa: phố nắng, đêm đèn lồng, biển & nhà kính */
+const ZONES = [
+  { table: '#f3dfc0', cell: '255,252,242', tint: 'rgba(255,190,90,0)' },
+  { table: '#e7bd86', cell: '255,244,214', tint: 'rgba(255,150,40,0.20)' },
+  { table: '#bfe3df', cell: '244,253,252', tint: 'rgba(80,200,200,0.22)' },
+];
 
 export interface BoardEvents {
   onTap(cell: number): void;
@@ -125,6 +138,65 @@ export class MergeBoard {
     const b = this.canvas.getBoundingClientRect();
     const o = this.origin(i);
     return { x: b.left + o.x + this.cell / 2, y: b.top + o.y + this.cell / 2, size: this.cell * 0.82 };
+  }
+
+  /** ô nằm dưới một toạ độ client (thả đạo cụ từ thanh đáy) */
+  cellAtClient(x: number, y: number) {
+    const b = this.canvas.getBoundingClientRect();
+    return this.cellAt(x - b.left, y - b.top);
+  }
+
+  /** vân mặt bàn: gỗ sồi, terrazzo hoặc đá cẩm thạch, phủ tông của tòa */
+  private surface(skin: BoardSkin, zone: number) {
+    const g = this.g;
+    const x = this.ox - 4;
+    const y = this.oy - 4;
+    const w = this.cell * COLS + 8;
+    const h = this.cell * ROWS + 8;
+    round(g, x, y, w, h, this.cell * 0.3);
+    g.fillStyle = skin === 'oak' ? ZONES[zone].table : skin === 'terrazzo' ? '#eee4d8' : '#e7e9f0';
+    g.fill();
+    g.save();
+    g.clip();
+    if (skin === 'oak') {
+      g.strokeStyle = 'rgba(150,100,55,0.16)';
+      g.lineWidth = 2;
+      for (let k = 0; k < 14; k++) {
+        const yy = y + ((k + 0.5) * h) / 14;
+        g.beginPath();
+        g.moveTo(x, yy);
+        g.bezierCurveTo(x + w * 0.3, yy - 7 + (k % 3) * 5, x + w * 0.65, yy + 8 - (k % 4) * 4, x + w, yy);
+        g.stroke();
+      }
+    } else if (skin === 'terrazzo') {
+      const colors = ['#e0795a', '#7fbfae', '#8a7bff', '#d9a53a', '#8d8499'];
+      for (let k = 0; k < 150; k++) {
+        const px = x + ((k * 97.3) % w);
+        const py = y + ((k * 61.7 + (k % 7) * 13) % h);
+        g.fillStyle = colors[k % colors.length];
+        g.beginPath();
+        g.ellipse(px, py, 3 + (k % 4), 2 + (k % 3), k, 0, Math.PI * 2);
+        g.fill();
+      }
+    } else {
+      g.lineCap = 'round';
+      for (let k = 0; k < 7; k++) {
+        g.strokeStyle = k % 2 ? 'rgba(120,130,170,0.35)' : 'rgba(205,160,90,0.3)';
+        g.lineWidth = 1.5 + (k % 3);
+        const sx = x + ((k * 131) % w);
+        g.beginPath();
+        g.moveTo(sx, y);
+        g.bezierCurveTo(sx + 60, y + h * 0.3, sx - 80, y + h * 0.65, sx + 30, y + h);
+        g.stroke();
+      }
+      g.lineCap = 'butt';
+    }
+    if (skin !== 'oak') {
+      g.fillStyle = ZONES[zone].tint;
+      g.fillRect(x, y, w, h);
+    }
+    g.restore();
+    round(g, x, y, w, h, this.cell * 0.3);
   }
 
   private cellAt(x: number, y: number): number | null {
@@ -419,12 +491,10 @@ export class MergeBoard {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, w, h);
     const s = this.cell;
-    const { state, selected, flash, rush } = this.view();
+    const { state, selected, flash, rush, zone, skin, targets } = this.view();
 
     // mặt bàn
-    round(g, this.ox - 4, this.oy - 4, s * COLS + 8, s * ROWS + 8, s * 0.3);
-    g.fillStyle = '#f3dfc0';
-    g.fill();
+    this.surface(skin, zone);
     if (rush) {
       g.save();
       g.shadowColor = '#ffb100';
@@ -437,7 +507,8 @@ export class MergeBoard {
     for (let i = 0; i < state.board.length; i++) {
       const o = this.origin(i);
       round(g, o.x + s * 0.07, o.y + s * 0.07, s * 0.86, s * 0.86, s * 0.2);
-      g.fillStyle = ((i % COLS) + Math.floor(i / COLS)) % 2 ? 'rgba(255,252,242,0.75)' : 'rgba(255,252,242,0.55)';
+      const alpha = skin === 'oak' ? [0.55, 0.75] : [0.42, 0.62];
+      g.fillStyle = `rgba(${ZONES[zone].cell},${alpha[((i % COLS) + Math.floor(i / COLS)) % 2]})`;
       g.fill();
     }
 
@@ -472,6 +543,7 @@ export class MergeBoard {
       });
       if (!drag) this.rim(active, '#1f7ae0', s * 0.08);
     }
+    for (const i of targets) this.rim(i, '#1f9d55', s * 0.07, 'rgba(70,200,110,0.18)');
     if (flash.until > Date.now()) {
       const a = 0.5 + 0.5 * Math.sin(t / 120);
       for (const i of flash.cells) if (state.board[i]) this.rim(i, `rgba(255,120,30,${0.35 + 0.65 * a})`, s * 0.08, `rgba(255,200,60,${0.25 * a})`);

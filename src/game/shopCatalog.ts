@@ -2,8 +2,8 @@
 //   'coin_or_ad' — mua bằng vàng HOẶC xem đủ `videos` video (tiến độ lưu dần)
 //   'coin_only'  — hàng VIP, chỉ mua bằng vàng
 import type { TKey } from '../i18n';
-import { BOOSTER_PRICE } from './prices';
-import type { BoosterId, SaveData } from './types';
+import type { ToolId } from './mergeTypes';
+import type { BoardSkin, SaveData } from './types';
 
 export type Payment = 'coin_or_ad' | 'coin_only';
 export type Rarity = 'common' | 'nice' | 'gorgeous' | 'promax';
@@ -28,15 +28,22 @@ interface Base {
 }
 export type ShopItem = Base &
   (
-    | { kind: 'booster'; give: BoosterId }
-    | { kind: 'pack'; each: number }
+    | { kind: 'boardSkin'; skin: BoardSkin }
+    | { kind: 'tool'; tool: ToolId }
+    | { kind: 'bagSlots'; slots: number }
     | { kind: 'accessory'; acc: AccessoryId }
     | { kind: 'frame'; frame: FrameId }
     | { kind: 'tapFx'; fx: TapFxId }
   );
 
-const booster = (give: BoosterId): ShopItem => ({
-  id: `boost.${give}`, kind: 'booster', give, name: `booster.${give}`, payment: 'coin_or_ad', price: BOOSTER_PRICE[give], videos: 1, rarity: 'common',
+const skin = (s: BoardSkin, payment: Payment, price: number, videos: number, rarity: Rarity): ShopItem => ({
+  id: `skin.${s}`, kind: 'boardSkin', skin: s, name: `skin.${s}`, payment, price, videos, rarity,
+});
+const tool = (t: ToolId, price: number, videos: number, rarity: Rarity): ShopItem => ({
+  id: `tool.${t}`, kind: 'tool', tool: t, name: `tool.${t}`, payment: 'coin_or_ad', price, videos, rarity,
+});
+const bagSlots = (slots: number, payment: Payment, price: number, videos: number, rarity: Rarity): ShopItem => ({
+  id: `bag.${slots}`, kind: 'bagSlots', slots, name: 'shop.bagSlots', payment, price, videos, rarity,
 });
 const accessory = (acc: AccessoryId, payment: Payment, price: number, videos: number, rarity: Rarity, legacy?: boolean): ShopItem => ({
   id: acc, kind: 'accessory', acc, name: `acc.${acc}`, payment, price, videos, rarity, legacy,
@@ -49,12 +56,13 @@ const tapFx = (fx: TapFxId, payment: Payment, price: number, videos: number, rar
 });
 
 export const SHOP_ITEMS: ShopItem[] = [
-  booster('undo'),
-  booster('hint'),
-  booster('magnet'),
-  booster('bag'),
-  { id: 'pack.quick', kind: 'pack', each: 2, name: 'shop.packQuick', payment: 'coin_only', price: 280, videos: 0, rarity: 'nice' },
-  { id: 'pack.tycoon', kind: 'pack', each: 5, name: 'shop.packTycoon', payment: 'coin_only', price: 580, videos: 0, rarity: 'promax' },
+  skin('oak', 'coin_or_ad', 0, 0, 'common'),
+  skin('terrazzo', 'coin_or_ad', 400, 4, 'nice'),
+  skin('marble', 'coin_only', 1100, 0, 'promax'),
+  tool('split', 120, 1, 'common'),
+  tool('star', 200, 2, 'nice'),
+  bagSlots(6, 'coin_or_ad', 350, 5, 'nice'),
+  bagSlots(8, 'coin_only', 900, 0, 'gorgeous'),
 
   accessory('strawHat', 'coin_or_ad', 100, 2, 'common'),
   accessory('terracottaBow', 'coin_or_ad', 120, 2, 'common'),
@@ -87,11 +95,13 @@ export const SHOP_ITEMS: ShopItem[] = [
 /** video đổi xu: hai lượt mới mở rương */
 export const CHEST = { id: 'coinChest', videos: 2, coins: 120 };
 
-export const isOwned = (s: SaveData, item: ShopItem) => item.id === 'frame.wood' || s.ownedItems.includes(item.id);
+export const isOwned = (s: SaveData, item: ShopItem) =>
+  item.kind === 'bagSlots' ? s.bagSlots >= item.slots : item.id === 'frame.wood' || item.id === 'skin.oak' || s.ownedItems.includes(item.id);
 
 export const isEquipped = (s: SaveData, item: ShopItem) =>
   (item.kind === 'accessory' && s.equippedAccessory === item.acc) ||
   (item.kind === 'frame' && s.equippedFrame === item.frame) ||
+  (item.kind === 'boardSkin' && s.boardSkin === item.skin) ||
   (item.kind === 'tapFx' && s.equippedTapFx === item.fx);
 
 /** đeo vào / gỡ ra (khung gỗ là mặc định) */
@@ -100,17 +110,14 @@ export function toggleEquip(s: SaveData, item: ShopItem): Partial<SaveData> {
   if (item.kind === 'accessory') return { equippedAccessory: on ? null : item.acc };
   if (item.kind === 'frame') return { equippedFrame: on ? 'wood' : item.frame };
   if (item.kind === 'tapFx') return { equippedTapFx: on ? null : item.fx };
+  if (item.kind === 'boardSkin') return { boardSkin: on ? 'oak' : item.skin };
   return {};
 }
 
-/** nhận hàng (đã trả tiền hoặc xem đủ video): booster cộng vào túi, đồ trang trí mở khóa và đeo luôn */
+/** nhận hàng (đã trả tiền hoặc xem đủ video): đạo cụ cộng vào túi, ô kho nới thêm, đồ trang trí mở khóa và đeo luôn */
 export function grant(s: SaveData, item: ShopItem): Partial<SaveData> {
-  if (item.kind === 'booster') return { boosters: { ...s.boosters, [item.give]: s.boosters[item.give] + 1 } };
-  if (item.kind === 'pack') {
-    const n = item.each;
-    const b = s.boosters;
-    return { boosters: { undo: b.undo + n, hint: b.hint + n, magnet: b.magnet + n, bag: b.bag + n } };
-  }
+  if (item.kind === 'tool') return { tools: { ...s.tools, [item.tool]: s.tools[item.tool] + 1 } };
+  if (item.kind === 'bagSlots') return { bagSlots: Math.max(s.bagSlots, item.slots) };
   const ownedItems = s.ownedItems.includes(item.id) ? s.ownedItems : [...s.ownedItems, item.id];
   return { ownedItems, ...(isEquipped(s, item) ? {} : toggleEquip(s, item)) };
 }

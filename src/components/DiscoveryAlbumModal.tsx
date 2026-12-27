@@ -5,12 +5,8 @@ import type { Album, ItemKey } from '../game/mergeTypes';
 import { useI18n, type TKey } from '../i18n';
 import { itemUrl } from '../render/itemArt';
 import { Modal } from '../ui/Modal';
-import { IconLock } from './Icons';
 
 const chainItems = (chain: (typeof SHOPS)[number]['main']) => Array.from({ length: CHAIN_MAX[chain] }, (_, i) => itemKey(chain, i + 1));
-/** trang 4–9: các tiệm của Tòa 2 và 3, chưa mở */
-const SOON = ['drinkbar', 'snacks', 'rooftop', 'beach', 'workshop', 'keepsake'] as const;
-const PAGES = SHOPS.length + SOON.length;
 const ALL: ItemKey[] = SHOPS.flatMap((s) => [...chainItems(s.main), ...chainItems(s.side)]);
 
 export const unclaimed = (album: Album) => album.found.filter((id) => !album.claimed.includes(id));
@@ -50,25 +46,17 @@ export function DiscoveryAlbumModal({ album, onClaim, onClose }: { album: Album;
           <b>{t('album.progress', { n: percent })}</b>
         </div>
         <nav className="album-tabs">
-          {Array.from({ length: PAGES }, (_, i) => (
-            <button key={i} className={`${i === page ? 'on' : ''} ${i >= SHOPS.length ? 'soon-tab' : ''}`} aria-pressed={i === page} onClick={() => setPage(i)}>
+          {SHOPS.map((_, i) => (
+            <button key={i} className={i === page ? 'on' : ''} aria-pressed={i === page} onClick={() => setPage(i)}>
               {formatNumber(i + 1)}
-              {SHOPS[i] && fresh.some((id) => [...chainItems(SHOPS[i].main), ...chainItems(SHOPS[i].side)].includes(id)) && <i className="new-dot" />}
+              {fresh.some((id) => [...chainItems(SHOPS[i].main), ...chainItems(SHOPS[i].side)].includes(id)) && <i className="new-dot" />}
             </button>
           ))}
         </nav>
-        <h3>{t(`floor.${shop ? shop.key : SOON[page - SHOPS.length]}`)}</h3>
-        {shop ? (
-          <>
-            <div className="album-grid">{chainItems(shop.main).map(entry)}</div>
-            <div className="album-grid">{chainItems(shop.side).map(entry)}</div>
-            <p className="note">{t('album.hint')}</p>
-          </>
-        ) : (
-          <p className="soon">
-            <IconLock /> {t('map.soon')}
-          </p>
-        )}
+        <h3>{t(`floor.${shop.key}`)}</h3>
+        <div className="album-grid">{chainItems(shop.main).map(entry)}</div>
+        <div className="album-grid">{chainItems(shop.side).map(entry)}</div>
+        <p className="note">{t('album.hint')}</p>
       </div>
     </Modal>
   );

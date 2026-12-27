@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { afterAd, ads, canShowInterstitial, type Placement } from './game/ads';
 import { audio, type TrackId } from './game/audio';
+import { buildingOf, ENDLESS } from './game/mergeChains';
 import type { ShopId } from './game/mergeTypes';
 import { clearSave, defaultSave, loadSave, writeSave } from './game/storage';
 import type { SaveData } from './game/types';
@@ -111,14 +112,14 @@ export function App() {
   const claimed = async (shop: ShopId, next: ShopId | null, watched: boolean) => {
     update((s) => ({
       adStats: { ...s.adStats, levelsSinceInterstitial: s.adStats.levelsSinceInterstitial + 1 },
-      merge: { ...s.merge, shop: next ?? shop, cleared: s.merge.cleared.includes(shop) ? s.merge.cleared : [...s.merge.cleared, shop] },
+      merge: { ...s.merge, shop: next ?? shop, cleared: shop === ENDLESS || s.merge.cleared.includes(shop) ? s.merge.cleared : [...s.merge.cleared, shop] },
     }));
     if (shop >= 2 && !watched) await interlude();
-    if (next === null) setScreen({ name: 'map' });
+    if (next === null && shop !== ENDLESS) setScreen({ name: 'map' });
     else play();
   };
 
-  const track: TrackId = screen.name === 'play' ? (['morning', 'lantern', 'seaside'] as const)[save.merge.shop] : 'title';
+  const track: TrackId = screen.name === 'play' ? (['morning', 'lantern', 'seaside'] as const)[buildingOf(save.merge.shop)] : 'title';
   useEffect(() => audio.setTrack(track), [track]);
   const banner = useBanner((screen.name === 'map' || screen.name === 'play') && !save.removeAds);
   /** nút loa nhanh: tắt hết / bật lại hết */
@@ -134,7 +135,7 @@ export function App() {
   };
 
   return (
-    <div className="stage" data-building="0">
+    <div className="stage" data-building={buildingOf(save.merge.shop)}>
       <Backdrop />
       <div className={`frame ${banner ? 'has-banner' : ''}`}>
         <div className="host">

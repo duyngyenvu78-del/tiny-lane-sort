@@ -1,5 +1,5 @@
 import type { AccessoryId, FrameId, TapFxId } from './shopCatalog';
-import type { Album, Boost, Energy, MergeSave, Streak } from './mergeTypes';
+import type { Album, Boost, Daily, Energy, EventState, MergeSave, Streak, Tools } from './mergeTypes';
 
 export type MascotId = 'fox' | 'cat' | 'bunny' | 'bear' | 'owl' | 'duck';
 export type Mood = 'idle' | 'happy' | 'ready' | 'impatient' | 'cheer';
@@ -25,7 +25,12 @@ export interface AdStats {
   lastGiftAt: number;
   totalRewardedWatched: number;
   totalInterstitialShown: number;
+  /** lượt video nạp ⚡ đã dùng trong ngày `refillDate` */
+  refillsToday: number;
+  refillDate: string;
 }
+
+export type BoardSkin = 'oak' | 'terrazzo' | 'marble';
 
 export interface SaveData {
   version: 3;
@@ -37,6 +42,14 @@ export interface SaveData {
   boost: Boost;
   streak: Streak;
   album: Album;
+  tools: Tools;
+  /** tiệm đã tặng đạo cụ */
+  toolGifts: number[];
+  /** số ô Kho Tạm: 4, 6 hoặc 8 */
+  bagSlots: number;
+  boardSkin: BoardSkin;
+  event: EventState;
+  daily: Daily;
   musicEnabled: boolean;
   musicVolume: number;
   sfxEnabled: boolean;

@@ -1,9 +1,9 @@
 {
   "*": ["rarity.promax"],
-  "de": ["common.ok", "booster.magnet", "settings.haptics", "shop.tabBoosters", "item.bake-4", "nav.album", "nav.shop"],
+  "de": ["common.ok", "booster.magnet", "settings.haptics", "shop.tabBoosters", "item.bake-4", "nav.album", "nav.shop", "skin.terrazzo", "item.coffee-5"],
   "es": ["receipt.total"],
-  "fr": ["common.ok", "settings.haptics", "receipt.total", "item.bake-4", "nav.album"],
-  "id": ["booster.magnet", "shop.tabBoosters", "sel.level", "receipt.total", "gen.oven", "item.bake-4", "nav.album", "fever.rush"],
+  "fr": ["common.ok", "settings.haptics", "receipt.total", "item.bake-4", "nav.album", "skin.terrazzo", "item.coffee-5", "item.brush-4"],
+  "id": ["booster.magnet", "shop.tabBoosters", "sel.level", "receipt.total", "gen.oven", "item.bake-4", "nav.album", "fever.rush", "item.coffee-5", "item.feast-5"],
   "ja": ["common.ok"],
-  "pt-BR": ["common.ok", "receipt.total", "item.bake-4"]
+  "pt-BR": ["common.ok", "receipt.total", "item.bake-4", "item.coffee-5"]
 }

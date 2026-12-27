@@ -2,13 +2,15 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { DiscoveryAlbumModal, unclaimed } from '../components/DiscoveryAlbumModal';
 import { IconBag, IconBolt, IconBook, IconGear, IconHome, IconMap, IconShop } from '../components/Icons';
+import { AD_RULES } from '../game/adConfig';
 import { ads, type Placement } from '../game/ads';
 import { audio } from '../game/audio';
-import { albumReward, parseItem, RULES, sellValue, SHOPS } from '../game/mergeChains';
+import { albumReward, buildingOf, ENDLESS, NIGHT_BONUS, nextItem, parseItem, RULES, sellValue, shopKey, SHOPS } from '../game/mergeChains';
 import * as engine from '../game/mergeEngine';
-import { BAG_SIZE, type Boost, type Energy, type ItemKey, type Order, type ShopId, type ShopState } from '../game/mergeTypes';
+import { CELLS, type Boost, type Energy, type ItemKey, type Order, type ShopId, type ShopState, type ToolId } from '../game/mergeTypes';
+import { addEventPoints, bumpQuest, chestReward, dailyNow, dayKey, eventNow, questsDone, type Reward } from '../game/progress';
 import type { SaveData } from '../game/types';
-import { unlockedBoosts } from '../game/unlocks';
+import { reached, TOOL_GIFTS, unlockedBoosts } from '../game/unlocks';
 import { useI18n, type TKey } from '../i18n';
 import { vibrate } from '../render/device';
 import { itemIcon, itemUrl } from '../render/itemArt';
@@ -17,6 +19,8 @@ import { FxLayer, type Spot } from '../render/particles';
 import { CoinPill } from './CoinPill';
 import { Modal } from './Modal';
 import { OrderCard } from './OrderCard';
+import { ProgressRow, rewardLabel, TOOL_ICON } from './ProgressBar';
+import { QuestModal } from './QuestModal';
 import { SettingsModal } from './SettingsModal';
 import { ShiftReceipt } from './ShiftReceipt';
 import type { ShopTab } from './ShopModal';
@@ -38,6 +42,19 @@ interface Props {
 }
 
 const clone = (s: ShopState): ShopState => JSON.parse(JSON.stringify(s));
+/** cộng phần thưởng vào bản lưu; ⚡ thưởng được phép vượt trần */
+function give(s: SaveData, r: Reward, now = Date.now()): Partial<SaveData> {
+  const out: Partial<SaveData> = {};
+  if (r.coins) out.coins = s.coins + r.coins;
+  if (r.energy) {
+    const e = engine.energyNow(s.energy, now);
+    out.energy = { value: e.value + r.energy, at: e.at };
+  }
+  if (r.tool) out.tools = { ...s.tools, [r.tool]: s.tools[r.tool] + 1 };
+  return out;
+}
+const wrapsOn = (s: ShopState) => s.board.filter((c) => c?.t === 'wrap').length;
+
 const clock = (ms: number) => {
   const sec = Math.max(0, Math.ceil(ms / 1000));
   return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
@@ -58,11 +75,16 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
     const saved = save.merge.shops[id];
     if (!saved) return engine.createShop(id);
     const s = clone(saved);
+    if (s.claimed && id === ENDLESS) {
+      // đêm mới: bàn mới, kho tạm mang theo
+      const next = engine.createShop(id, Date.now(), (s.night ?? 0) + 1);
+      next.bag = s.bag;
+      return next;
+    }
     if (s.claimed) engine.restartShift(s);
     else engine.callOrders(s);
     return s;
   });
-  const def = SHOPS[st.shop];
   const [selected, setSelected] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now);
   const [, setVersion] = useState(0);
@@ -75,6 +97,12 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
   const [album, setAlbum] = useState(false);
   const [refill, setRefill] = useState(false);
   const [bubble, setBubble] = useState<number | null>(null);
+  const [quests, setQuests] = useState(false);
+  const [armed, setArmed] = useState<ToolId | null>(null);
+  const [ghost, setGhost] = useState<{ tool: ToolId; x: number; y: number } | null>(null);
+  const holding = useRef<ToolId | null>(null);
+  holding.current = ghost?.tool ?? armed;
+  const press = useRef<{ x: number; y: number; dragged: boolean } | null>(null);
   const streak = useRef(save.streak);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fxRef = useRef<HTMLCanvasElement>(null);
@@ -121,7 +149,24 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
 
   const say = (key: TKey, vars?: Record<string, string | number>) => setToast({ text: t(key, vars), key: performance.now() });
   const buzz = (pattern: number | number[]) => void vibrate(saveRef.current.haptics, pattern);
-  const busy = () => receipt || menu || bag || album || refill || bubble !== null || ads.isShowingAd();
+  const busy = () => receipt || menu || bag || album || refill || quests || bubble !== null || ads.isShowingAd();
+
+  /** ghép một cú: nuôi cùng lúc Thanh Sự Kiện và Nhiệm Vụ Ngày */
+  const feed = (level: number, unwrapped: boolean) => {
+    const hot = streak.current.level === 3;
+    const now = Date.now();
+    for (const r of addEventPoints(saveRef.current.event, level, hot, now).rewards) {
+      audio.win();
+      say('event.reward', { r: rewardLabel(r) });
+    }
+    return (s: SaveData): Partial<SaveData> => {
+      const { event, rewards } = addEventPoints(s.event, level, hot, now);
+      let daily = bumpQuest(dailyNow(s.daily, wrapsOn(st), now), 'merge');
+      if (unwrapped) daily = bumpQuest(daily, 'unwrap');
+      return rewards.reduce<Partial<SaveData>>((patch, r) => ({ ...patch, ...give({ ...s, ...patch }, r, now) }), { event, daily });
+    };
+  };
+  const quest = (s: SaveData, kind: 'serve' | 'spawn') => bumpQuest(dailyNow(s.daily, wrapsOn(st)), kind);
 
   const boosts = unlockedBoosts(save.merge, st.served);
   const boost = boosts.filter((b) => b <= save.boost).pop() ?? 1;
@@ -143,6 +188,7 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
       board.current?.shake(from);
       return audio.knock();
     }
+    let extra: ((s: SaveData) => Partial<SaveData>) | undefined;
     if (kind === 'merge' || kind === 'unwrap') {
       const level = parseItem((st.board[to] as { id: ItemKey }).id).level;
       const time = performance.now();
@@ -161,10 +207,11 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
         const spot = board.current?.spotOf(to);
         if (spot) fx.current?.ripple(spot.x, spot.y);
       } else buzz(12);
+      extra = feed(level, kind === 'unwrap');
     } else audio.click();
     flash.current.until = 0;
     setSelected(to);
-    commit();
+    commit(extra);
   };
 
   const tapGen = (at: number) => {
@@ -196,7 +243,7 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
         say('toast.jackpot');
       } else if (mult !== boost) say('boost.lowered');
       else if (res.tired) say('toast.rest');
-      commit(() => ({ energy: res.energy }));
+      commit((s) => ({ energy: res.energy, daily: quest(s, 'spawn') }));
       return;
     }
     if (res.reason === 'none') return;
@@ -205,7 +252,8 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
     buzz(30);
     if (res.reason === 'rest') say('toast.rest');
     else if (res.reason === 'energy') {
-      if (ads.canReward()) setRefill(true);
+      if (ads.canReward() && refills > 0) setRefill(true);
+      else if (ads.canReward()) say('energy.limit');
       else say('toast.energy', { t: clock(energyRef.current.at + RULES.energyMs - Date.now()) });
     } else {
       const cells = [...new Set(engine.mergePairs(st).flat())];
@@ -214,8 +262,36 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
     }
   };
 
+  /** dùng Sao Hợp Nhất / Kéo Tách Đôi lên một ô */
+  const useTool = (tool: ToolId, at: number) => {
+    setArmed(null);
+    if (busy()) return;
+    if (saveRef.current.tools[tool] < 1) return onShop('tools');
+    const result = tool === 'star' ? engine.useStar(st, at) : engine.useSplit(st, at);
+    if (result !== 'ok') {
+      board.current?.shake(at);
+      audio.knock();
+      return say(result === 'full' ? 'toast.noRoom' : tool === 'star' ? 'tool.hintStar' : 'tool.hintSplit');
+    }
+    audio.sparkle();
+    buzz(30);
+    board.current?.merged(at, parseItem((st.board[at] as { id: ItemKey }).id).level, false);
+    setSelected(at);
+    flash.current.until = 0;
+    commit((s) => ({ tools: { ...s.tools, [tool]: Math.max(0, s.tools[tool] - 1) } }));
+  };
+  const toolTargets = () => {
+    const tool = holding.current;
+    if (!tool) return [];
+    return Array.from({ length: CELLS }, (_, i) => i).filter((i) => {
+      const c = st.board[i];
+      return c?.t === 'item' && (tool === 'star' ? !!nextItem(c.id) : parseItem(c.id).level > 1);
+    });
+  };
+
   const tap = (at: number) => {
     if (busy()) return;
+    if (armed) return useTool(armed, at);
     const cell = st.board[at];
     const from = selectedRef.current;
     if (cell?.t === 'gen') return tapGen(at);
@@ -236,6 +312,9 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
     commit();
   };
 
+  const targetsRef = useRef(toolTargets);
+  targetsRef.current = toolTargets;
+
   const handlers = useRef({ tap, drop: dropCells, store, start: (_: number) => {} });
   handlers.current = {
     tap,
@@ -245,7 +324,7 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
   };
 
   useEffect(() => {
-    const b = new MergeBoard(canvasRef.current!, () => ({ state: st, selected: selectedRef.current, flash: flash.current, rush: streak.current.level === 3 }), {
+    const b = new MergeBoard(canvasRef.current!, () => ({ state: st, selected: selectedRef.current, flash: flash.current, rush: streak.current.level === 3, zone: buildingOf(st.shop), skin: saveRef.current.boardSkin, targets: targetsRef.current() }), {
       onTap: (i) => handlers.current.tap(i),
       onDrop: (a, z) => handlers.current.drop(a, z),
       onDropOutside: (from, x, y) => {
@@ -291,7 +370,7 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
     };
   }, [commit]);
 
-  const paused = menu || bag || receipt || album || refill || bubble !== null || adActive || overlay;
+  const paused = menu || bag || receipt || album || refill || quests || bubble !== null || adActive || overlay;
   useEffect(() => {
     let last = performance.now();
     const id = setInterval(() => {
@@ -316,6 +395,23 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
     }, 250);
     return () => clearInterval(id);
   }, [st, paused, commit]);
+
+  // nhiệm vụ hôm nay, chu kỳ sự kiện và đạo cụ tặng khi mới mở tới tiệm
+  useEffect(() => {
+    update((s) => {
+      const gifts = TOOL_GIFTS.filter((g) => reached(s.merge) >= g.shop && !s.toolGifts.includes(g.shop));
+      const tools = { ...s.tools };
+      for (const g of gifts) tools[g.tool]++;
+      return { daily: dailyNow(s.daily, wrapsOn(st)), event: eventNow(s.event), tools, toolGifts: [...s.toolGifts, ...gifts.map((g) => g.shop)] };
+    });
+    if (st.shop === ENDLESS) say('night.title', { n: (st.night ?? 0) + 1 });
+  }, [st, update]);
+  // mua thêm ô Kho Tạm giữa chừng
+  useEffect(() => {
+    if (st.bag.length >= save.bagSlots) return;
+    while (st.bag.length < save.bagSlots) st.bag.push(null);
+    commit();
+  }, [save.bagSlots, st, commit]);
 
   const done = engine.shiftDone(st);
   useEffect(() => {
@@ -354,7 +450,7 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
       audio.win();
       later(500, () => say('toast.rush', { n: RULES.rushTaps }));
     } else if (streak.current.level > before) later(500, () => say('toast.streak', { n: streak.current.level }));
-    commit((s) => ({ coins: s.coins + result.base + result.tip, hearts: s.hearts + result.hearts }));
+    commit((s) => ({ coins: s.coins + result.base + result.tip, hearts: s.hearts + result.hearts, daily: quest(s, 'serve') }));
   };
 
   const sellSelected = () => {
@@ -377,7 +473,7 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
   };
 
   const recharge = async () => {
-    if (selected === null || !(await onRewarded('revive'))) return;
+    if (selected === null || !(await onRewarded('recharge'))) return;
     engine.recharge(st, selected);
     audio.sparkle();
     commit();
@@ -392,15 +488,27 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
     commit();
   };
 
+  const refills = save.adStats.refillDate === dayKey(now) ? Math.max(0, AD_RULES.dailyRefills - save.adStats.refillsToday) : AD_RULES.dailyRefills;
   const addEnergy = async () => {
-    if (!(await onRewarded('revive'))) return;
+    if (refills <= 0 || !(await onRewarded('refill'))) return;
     const time = Date.now();
     commit((s) => {
       const e = engine.energyNow(s.energy, time);
-      return { energy: { value: Math.min(RULES.energyMax, e.value + RULES.adEnergy), at: e.at } };
+      const used = s.adStats.refillDate === dayKey(time) ? s.adStats.refillsToday : 0;
+      return {
+        energy: { value: Math.max(e.value, Math.min(RULES.energyMax, e.value + RULES.adEnergy)), at: e.at },
+        adStats: { ...s.adStats, refillsToday: used + 1, refillDate: dayKey(time) },
+      };
     });
     audio.sparkle();
     setRefill(false);
+  };
+  const openChest = () => {
+    audio.win();
+    commit((s) => {
+      if (s.daily.opened || !questsDone(s.daily)) return {};
+      return { ...give(s, chestReward(s.daily.date)), daily: { ...s.daily, opened: true } };
+    });
   };
 
   const popBubble = async (pay: boolean) => {
@@ -408,7 +516,7 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
     const c = st.board[bubble];
     if (c?.t !== 'bubble') return setBubble(null);
     const price = engine.bubblePrice(c.id);
-    if (pay ? saveRef.current.coins < price : !(await onRewarded('shopItem'))) return;
+    if (pay ? saveRef.current.coins < price : !(await onRewarded('bubble'))) return;
     if (!engine.openBubble(st, bubble)) return;
     audio.sparkle();
     board.current?.merged(bubble, parseItem(c.id).level, false);
@@ -432,9 +540,9 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
     });
   };
 
-  const firstClear = !save.merge.cleared.includes(st.shop);
-  const nextShop = firstClear && st.shop < SHOPS.length - 1 ? ((st.shop + 1) as ShopId) : null;
-  const bonus = firstClear ? def.bonus : 0;
+  const firstClear = st.shop !== ENDLESS && !save.merge.cleared.includes(st.shop);
+  const nextShop = firstClear ? ((st.shop + 1) as ShopId) : null;
+  const bonus = st.shop === ENDLESS ? NIGHT_BONUS : firstClear ? SHOPS[st.shop].bonus : 0;
   const claim = async (double: boolean) => {
     if (claiming.current) return;
     claiming.current = true;
@@ -447,7 +555,7 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
       const e = engine.energyNow(s.energy, time);
       return {
         coins: s.coins + extra,
-        energy: nextShop === null ? e : { value: Math.min(RULES.energyMax, e.value + RULES.openEnergy), at: e.at },
+        energy: nextShop === null ? e : { value: Math.max(e.value, Math.min(RULES.energyMax, e.value + RULES.openEnergy)), at: e.at },
       };
     });
     onClaimed(st.shop, nextShop, double);
@@ -459,6 +567,9 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
   const have = new Set<string>([...st.board.flatMap((c) => (c?.t === 'item' ? [c.id] : [])), ...(st.bag.filter(Boolean) as string[])]);
   const shown = [...leaving, ...st.orders.filter((o) => !leaving.some((l) => l.n === o.n))].sort((a, b) => a.n - b.n).slice(0, Math.max(st.orders.length, 1));
   const name = (id: ItemKey) => t(`item.${id}` as TKey);
+  const place = t(`floor.${shopKey(st.shop)}`);
+  const bagSize = st.bag.length;
+  const tools = (['star', 'split'] as const).filter((id) => save.tools[id] > 0 || reached(save.merge) >= TOOL_GIFTS.find((g) => g.tool === id)!.shop);
   const fire = streak.current;
   const news = unclaimed(save.album).length;
   const bubbled = bubble === null ? null : st.board[bubble];
@@ -467,8 +578,8 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
 
   const strip = () => {
     if (cell?.t === 'item') {
-      const { level, chain: c } = parseItem(cell.id);
-      const max = level === (c === def.side ? 4 : 6);
+      const { level } = parseItem(cell.id);
+      const max = !nextItem(cell.id);
       return (
         <>
           <img src={itemUrl(cell.id)} alt="" />
@@ -529,7 +640,7 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
   };
 
   return (
-    <div className="play">
+    <div className="play" data-zone={buildingOf(st.shop)}>
       <header className="topbar">
         <button className="btn-round go-town" onClick={onHome} aria-label={t('hud.town')}>
           <IconHome />
@@ -551,18 +662,11 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
         <button className="btn-round open-settings" onClick={() => setMenu(true)} aria-label={t('settings.title')}>
           <IconGear />
         </button>
-        {(fire.heat > 0 || fire.rush > 0) && (
-          <span className={`fever fever-${fire.level}`} role="status" aria-label={t('fever.label', { n: fire.level })}>
-            <b>🔥 ×{fire.level}</b>
-            <span>
-              <i style={{ transform: `scaleX(${fire.heat / RULES.fireMs})` }} />
-            </span>
-            {fire.rush > 0 && <em>{t('fever.rush', { n: fire.rush })}</em>}
-          </span>
-        )}
       </header>
 
-      <section className="orders" aria-label={t(`floor.${def.key}`)}>
+      <ProgressRow event={save.event} daily={save.daily} fire={fire} onQuests={() => setQuests(true)} />
+
+      <section className="orders" aria-label={place}>
         {shown.map((o) => (
           <OrderCard
             key={o.n}
@@ -575,7 +679,7 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
             onServe={() => serve(o)}
           />
         ))}
-        {done && !leaving.length && <p className="orders-done">{t(`floor.${def.key}`)} ✓</p>}
+        {done && !leaving.length && <p className="orders-done">{place} ✓</p>}
       </section>
 
       <main className="boardwrap">
@@ -588,7 +692,45 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
       </main>
 
       <footer className="dock">
-        <div className={`strip ${tutorial && !cell ? 'strip-tutorial' : ''}`}>{strip()}</div>
+        <div className={`strip ${tutorial && !cell ? 'strip-tutorial' : ''}`}>
+          {/* đang chọn một ô thì nhường chỗ: chỉ giữ đạo cụ còn hàng */}
+          {tools.filter((id) => !cell || save.tools[id] > 0).map((id) => (
+            <button
+              key={id}
+              className={`tool-btn tool-${id} ${armed === id ? 'on' : ''}`}
+              aria-label={t(`tool.${id}`)}
+              aria-pressed={armed === id}
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture?.(e.pointerId);
+                press.current = { x: e.clientX, y: e.clientY, dragged: false };
+              }}
+              onPointerMove={(e) => {
+                const p = press.current;
+                if (!p || (!p.dragged && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 9)) return;
+                p.dragged = true;
+                setGhost({ tool: id, x: e.clientX, y: e.clientY });
+              }}
+              onPointerUp={(e) => {
+                if (!press.current?.dragged) return;
+                setGhost(null);
+                const at = board.current?.cellAtClient(e.clientX, e.clientY);
+                if (at !== null && at !== undefined) useTool(id, at);
+              }}
+              onPointerCancel={() => setGhost(null)}
+              onClick={() => {
+                // vừa kéo xong thì không tính là bấm
+                if (press.current?.dragged) return void (press.current = null);
+                if (save.tools[id] < 1) return onShop('tools');
+                setArmed(armed === id ? null : id);
+                if (armed !== id) say(id === 'star' ? 'tool.hintStar' : 'tool.hintSplit');
+              }}
+            >
+              <span aria-hidden="true">{TOOL_ICON[id]}</span>
+              <b>{save.tools[id]}</b>
+            </button>
+          ))}
+          {strip()}
+        </div>
         <nav className="navrow">
           <button className={`btn3d boost-btn boost-${boost}`} onClick={cycleBoost} aria-label={t('boost.label', { n: boost })}>
             <IconBolt />
@@ -596,7 +738,7 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
           </button>
           <button className="btn3d open-bag" data-bag onClick={() => setBag(true)}>
             <IconBag />
-            <span>{t('bag.title', { n: engine.bagCount(st), max: BAG_SIZE })}</span>
+            <span>{t('bag.title', { n: engine.bagCount(st), max: bagSize })}</span>
           </button>
           <button className="btn3d open-album" onClick={() => setAlbum(true)}>
             <IconBook />
@@ -614,9 +756,14 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
         </nav>
       </footer>
       <canvas ref={fxRef} className="fx" />
+      {ghost && (
+        <span className="tool-ghost" style={{ left: ghost.x, top: ghost.y }} aria-hidden="true">
+          {TOOL_ICON[ghost.tool]}
+        </span>
+      )}
 
       {bag && (
-        <Modal title={t('bag.title', { n: engine.bagCount(st), max: BAG_SIZE })} onClose={() => setBag(false)}>
+        <Modal title={t('bag.title', { n: engine.bagCount(st), max: bagSize })} onClose={() => setBag(false)}>
           <p className="note">{t('bag.hint')}</p>
           <div className="bag-slots">
             {st.bag.map((id, i) => (
@@ -629,12 +776,14 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
         </Modal>
       )}
       {album && <DiscoveryAlbumModal album={save.album} onClaim={claimAlbum} onClose={() => setAlbum(false)} />}
+      {quests && <QuestModal daily={save.daily} onOpenChest={openChest} onClose={() => setQuests(false)} />}
       {refill && (
         <Modal title={t('energy.title')} onClose={() => setRefill(false)}>
           <p className="note">{t('toast.energy', { t: clock(energy.at + RULES.energyMs - now) })}</p>
           <button className="btn3d btn-sky wide refill-btn" onClick={() => void addEnergy()}>
             ▶ {t('energy.watch', { n: RULES.adEnergy })}
           </button>
+          <p className="note">{t('energy.left', { n: refills, max: AD_RULES.dailyRefills })}</p>
         </Modal>
       )}
       {bubbled?.t === 'bubble' && (
@@ -657,11 +806,11 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
         </Modal>
       )}
       {menu && (
-        <SettingsModal save={save} update={update} onClose={() => setMenu(false)} place={t(`floor.${def.key}`)} onLanguage={onLanguage} onReset={onReset} onMap={onMap} onHome={onHome} onIntro={onIntro} />
+        <SettingsModal save={save} update={update} onClose={() => setMenu(false)} place={place} onLanguage={onLanguage} onReset={onReset} onMap={onMap} onHome={onHome} onIntro={onIntro} />
       )}
       {receipt && (
         <ShiftReceipt
-          place={t(`floor.${def.key}`)}
+          place={place}
           goods={st.goods}
           tips={st.tips}
           bonus={bonus}

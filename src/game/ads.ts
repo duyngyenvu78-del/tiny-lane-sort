@@ -3,7 +3,7 @@ import { AD_MODE, AD_RULES, AD_UNITS } from './adConfig';
 import { audio } from './audio';
 import type { AdConsent, AdStats } from './types';
 
-export type Placement = 'revive' | 'doubleCoins' | 'bag' | 'hint' | 'magnet' | 'undo' | 'dailyGift' | 'shopItem' | 'coinChest' | 'bonusFloor';
+export type Placement = 'revive' | 'doubleCoins' | 'bag' | 'hint' | 'magnet' | 'undo' | 'dailyGift' | 'shopItem' | 'coinChest' | 'bonusFloor' | 'refill' | 'bubble' | 'recharge';
 
 export interface AdDriver {
   canReward(): boolean;

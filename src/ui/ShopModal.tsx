@@ -1,4 +1,4 @@
-// Cửa hàng 4 tab. Dữ liệu và luật mua nằm ở game/shopCatalog.ts; gói bỏ quảng cáo là stub, CHƯA nối thanh toán.
+// Cửa hàng 4 tab (đồ đeo · khung & hiệu ứng · bàn & đạo cụ · xu & gói). Dữ liệu và luật mua nằm ở game/shopCatalog.ts; gói bỏ quảng cáo là stub, CHƯA nối thanh toán.
 import { useEffect, useRef, useState } from 'react';
 import { IconCoin } from '../components/Icons';
 import { AD_RULES } from '../game/adConfig';
@@ -14,11 +14,11 @@ import { Modal } from './Modal';
 const FX_GLYPH = { bubble: '○', leaf: '❦', fireworks: '★', gems: '◆' };
 const FX_COLOR = { bubble: '#ff9d52', leaf: '#2f9d55', fireworks: '#7b6dff', gems: '#e0245e' };
 
-// Lõi Merge-2 không còn booster nên cửa hàng không bán; shopCatalog giữ nguyên dữ liệu.
-export type ShopTab = 'decor' | 'fx' | 'coins';
-const TABS: [ShopTab, 'shop.tabDecor' | 'shop.tabFx' | 'shop.tabCoins'][] = [
+export type ShopTab = 'decor' | 'fx' | 'tools' | 'coins';
+const TABS: [ShopTab, 'shop.tabDecor' | 'shop.tabFx' | 'shop.tabTools' | 'shop.tabCoins'][] = [
   ['decor', 'shop.tabDecor'],
   ['fx', 'shop.tabFx'],
+  ['tools', 'shop.tabTools'],
   ['coins', 'shop.tabCoins'],
 ];
 
@@ -104,7 +104,7 @@ export function ShopModal({ save, initialTab, update, onRewarded, onClose }: Pro
     if (save.coins < item.price) return setShort(true);
     setShort(false);
     audio.coin();
-    update((s) => (s.coins < item.price || (item.kind !== 'booster' && item.kind !== 'pack' && isOwned(s, item)) ? {} : { ...grant(s, item), coins: s.coins - item.price }));
+    update((s) => (s.coins < item.price || (item.kind !== 'tool' && isOwned(s, item)) ? {} : { ...grant(s, item), coins: s.coins - item.price }));
   };
   const watch = async (item: ShopItem) => {
     if (!(await onRewarded('shopItem'))) return;
@@ -134,7 +134,8 @@ export function ShopModal({ save, initialTab, update, onRewarded, onClose }: Pro
 
   const card = (item: ShopItem) => {
     const vip = item.payment === 'coin_only';
-    const stock = item.kind === 'booster' || item.kind === 'pack';
+    const stock = item.kind === 'tool';
+    const slots = item.kind === 'bagSlots';
     const owned = !stock && isOwned(save, item);
     const worn = !stock && isEquipped(save, item);
     return (
@@ -143,7 +144,7 @@ export function ShopModal({ save, initialTab, update, onRewarded, onClose }: Pro
         className={`shop-item ${vip ? 'vip' : ''} ${worn ? 'worn' : ''}`}
         data-item={item.id}
         data-payment={item.payment}
-        onClick={() => !stock && setPicked(item)}
+        onClick={() => !stock && !slots && setPicked(item)}
       >
         {vip && <Shine />}
         {vip && item.rarity === 'promax' && <Shine second />}
@@ -153,6 +154,12 @@ export function ShopModal({ save, initialTab, update, onRewarded, onClose }: Pro
               <Mascot id="bunny" mood="happy" accessory={item.acc} />
             ) : item.kind === 'frame' ? (
               <i className={`swatch fr-${item.frame}`} />
+            ) : item.kind === 'boardSkin' ? (
+              <i className={`swatch skin-${item.skin}`} />
+            ) : item.kind === 'tool' ? (
+              <i className="tool-pic">{item.tool === 'star' ? '⭐' : '✂️'}</i>
+            ) : item.kind === 'bagSlots' ? (
+              <i className="tool-pic">🎒</i>
             ) : item.kind === 'tapFx' ? (
               <i className="fx-dot" style={{ color: FX_COLOR[item.fx] }}>
                 {FX_GLYPH[item.fx]}
@@ -160,7 +167,8 @@ export function ShopModal({ save, initialTab, update, onRewarded, onClose }: Pro
             ) : null}
           </span>
           <span className="shop-name">
-            <b>{t(item.name)}</b>
+            <b>{item.kind === 'bagSlots' ? t(item.name, { n: item.slots }) : t(item.name)}</b>
+            {item.kind === 'tool' && <small>{t('shop.own', { n: save.tools[item.tool] })}</small>}
             {(vip || item.rarity !== 'common') && (
               <span className="tags">
                 {vip && item.rarity === 'promax' ? (
@@ -174,17 +182,19 @@ export function ShopModal({ save, initialTab, update, onRewarded, onClose }: Pro
           </span>
         </div>
         <div className="shop-actions">
-          {owned ? (
+          {owned && slots ? (
+            <span className="tag tag-common shop-owned">✓</span>
+          ) : owned ? (
             <button
               className={`btn3d shop-equip ${worn ? '' : 'btn-sky'}`}
               aria-pressed={worn}
-              disabled={item.id === 'frame.wood' && worn}
+              disabled={(item.id === 'frame.wood' || item.id === 'skin.oak') && worn}
               onClick={() => {
                 setPicked(item);
                 update((s) => toggleEquip(s, item));
               }}
             >
-              {worn ? (item.id === 'frame.wood' ? t('shop.equipped') : `${t('shop.equipped')} · ${t('shop.remove')}`) : t('shop.equip')}
+              {worn ? (item.id === 'frame.wood' || item.id === 'skin.oak' ? t('shop.equipped') : `${t('shop.equipped')} · ${t('shop.remove')}`) : t('shop.equip')}
             </button>
           ) : (
             <>
@@ -196,7 +206,7 @@ export function ShopModal({ save, initialTab, update, onRewarded, onClose }: Pro
                 <button className="btn3d btn-sky shop-video" onClick={() => void watch(item)}>
                   <VideoIcon />
                   {t('booster.watch')}
-                  {!stock && ` ${save.shopAdProgress[item.id] ?? 0}/${item.videos}`}
+                  {item.videos > 1 && ` ${save.shopAdProgress[item.id] ?? 0}/${item.videos}`}
                 </button>
               )}
             </>
@@ -207,7 +217,7 @@ export function ShopModal({ save, initialTab, update, onRewarded, onClose }: Pro
   };
 
   const list = (kinds: ShopItem['kind'][]) =>
-    SHOP_ITEMS.filter((i) => kinds.includes(i.kind) && (!i.legacy || isOwned(save, i))).map(card);
+    SHOP_ITEMS.filter((i) => kinds.includes(i.kind) && (!i.legacy || isOwned(save, i)) && !(i.kind === 'bagSlots' && i.slots > save.bagSlots + 2)).map(card);
 
   return (
     <Modal title={t('shop.title')} onClose={onClose}>
@@ -241,6 +251,7 @@ export function ShopModal({ save, initialTab, update, onRewarded, onClose }: Pro
 
       {tab === 'decor' && <div className="shop-list">{list(['accessory'])}</div>}
       {tab === 'fx' && <div className="shop-list">{list(['frame', 'tapFx'])}</div>}
+      {tab === 'tools' && <div className="shop-list">{list(['boardSkin', 'tool', 'bagSlots'])}</div>}
 
       {tab === 'coins' && (
         <>
