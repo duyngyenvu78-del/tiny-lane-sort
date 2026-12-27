@@ -30,7 +30,10 @@ export interface AdStats {
   refillDate: string;
 }
 
-export type BoardSkin = 'oak' | 'terrazzo' | 'marble';
+export const BOARD_SKINS = ['oak', 'terrazzo', 'marble', 'walnut', 'jade', 'bluepot', 'royal'] as const;
+export type BoardSkin = (typeof BOARD_SKINS)[number];
+export type Perk = 'bigTank' | 'fastRegen';
+export type Perks = Record<Perk, boolean>;
 
 export interface SaveData {
   version: 3;
@@ -76,8 +79,7 @@ export interface SaveData {
   hasSeenIntro: boolean;
   /** đã xong (hoặc bỏ qua) hướng dẫn 15 giây */
   ftueDone: boolean;
-  /** giao diện đã mở đủ: người chơi cũ, hoặc đã chốt 2 đơn đầu */
-  uiFull: boolean;
-  /** chú thích tại chỗ đã hiện */
-  seenTips: string[];
+  perks: Perks;
+  /** món đã đủ tiền mua mà người chơi đã ghé xem (tắt chấm xanh) */
+  shopSeen: string[];
 }

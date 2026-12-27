@@ -17,6 +17,7 @@ import { PlayScreen } from './ui/PlayScreen';
 import { RotateHint } from './ui/RotateHint';
 import { SettingsModal } from './ui/SettingsModal';
 import { ShopModal, type ShopTab } from './ui/ShopModal';
+import { applyPerks } from './game/perks';
 import { SplashScreen } from './ui/SplashScreen';
 import { TitleScreen } from './ui/TitleScreen';
 
@@ -60,11 +61,13 @@ export function App() {
   const [save, setSave] = useState<SaveData>(loadSave);
   const [screen, setScreen] = useState<Screen>({ name: 'splash' });
   const [modal, setModal] = useState<'lang' | 'settings' | 'shop' | null>(null);
-  const [shopTab, setShopTab] = useState<ShopTab>('decor');
-  const openShop = (tab: ShopTab = 'decor') => {
+  const [shopTab, setShopTab] = useState<ShopTab>('energy');
+  const openShop = (tab: ShopTab = 'energy') => {
     setShopTab(tab);
     setModal('shop');
   };
+  // trần năng lượng và tốc độ hồi theo đặc quyền đã mua, áp trước khi vẽ
+  applyPerks(save.perks);
   const saveRef = useRef(save);
   saveRef.current = save;
 
@@ -171,7 +174,7 @@ export function App() {
   };
 
   return (
-    <div className="stage" data-building={buildingOf(save.merge.shop)}>
+    <div className="stage" data-building={buildingOf(save.merge.shop)} data-screen={screen.name}>
       <Backdrop />
       <div className={`frame ${banner ? 'has-banner' : ''}`}>
         <div className="host">
@@ -186,13 +189,14 @@ export function App() {
             onMap={() => setScreen({ name: 'map' })}
             onSound={toggleSound}
             onShop={() => openShop()}
+            onCoins={() => openShop('packs')}
             onLanguage={() => setModal('lang')}
             onSettings={() => setModal('settings')}
             onIntro={showIntro}
           />
         )}
         {screen.name === 'map' && (
-          <BuildingMap save={save} onBack={() => setScreen({ name: 'title' })} onPick={(shop) => isOpen(save, shop) && play(shop)} onShop={() => openShop()} />
+          <BuildingMap save={save} onBack={() => setScreen({ name: 'title' })} onPick={(shop) => isOpen(save, shop) && play(shop)} onShop={() => openShop()} onCoins={() => openShop('packs')} />
         )}
         {screen.name === 'play' && (
           <PlayScreen

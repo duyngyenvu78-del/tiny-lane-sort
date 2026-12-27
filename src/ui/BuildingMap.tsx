@@ -14,6 +14,7 @@ interface Props {
   onBack(): void;
   onPick(shop: ShopId): void;
   onShop(): void;
+  onCoins(): void;
 }
 
 export const isOpen = (save: SaveData, shop: ShopId) => shop === 0 || save.merge.cleared.includes((shop - 1) as ShopId);
@@ -56,7 +57,7 @@ function Facade({ shop, look, accessory }: { shop: (typeof SHOPS)[number]; look:
   );
 }
 
-export function BuildingMap({ save, onBack, onPick, onShop }: Props) {
+export function BuildingMap({ save, onBack, onPick, onShop, onCoins }: Props) {
   const { t, formatNumber } = useI18n();
   const scroller = useRef<HTMLDivElement>(null);
   // mở bản đồ là thấy ngay tiệm đang chơi
@@ -75,7 +76,7 @@ export function BuildingMap({ save, onBack, onPick, onShop }: Props) {
         <div className="hud-title">
           <b>{t('map.title')}</b>
         </div>
-        <CoinPill coins={save.coins} onClick={onShop} />
+        <CoinPill coins={save.coins} onClick={onCoins} />
       </div>
       <div className="map-tools">
         <span className="chip">💗 {formatNumber(save.hearts)}</span>

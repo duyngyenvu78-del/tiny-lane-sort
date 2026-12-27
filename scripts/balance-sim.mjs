@@ -161,6 +161,10 @@ function playShift(shop, seed, carry, want, fire, night = 0) {
   st.opened = lockedStart ? 1 - lockedCells() / lockedStart : 1;
   st.stars = m.shiftStars(shop, st.spent);
   st.left = m.energyNow(energy, now).value;
+  // thu nhập Vàng của ca (chốt lần đầu): tiền đơn + thưởng chốt ca + thưởng sao
+  st.orderGold = s.goods + s.tips;
+  st.shiftGold = (m.SHOPS[shop]?.bonus ?? m.NIGHT_BONUS) + m.starBonus(shop, st.stars);
+  st.served = s.served;
   return st;
 }
 
@@ -262,10 +266,20 @@ for (const c of [0, 1, 3]) {
   console.table(all[c].runs.map(row));
 }
 
+console.log('Thu nhập Vàng trung bình mỗi ca (×1, không lửa/bong bóng) — để đối chiếu giá Cửa hàng');
+console.table(all[0].runs.slice(0, 3).map((a, k) => ({
+  'tiệm': k + 1,
+  'đơn': +avg(a.map((s) => s.served)).toFixed(0),
+  '🪙/đơn': Math.round(avg(a.map((s) => s.orderGold / s.served))),
+  'tiền đơn': Math.round(avg(a.map((s) => s.orderGold))),
+  'chốt ca + sao': Math.round(avg(a.map((s) => s.shiftGold))),
+  'tổng 🪙': Math.round(avg(a.map((s) => s.orderGold + s.shiftGold))),
+})));
+
 const t1 = all[0].runs[0];
 const base = all[1].runs;
 const noWait = (a) => a.filter((s) => !s.waitEnergy).length / a.length;
-/** Đơn #1 đời đầu: chạm lò → kéo ghép → Giao, đúng 3 thao tác (cú xé giấy 2b tự diễn) */
+/** Đơn #1 đời đầu: chạm lò → kéo ghép → Giao, đúng 3 thao tác */
 const ftue = (() => {
   const s = m.createShop(0);
   const log = [];
@@ -275,11 +289,8 @@ const ftue = (() => {
     if (!step) break;
     log.push(step.kind);
     if (step.kind === 'tap') energy = m.ftueSpawn(s, step.cell, energy, 1000).energy;
-    else if (step.kind === 'merge') {
-      m.drop(s, step.from, step.to);
-      const demo = m.ftueUnwrap(s);
-      if (!demo || m.drop(s, demo.from, demo.to)?.kind !== 'unwrap') log.push('thiếu 2b');
-    } else m.deliver(s, step.order);
+    else if (step.kind === 'merge') m.drop(s, step.from, step.to);
+    else m.deliver(s, step.order);
   }
   return { log, ok: s.served === 1 && log.join() === 'tap,merge,serve' && energy.value === 99 };
 })();

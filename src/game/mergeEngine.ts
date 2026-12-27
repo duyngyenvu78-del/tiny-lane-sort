@@ -277,6 +277,50 @@ export function useSplit(s: ShopState, at: number): ToolResult {
   return 'ok';
 }
 
+/** Búa Mở Khóa: phá một lớp giấy / thùng / kính, không cần ghép */
+export function useMallet(s: ShopState, at: number): ToolResult {
+  const c = s.board[at];
+  if (c?.t === 'wrap') s.board[at] = { t: 'item', id: c.id };
+  else if (c?.t === 'crate' || c?.t === 'glass') s.board[at] = c.hp <= 1 ? { t: 'item', id: c.id } : { ...c, hp: c.hp - 1 };
+  else return 'target';
+  return 'ok';
+}
+
+/** Nước Làm Mát: máy hết nghỉ, lò hết nóng. false = chẳng có gì để làm mát */
+export function cool(s: ShopState, now: number): boolean {
+  let did = false;
+  for (const c of s.board) {
+    if (c?.t !== 'gen' || (!genResting(c, now) && !genHeat(c, now))) continue;
+    Object.assign(c, { uses: 0, until: 0, taps: [] });
+    did = true;
+  }
+  return did;
+}
+
+/** số món một Rương Tiệm Phố văng ra */
+export const CHEST_ITEMS = 3;
+
+/**
+ * Rương Tiệm Phố: ba món C2–C4 vào ô trống, ưu tiên nguyên liệu cho đơn đang chờ, rồi nhánh phụ.
+ * null = chưa đủ chỗ (rương giữ nguyên trong túi).
+ */
+export function openChest(s: ShopState, r: () => number = Math.random): number[] | null {
+  if (s.board.filter((c) => !c).length < CHEST_ITEMS) return null;
+  const wanted = s.orders.flatMap((o) => o.items).map(parseItem);
+  const home = s.shop === ENDLESS ? nightShops(s.night ?? 0)[0] : SHOPS[s.shop];
+  const out: number[] = [];
+  for (let i = 0; i < CHEST_ITEMS; i++) {
+    const want = wanted.length && r() < 0.6 ? wanted[Math.floor(r() * wanted.length)] : null;
+    const chain = want ? want.chain : r() < 0.5 ? home.side : home.main;
+    // món đơn đòi thì cho bản thấp hơn một cấp: vẫn còn phải ghép
+    const level = Math.max(2, Math.min(4, CHAIN_MAX[chain], want ? want.level - 1 : 2 + Math.floor(r() * 2)));
+    const at = nearestEmpty(s, Math.floor(ROWS / 2) * COLS + Math.floor(COLS / 2))!;
+    s.board[at] = { t: 'item', id: itemKey(chain, level) };
+    out.push(at);
+  }
+  return out;
+}
+
 // ---------- sổ tay ----------
 
 /** ghi các món đang có (kèm mọi cấp dưới nó); trả về đúng `album` nếu không có gì mới */

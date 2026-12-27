@@ -21,7 +21,9 @@ export function applyLayout() {
   const landscape = vw > vh;
   const short = landscape && vh < 500;
   const wide = short || (vw >= 700 && vh >= 600);
-  const frameW = wide || vw / vh <= 0.85 ? vw : Math.min(vw, Math.max(400, Math.round(vh * 0.66)));
+  // khung chuyên điện thoại / máy tính bảng: rộng nhất bằng iPad ngang (1024), không kéo giãn theo desktop
+  const tall = vw <= 600 || vw / vh <= 0.85 ? vw : Math.min(vw, 520, Math.max(400, Math.round(vh * 0.66)));
+  const frameW = short ? vw : wide ? Math.min(vw, 1024) : tall;
   const u = wide
     ? Math.max(0.82, Math.min(1.2, vh / 800))
     : Math.max(0.82, Math.min(1.7, Math.min(frameW / 390, vh / 780)));

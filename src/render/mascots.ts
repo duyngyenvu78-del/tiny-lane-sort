@@ -2,7 +2,7 @@
 import type { AccessoryId } from '../game/shopCatalog';
 import type { MascotId, Mood } from '../game/types';
 import { drawAccessory, drawAccessoryBack, replacesTop } from './accessories';
-import { celFill, INK } from './cel';
+import { celFill, INK, OUTLINE } from './cel';
 
 const TAU = Math.PI * 2;
 
@@ -14,8 +14,8 @@ function oval(x: number, y: number, rx: number, ry: number, rot = 0) {
 
 function part(g: CanvasRenderingContext2D, path: Path2D, color: string, depth = 5, line = 3.4) {
   celFill(g, path, color, depth);
-  g.strokeStyle = INK;
-  g.lineWidth = line;
+  g.strokeStyle = OUTLINE;
+  g.lineWidth = line * 0.6;
   g.stroke(path);
 }
 

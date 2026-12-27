@@ -85,7 +85,7 @@ export interface Album {
 }
 
 /** đạo cụ chiến thuật */
-export type ToolId = 'star' | 'split';
+export type ToolId = 'star' | 'split' | 'mallet' | 'cooler' | 'chest';
 export type Tools = Record<ToolId, number>;
 
 /** Thanh Mốc Sự Kiện Mini: `id` = số chu kỳ, `claimed` = số mốc đã trao */

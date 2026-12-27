@@ -1,6 +1,6 @@
 // Phụ kiện mascot, vẽ bằng Path2D trong hệ toạ độ 100×100 của drawMascot.
 import type { AccessoryId } from '../game/shopCatalog';
-import { INK } from './cel';
+import { INK, OUTLINE } from './cel';
 
 type G = CanvasRenderingContext2D;
 
@@ -8,8 +8,8 @@ function part(g: G, d: string, color: string | CanvasGradient, line = 3) {
   const p = new Path2D(d);
   g.fillStyle = color;
   g.fill(p);
-  g.strokeStyle = INK;
-  g.lineWidth = line;
+  g.strokeStyle = OUTLINE;
+  g.lineWidth = line * 0.6;
   g.stroke(p);
 }
 function stroke(g: G, d: string, color: string, width: number) {
@@ -27,7 +27,7 @@ function twinkle(g: G, x: number, y: number, r: number, time: number, phase: num
 
 /** phụ kiện đội đầu thì thay cho đồ sẵn có trên đỉnh đầu mascot */
 export const replacesTop = (a: AccessoryId) =>
-  a === 'strawHat' || a === 'sageWreath' || a === 'tinyCrown' || a === 'chefHat' || a === 'meteorCrown' || a === 'lanternWizard';
+  a === 'strawHat' || a === 'summerWreath' || a === 'bakeryCrown' || a === 'goldChef' || a === 'sageWreath' || a === 'tinyCrown' || a === 'chefHat' || a === 'meteorCrown' || a === 'lanternWizard';
 
 /** phần nằm SAU đầu (cánh) */
 export function drawAccessoryBack(g: G, id: AccessoryId, time: number) {
@@ -82,6 +82,48 @@ export function drawAccessory(g: G, id: AccessoryId, time: number) {
     case 'chefHat':
       part(g, 'M34 31V21Q21 18 28 9Q35 1 42 8Q50-2 59 7Q72 2 74 13Q77 21 66 21V31Q50 36 34 31Z', '#ffffff');
       part(g, 'M34 25Q50 30 66 25V31Q50 36 34 31Z', '#ff5b6e', 2.4);
+      break;
+    case 'apron':
+      stroke(g, 'M26 78Q50 90 74 78', '#b4643c', 3);
+      part(g, 'M34 81Q50 86 66 81L72 99Q50 103 28 99Z', '#fff4e2', 2.6);
+      for (const x of [38, 50, 62]) stroke(g, `M${x} 85L${x + (x - 50) * 0.2} 99`, '#c9845a', 4);
+      part(g, circle(50, 92, 3.5), '#8a5638', 1.6);
+      break;
+    case 'peachBow':
+      part(g, 'M70 28Q48 4 50 30Q48 50 70 34Z', '#ff9d8a');
+      part(g, 'M74 28Q98 4 96 30Q98 50 74 34Z', '#ff9d8a');
+      part(g, 'M68 34L60 52L70 48L74 36Z', '#ffb5a4', 2.4);
+      part(g, 'M76 34L86 52L76 49L70 36Z', '#ffb5a4', 2.4);
+      part(g, circle(72, 31, 7), '#ff7f70');
+      break;
+    case 'scarf':
+      part(g, 'M16 76Q50 94 84 76L86 87Q50 104 14 87Z', '#4fa3c7');
+      part(g, 'M66 88L80 86L84 100L70 100Z', '#4fa3c7', 2.4);
+      stroke(g, 'M28 83l3 11 M44 87l1 11 M60 88l-1 11', '#bfe6f5', 3);
+      break;
+    case 'summerWreath':
+      for (let i = 0; i < 9; i++) {
+        const a = Math.PI * (1.14 + (i / 8) * 0.72);
+        const x = 50 + Math.cos(a) * 36;
+        const y = 56 + Math.sin(a) * 31;
+        part(g, circle(x, y, 7.5), ['#ff7a8a', '#ffd23e', '#ffffff', '#7fc7ff'][i % 4], 2.4);
+        part(g, circle(x, y, 2.6), '#ffa02e', 1.2);
+      }
+      break;
+    case 'bakeryCrown':
+      part(g, 'M28 32L24 12Q34 18 38 8Q44 18 50 4Q56 18 62 8Q66 18 76 12L72 32Q50 39 28 32Z', '#f2b45a');
+      part(g, 'M28 25Q50 32 72 25V32Q50 39 28 32Z', '#fff4e2', 2.2);
+      for (const [x, y] of [[24, 12], [50, 5], [76, 12]]) part(g, circle(x, y, 4.5), '#ff5b6e', 2);
+      part(g, circle(50, 22, 5), '#c97a3a', 2);
+      break;
+    case 'goldChef':
+      part(g, 'M32 31V21Q18 18 26 8Q34 0 41 7Q50-4 59 6Q73 1 76 13Q80 22 68 21V31Q50 36 32 31Z', '#fff8e0');
+      part(g, 'M32 23Q50 29 68 23V31Q50 36 32 31Z', '#f2b91e', 2.4);
+      part(g, 'M34 82Q50 87 66 82L72 99Q50 103 28 99Z', '#ffd45c', 2.6);
+      stroke(g, 'M36 87Q50 91 64 87', '#fff3bd', 3);
+      twinkle(g, 50, 12, 7, time, 0, '#ffd23e');
+      twinkle(g, 84, 18, 6, time, 2);
+      twinkle(g, 16, 24, 5, time, 4);
       break;
     case 'sunglasses':
       part(g, 'M19 47H45V55Q43 65 32 65Q21 65 19 55Z', '#35456b');

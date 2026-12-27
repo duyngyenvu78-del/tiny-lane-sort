@@ -3,7 +3,8 @@ import { discover, ownedIds, upgradeShop, validShop } from './mergeEngine';
 import { shopOrderItems } from './mergeOrders';
 import type { Album, Daily, EventState, ItemKey, MergeSave, ShopId, Streak, Tools } from './mergeTypes';
 import { BOOSTER_PRICE } from './prices';
-import type { BoosterId, SaveData } from './types';
+import { applyPerks } from './perks';
+import { BOARD_SKINS, type BoosterId, type Perks, type SaveData } from './types';
 
 const KEY = 'tls.save';
 
@@ -15,7 +16,9 @@ export const defaultSave = (): SaveData => ({
   boost: 1,
   streak: { level: 1, heat: 0, rush: 0 },
   album: { found: [], claimed: [] },
-  tools: { star: 0, split: 0 },
+  tools: { star: 0, split: 0, mallet: 0, cooler: 0, chest: 0 },
+  perks: { bigTank: false, fastRegen: false },
+  shopSeen: [],
   toolGifts: [],
   bagSlots: 4,
   boardSkin: 'oak',
@@ -53,8 +56,6 @@ export const defaultSave = (): SaveData => ({
   tutorialDone: false,
   hasSeenIntro: false,
   ftueDone: false,
-  uiFull: false,
-  seenTips: [],
 });
 
 /** đọc tiến trình Merge-2, bỏ phần hỏng */
@@ -89,7 +90,7 @@ const count = (v: unknown, max = 999) => (typeof v === 'number' && Number.isFini
 
 function readTools(raw: unknown): Tools {
   const v = (raw ?? {}) as Partial<Tools>;
-  return { star: count(v.star), split: count(v.split) };
+  return { star: count(v.star), split: count(v.split), mallet: count(v.mallet), cooler: count(v.cooler), chest: count(v.chest) };
 }
 function readEvent(raw: unknown): EventState {
   const v = (raw ?? {}) as Partial<EventState>;
@@ -102,6 +103,11 @@ function readDaily(raw: unknown): Daily {
   return { date: typeof v.date === 'string' ? v.date : '', quests, opened: v.opened === true };
 }
 
+function readPerks(raw: unknown): Perks {
+  const v = (raw ?? {}) as Partial<Perks>;
+  return { bigTank: v.bigTank === true, fastRegen: v.fastRegen === true };
+}
+
 /** booster đã mua ở bản cũ không còn dùng được: hoàn lại Vàng (trừ 1 cái tặng sẵn mỗi loại) */
 function refundBoosters(owned: Partial<Record<BoosterId, number>> | undefined) {
   return (Object.keys(BOOSTER_PRICE) as BoosterId[]).reduce((a, id) => a + Math.max(0, (owned?.[id] ?? 0) - 1) * BOOSTER_PRICE[id], 0);
@@ -112,7 +118,8 @@ export function migrate(raw: unknown): SaveData {
   const base = defaultSave();
   if (!raw || typeof raw !== 'object') return base;
   // bản cũ chỉ có hai công tắc `sound` / `music`
-  const { sound, music, ownedAccessories, ...r } = raw as Partial<SaveData> & { sound?: boolean; music?: boolean; ownedAccessories?: string[] };
+  // uiFull / seenTips: cờ của bản trước, không còn dùng
+  const { sound, music, ownedAccessories, uiFull: _a, seenTips: _b, ...r } = raw as Partial<SaveData> & { sound?: boolean; music?: boolean; ownedAccessories?: string[]; uiFull?: unknown; seenTips?: unknown };
   const old = ((r as { version?: number }).version ?? 1) < 3;
   const coins = Number.isFinite(r.coins) ? r.coins! : base.coins;
   const energy = r.energy && Number.isFinite(r.energy.value) && Number.isFinite(r.energy.at) ? r.energy : base.energy;
@@ -132,8 +139,10 @@ export function migrate(raw: unknown): SaveData {
     album: readAlbum(r.album, merge),
     tools: readTools(r.tools),
     toolGifts: Array.isArray(r.toolGifts) ? r.toolGifts.filter(Number.isFinite) : [],
-    bagSlots: r.bagSlots === 6 || r.bagSlots === 8 ? r.bagSlots : 4,
-    boardSkin: r.boardSkin === 'terrazzo' || r.boardSkin === 'marble' ? r.boardSkin : 'oak',
+    bagSlots: [5, 6, 7, 8].includes(r.bagSlots!) ? r.bagSlots! : 4,
+    boardSkin: BOARD_SKINS.includes(r.boardSkin!) ? r.boardSkin! : 'oak',
+    perks: readPerks(r.perks),
+    shopSeen: Array.isArray(r.shopSeen) ? r.shopSeen.filter((v) => typeof v === 'string') : [],
     event: readEvent(r.event),
     daily: readDaily(r.daily),
     // người chơi cũ cũng cần gợi ý lại vì cách chơi đã đổi
@@ -152,15 +161,15 @@ export function migrate(raw: unknown): SaveData {
     stars: { ...(r.stars ?? {}) },
     best: { ...(r.best ?? {}) },
     ftueDone: r.ftueDone ?? veteran,
-    uiFull: r.uiFull ?? veteran,
-    seenTips: Array.isArray(r.seenTips) ? r.seenTips.filter((v) => typeof v === 'string') : [],
   };
 }
 
 export function loadSave(): SaveData {
   try {
     const s = localStorage.getItem(KEY);
-    return s ? migrate(JSON.parse(s)) : defaultSave();
+    const data = s ? migrate(JSON.parse(s)) : defaultSave();
+    applyPerks(data.perks);
+    return data;
   } catch {
     return defaultSave();
   }

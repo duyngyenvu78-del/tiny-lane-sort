@@ -5,7 +5,7 @@ import type { Daily, EventState, Streak } from '../game/mergeTypes';
 import { useI18n } from '../i18n';
 
 const THEME_ICON = { bread: '🥐', lantern: '🏮', wave: '🌊' };
-export const TOOL_ICON = { star: '⭐', split: '✂️' };
+export const TOOL_ICON = { star: '⭐', split: '✂️', mallet: '🔨', cooler: '🧊', chest: '🧰' };
 export const rewardLabel = (r: Reward) =>
   [r.energy && `+${r.energy}⚡`, r.coins && `+${r.coins}🪙`, r.tool && `+1${TOOL_ICON[r.tool]}`].filter(Boolean).join(' ');
 

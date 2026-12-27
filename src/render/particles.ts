@@ -10,21 +10,24 @@ export interface Spot {
 
 interface Flight { img: CanvasImageSource; from: Spot; to: Spot; start: number; dur: number; done?: () => void }
 interface Bit { x: number; y: number; vx: number; vy: number; rot: number; vr: number; life: number; color: string; shape: Shape; size: number; gravity: number }
-type Shape = 'paper' | 'bubble' | 'leaf' | 'star' | 'diamond';
+export type Shape = 'paper' | 'bubble' | 'leaf' | 'petal' | 'star' | 'diamond';
 
 /** kiểu hạt của từng hiệu ứng mua được */
-const STYLES: Record<TapFxId, { shape: Shape; colors: string[]; gravity: number; speed: number; lift: number; tap: number; size: number }> = {
+export const STYLES: Record<TapFxId, { shape: Shape; colors: string[]; gravity: number; speed: number; lift: number; tap: number; size: number }> = {
   bubble: { shape: 'bubble', colors: ['#ffc83d', '#ff9d52', '#fff2a8'], gravity: -90, speed: 70, lift: 40, tap: 7, size: 6 },
   leaf: { shape: 'leaf', colors: ['#44c767', '#8ede4e', '#2f9d55'], gravity: 130, speed: 110, lift: 90, tap: 7, size: 7 },
-  fireworks: { shape: 'star', colors: ['#ffc83d', '#ff5b6e', '#3ec6f5', '#7b6dff', '#44c767'], gravity: 160, speed: 190, lift: 60, tap: 12, size: 7 },
+  // Kim tuyến lễ hội
+  fireworks: { shape: 'diamond', colors: ['#ffc83d', '#ff5b6e', '#3ec6f5', '#7b6dff', '#44c767', '#ffffff'], gravity: 160, speed: 190, lift: 60, tap: 14, size: 6 },
+  sakura: { shape: 'petal', colors: ['#ff9fc0', '#ffc4d8', '#ff7fa9', '#fff0f5'], gravity: 80, speed: 100, lift: 80, tap: 9, size: 8 },
+  star: { shape: 'star', colors: ['#ffd23e', '#ffb300', '#fff2a8'], gravity: 220, speed: 150, lift: 120, tap: 9, size: 7 },
   gems: { shape: 'diamond', colors: ['#ff4d7d', '#ff8fb1', '#e0245e', '#ffd6e4'], gravity: 520, speed: 120, lift: 230, tap: 11, size: 7 },
 };
 
-function drawShape(g: CanvasRenderingContext2D, b: Bit) {
+export function drawShape(g: CanvasRenderingContext2D, b: Pick<Bit, 'shape' | 'color' | 'size' | 'rot'>) {
   const r = b.size;
   g.fillStyle = b.color;
-  g.strokeStyle = '#492818';
-  g.lineWidth = 1.5;
+  g.strokeStyle = 'rgba(120,72,40,0.35)';
+  g.lineWidth = 1;
   if (b.shape === 'paper') return g.fillRect(-4, -3, 8, 6 * Math.abs(Math.cos(b.rot * 2)) + 1);
   g.beginPath();
   if (b.shape === 'bubble') {
@@ -38,7 +41,14 @@ function drawShape(g: CanvasRenderingContext2D, b: Bit) {
     return g.fill();
   }
   if (b.shape === 'leaf') g.ellipse(0, 0, r * 1.25, r * 0.6, 0, 0, Math.PI * 2);
-  else if (b.shape === 'diamond') {
+  else if (b.shape === 'petal') {
+    // cánh anh đào khuyết đầu
+    g.moveTo(0, r);
+    g.bezierCurveTo(-r * 1.3, r * 0.2, -r * 0.8, -r * 1.2, -r * 0.2, -r * 0.7);
+    g.lineTo(0, -r * 0.45);
+    g.lineTo(r * 0.2, -r * 0.7);
+    g.bezierCurveTo(r * 0.8, -r * 1.2, r * 1.3, r * 0.2, 0, r);
+  } else if (b.shape === 'diamond') {
     g.moveTo(0, -r);
     g.lineTo(r * 0.75, 0);
     g.lineTo(0, r);

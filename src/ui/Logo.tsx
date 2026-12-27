@@ -74,9 +74,10 @@ export function Awning() {
   return (
     <svg className="awning" viewBox="0 0 320 46" preserveAspectRatio="none" aria-hidden="true">
       {Array.from({ length: 8 }, (_, i) => (
-        <path key={i} d={`M${i * 40} 4h40v26a20 14 0 0 1-40 0Z`} fill={i % 2 ? '#fffaf0' : '#e8683a'} stroke="#492818" strokeWidth="3" />
+        <path key={i} d={`M${i * 40} 4h40v26a20 14 0 0 1-40 0Z`} fill={i % 2 ? '#fffaf0' : '#f08a5c'} stroke="rgba(140,80,40,0.28)" strokeWidth="1.5" />
       ))}
-      <rect x="1.5" y="1.5" width="317" height="10" rx="5" fill="#c07a3e" stroke="#492818" strokeWidth="3" />
+      <rect x="1.5" y="1.5" width="317" height="10" rx="5" fill="#c98a52" />
+      <rect x="6" y="3" width="308" height="2.5" rx="1.25" fill="rgba(255,255,255,0.55)" />
     </svg>
   );
 }

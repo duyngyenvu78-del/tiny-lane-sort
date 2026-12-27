@@ -1,9 +1,8 @@
-// Hướng dẫn 15 giây ở Tiệm 1 (Chạm lò → Kéo ghép → Bấm Giao), mở dần giao diện và gợi ý khi đứng yên.
+// Hướng dẫn tân thủ ở Tiệm 1: ba bước bàn tay (Bấm Lò → Ghép đôi → Giao đơn), không chữ.
 // Thuần logic: bước hiện tại luôn suy ra từ bàn, nên tải lại giữa chừng vẫn đi tiếp được.
-import { itemKey, nextItem, SHOPS } from './mergeChains';
-import { canMerge, drop, energyNow, genResting, mergePairs, nearestEmpty, neighbors, orderSources } from './mergeEngine';
-import { CELLS, type Energy, type ItemKey, type ShopState } from './mergeTypes';
-import type { SaveData } from './types';
+import { itemKey, SHOPS } from './mergeChains';
+import { energyNow, nearestEmpty, neighbors, orderSources } from './mergeEngine';
+import { type Energy, type ItemKey, type ShopState } from './mergeTypes';
 
 const MAIN = SHOPS[0].main;
 /** món lò nhả ra trong hướng dẫn: cấp 2, ghép ra đúng món Đơn #1 đòi */
@@ -45,47 +44,4 @@ export function ftueSpawn(s: ShopState, gen: number, energy: Energy, now: number
   s.board[cell] = { t: 'item', id: FTUE_ITEM };
   s.spent = (s.spent ?? 0) + 1;
   return { at: cell, energy: { value: e.value - 1, at: e.at === 0 ? now : e.at } };
-}
-
-/** bước phụ 2b: một cú thả trùng món vào túi giấy ngay bên cạnh, để thấy ô khóa mở miễn phí */
-export function ftueUnwrap(s: ShopState): { from: number; to: number } | null {
-  for (let from = 0; from < CELLS; from++) {
-    const a = s.board[from];
-    if (a?.t !== 'item' || a.id === FTUE_ITEM || !a.id.startsWith(`${MAIN}-`)) continue;
-    const to = neighbors(from).find((n) => s.board[n]?.t === 'wrap' && canMerge(s, from, n));
-    if (to !== undefined) return { from, to };
-  }
-  return null;
-}
-
-// ---------- mở dần giao diện ----------
-
-/** 0: chưa chốt đơn nào · 1: xong đơn 1 · 2: đầy đủ */
-export function uiStage(save: SaveData, s: ShopState): 0 | 1 | 2 {
-  if (save.uiFull || save.merge.cleared.length || s.shop !== 0) return 2;
-  return s.served >= 2 ? 2 : s.served >= 1 ? 1 : 0;
-}
-
-// ---------- gợi ý khi đứng yên ----------
-
-const ready = (s: ShopState) => s.orders.filter((o) => orderSources(s, o)).length;
-
-/**
- * Hai ô nên gợi ý: (a) cặp ghép làm xong một đơn, (b) cặp mở được ô khóa,
- * (c) cặp bất kỳ, (d) hết cặp thì một Máy Sinh Đồ đang rảnh.
- */
-export function idleHint(s: ShopState, now: number): number[] {
-  // hai món mở thì thả chiều nào cũng được: xét cả hai, chiều thả quyết định ô nào bị tác động
-  const moves = mergePairs(s).flatMap(([a, b]) => (s.board[b]?.t === 'item' ? [[a, b], [b, a]] : [[a, b]]));
-  const before = ready(s);
-  const finishes = moves.find(([a, b]) => {
-    const copy: ShopState = { ...s, board: s.board.slice() };
-    return nextItem((s.board[a] as { id: ItemKey }).id) !== null && !!drop(copy, a, b) && ready(copy) > before;
-  });
-  if (finishes) return finishes;
-  const unlocks = moves.find(([, b]) => s.board[b]?.t !== 'item' || neighbors(b).some((n) => ['crate', 'glass'].includes(s.board[n]?.t ?? '')));
-  if (unlocks) return unlocks;
-  if (moves.length) return moves[0];
-  const gen = s.board.findIndex((c) => c?.t === 'gen' && !genResting(c, now));
-  return gen < 0 ? [] : [gen];
 }

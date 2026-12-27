@@ -1,12 +1,11 @@
 import { useEffect, useRef } from 'react';
 import { IconGear, IconBag, IconGlobe, IconHelp, IconMap, IconPlay, IconSound } from '../components/Icons';
 import { audio } from '../game/audio';
-import { ENDLESS, itemKey, shopKey, SHOPS } from '../game/mergeChains';
-import type { ShopId } from '../game/mergeTypes';
+import { itemKey, shopKey } from '../game/mergeChains';
 import type { SaveData } from '../game/types';
-import { giftState } from '../game/ads';
+import { ads, giftState } from '../game/ads';
+import { affordable } from '../game/shopCatalog';
 import { useI18n } from '../i18n';
-import { INK } from '../render/cel';
 import { dprCap } from '../render/device';
 import { itemIcon } from '../render/itemArt';
 import { drawMascot } from '../render/mascots';
@@ -17,24 +16,32 @@ import { Mascot } from './Mascot';
 const VERSION = 'v1.0';
 const CREW = ['fox', 'cat', 'bunny'] as const;
 
+/** hai kệ không trùng món: kẹo C1–C4 ở trên, bánh C1–C6 ở dưới */
+const SHELVES = [[1, 2, 3, 4, 5, 6].map((n) => itemKey('bake', n)), [1, 2, 3, 4].map((n) => itemKey('candy', n))];
+
 /** tiệm thu nhỏ: kệ bày đồ phía sau, quầy gỗ cho mascot đứng, nắng xiên */
-function Diorama({ shop, accessory }: { shop: ShopId; accessory: SaveData['equippedAccessory'] }) {
+function Diorama({ accessory }: { accessory: SaveData['equippedAccessory'] }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const cv = ref.current!;
     const g = cv.getContext('2d')!;
-    const { main, side } = SHOPS[shop === ENDLESS ? 4 : shop];
-    const goods = [1, 2, 3, 4, 5, 6].map((n) => itemKey(main, n)).concat([1, 2, 3, 4].map((n) => itemKey(side, n)));
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     let raf = 0;
-    const block = (x: number, y: number, w: number, h: number, fill: string, r = 9) => {
-      g.fillStyle = fill;
-      g.strokeStyle = INK;
-      g.lineWidth = 2.5;
-      g.beginPath();
-      g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h);
-      g.fill();
-      g.stroke();
+    /** khối 2.5D: bóng tiếp đất, đáy dày, mặt sáng trên; không viền mực */
+    const block = (x: number, y: number, w: number, h: number, face: string, side: string, r = 9, depth = 5) => {
+      const path = (dy: number) => {
+        g.beginPath();
+        g.roundRect ? g.roundRect(x, y + dy, w, h, r) : g.rect(x, y + dy, w, h);
+        g.fill();
+      };
+      g.fillStyle = 'rgba(90,52,20,0.18)';
+      path(depth + 4);
+      g.fillStyle = side;
+      path(depth);
+      g.fillStyle = face;
+      path(0);
+      g.fillStyle = 'rgba(255,255,255,0.55)';
+      g.fillRect(x + r, y + 1, Math.max(0, w - r * 2), 2);
     };
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
@@ -54,57 +61,57 @@ function Diorama({ shop, accessory }: { shop: ShopId; accessory: SaveData['equip
       const low = host.querySelector<HTMLElement>('.title-bottom')!;
       const from = top.offsetTop + top.offsetHeight + 8;
       const to = Math.max(from + 90, low.offsetTop - 8);
-      const size = Math.max(44, Math.min(w * 0.29, (to - from) * 0.42, 160));
+      const size = Math.max(40, Math.min(w * 0.29, (to - from) * 0.38, 150));
       const counter = to - Math.min(34, (to - from) * 0.14);
-      const shelf = counter - size * 1.12;
+      const shelf = counter - size * 1.1;
 
       const wall = g.createLinearGradient(0, 0, 0, h);
-      wall.addColorStop(0, '#9fe4ff');
-      wall.addColorStop(0.55, '#fff0b8');
+      wall.addColorStop(0, '#fbe7c2');
+      wall.addColorStop(0.55, '#fff6e2');
       g.fillStyle = wall;
       g.fillRect(0, 0, w, h);
-      // kệ sau lưng bày sẵn đồ, đáy đồ chạm mặt kệ
+
+      // hai kệ gỗ vừa khít khung, món căn giữa từng tầng
       const span = Math.min(w - 24, 460);
       const left = (w - span) / 2;
-      const small = Math.min(size * 0.5, span / 6.5);
-      // còn chỗ thì thêm kệ, tối đa hai tầng
-      for (let row = 0; row < 2; row++) {
-        const y = shelf - row * small * 1.6;
-        if (y - small < from) break;
-        for (let i = 0; i < 6; i++) {
-          const it = goods[(row * 6 + i) % goods.length];
-          g.drawImage(itemIcon(it), left + (span / 6) * (i + 0.5) - small / 2, y - small * 0.92, small, small);
-        }
-        block(left, y, span, 11, '#e9a85c', 5);
-      }
+      const small = Math.max(20, Math.min(size * 0.5, span / 6.6, (shelf - from - 10) / 2.3));
+      SHELVES.forEach((row, level) => {
+        const y = shelf - level * (small + 22);
+        const gap = span / SHELVES[0].length;
+        const start = w / 2 - (gap * row.length) / 2;
+        block(left, y, span, 9, '#e8b577', '#b27c45', 5);
+        row.forEach((id, i) => g.drawImage(itemIcon(id), start + gap * (i + 0.5) - small / 2, y - small * 0.94, small, small));
+      });
 
       // dây cờ lấp khoảng tường trống phía trên kệ
-      if (shelf - small - from > 34) {
+      if (shelf - small * 2 - 22 - from > 40) {
         const flags = Math.ceil(w / 34);
         const sag = (x: number) => from + 8 + Math.sin((x / w) * Math.PI) * 14;
-        g.strokeStyle = INK;
-        g.lineWidth = 1.6;
+        g.strokeStyle = 'rgba(150,100,60,0.45)';
+        g.lineWidth = 1.5;
         g.beginPath();
         for (let x = 0; x <= w; x += 12) g.lineTo(x, sag(x));
         g.stroke();
         for (let i = 0; i < flags; i++) {
           const x = (i + 0.5) * (w / flags);
-          g.fillStyle = ['#ffc83d', '#ff7a2f', '#3ec6f5', '#ff5b6e', '#7b6dff'][i % 5];
+          g.fillStyle = ['#ffd45c', '#ff9d5c', '#7fd3ee', '#ff8a94', '#a99cff'][i % 5];
           g.beginPath();
           g.moveTo(x - 10, sag(x - 10));
           g.lineTo(x + 10, sag(x + 10));
-          g.lineTo(x, sag(x) + 20);
+          g.lineTo(x, sag(x) + 19);
           g.closePath();
           g.fill();
-          g.stroke();
         }
       }
 
-      // quầy gỗ kéo dài xuống sau cụm nút
-      block(-6, counter + 8, w + 12, h - counter, '#d9904e', 0);
-      g.fillStyle = 'rgba(73,40,24,0.12)';
-      for (let x = 26; x < w; x += 56) g.fillRect(x, counter + 20, 3, h - counter);
-      block(-6, counter - 6, w + 12, 18, '#f6c584', 6);
+      // quầy gỗ có chiều sâu: mặt quầy dày, thân quầy tối dần với các tấm ván bo nổi
+      const body = g.createLinearGradient(0, counter, 0, h);
+      body.addColorStop(0, '#cf9258');
+      body.addColorStop(1, '#8f5c33');
+      g.fillStyle = body;
+      g.fillRect(0, counter + 6, w, h - counter);
+      for (let x = 10; x < w; x += 64) block(x, counter + 24, 52, h - counter, 'rgba(255,226,184,0.16)', 'rgba(90,52,20,0.18)', 10, 3);
+      block(-8, counter - 6, w + 16, 17, '#f4cb90', '#ad7440', 8, 7);
 
       CREW.forEach((m, i) => {
         const x = w / 2 + (i - 1) * Math.min(w * 0.3, size * 1.18);
@@ -118,7 +125,7 @@ function Diorama({ shop, accessory }: { shop: ShopId; accessory: SaveData['equip
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, [shop, accessory]);
+  }, [accessory]);
   return <canvas ref={ref} className="diorama" />;
 }
 
@@ -128,21 +135,24 @@ interface Props {
   onMap(): void;
   onSound(): void;
   onShop(): void;
+  onCoins(): void;
   onLanguage(): void;
   onSettings(): void;
   onIntro(): void;
 }
 
-export function TitleScreen({ save, onPlay, onMap, onSound, onShop, onLanguage, onSettings, onIntro }: Props) {
+export function TitleScreen({ save, onPlay, onMap, onSound, onShop, onCoins, onLanguage, onSettings, onIntro }: Props) {
   const { t } = useI18n();
   const started = Object.keys(save.merge.shops).length > 0;
   const shop = save.merge.shop;
   const gift = giftState(save.adStats);
+  // chấm xanh: đang có video lĩnh được, hoặc có món mới vừa đủ tiền mua
+  const news = (ads.canReward() && gift.left > 0 && gift.wait === 0) || affordable(save).some((id) => !save.shopSeen.includes(id));
   return (
     <div className="title screen">
-      <Diorama shop={shop} accessory={save.equippedAccessory} />
+      <Diorama accessory={save.equippedAccessory} />
       <div className="title-top">
-        <CoinPill coins={save.coins} onClick={onShop} />
+        <CoinPill coins={save.coins} onClick={onCoins} />
         <span className="spacer" />
         <button className="btn-round quick-sound" onClick={onSound} aria-label={t('settings.sound')} aria-pressed={save.musicEnabled || save.sfxEnabled}>
           <IconSound off={!save.musicEnabled && !save.sfxEnabled} />
@@ -177,12 +187,16 @@ export function TitleScreen({ save, onPlay, onMap, onSound, onShop, onLanguage, 
             onPlay();
           }}
         >
-          <IconPlay /> {started ? t('title.continue', { name: t(`floor.${shopKey(shop)}`) }) : t('title.play')}
+          <IconPlay />
+          <span className="play-label">
+            {started ? t('title.continue') : t('title.play')}
+            {started && <small>{t(`floor.${shopKey(shop)}`)}</small>}
+          </span>
         </button>
         <div className="title-links">
           <button className="btn3d shop-btn" onClick={onShop}>
             <IconBag /> {t('shop.title')}
-            {gift.left > 0 && <span className="gift-dot" aria-hidden="true" />}
+            {news && <span className="gift-dot" aria-hidden="true" />}
           </button>
           <button className="btn3d btn-sky title-map" onClick={onMap}>
             <IconMap /> {t('result.map')}

@@ -1,5 +1,7 @@
 // Nét vẽ dùng chung cho mascot và phụ kiện.
 export const INK = '#492818';
+/** viền mảnh, ấm và trong cho khối 2.5D (mực đậm chỉ còn ở mắt, miệng) */
+export const OUTLINE = 'rgba(128,72,40,0.45)';
 
 /** pha màu hex về trắng ấm (k > 0) hoặc về bóng ấm ngả tím (k < 0) */
 export function mix(hex: string, k: number): string {

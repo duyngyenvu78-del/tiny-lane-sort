@@ -2,14 +2,13 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { DiscoveryAlbumModal, unclaimed } from '../components/DiscoveryAlbumModal';
 import { IconBag, IconBolt, IconBook, IconGear, IconHome, IconMap, IconShop } from '../components/Icons';
-import { AD_RULES } from '../game/adConfig';
 import { ads, type Placement } from '../game/ads';
 import { audio } from '../game/audio';
 import { albumReward, buildingOf, ENDLESS, NIGHT_BONUS, nextItem, PAR, parseItem, RULES, sellValue, shiftStars, shopKey, SHOPS, starBonus } from '../game/mergeChains';
 import * as engine from '../game/mergeEngine';
-import { ftueSpawn, ftueStep, ftueUnwrap, idleHint, uiStage, type FtueStep } from '../game/ftue';
+import { ftueSpawn, ftueStep, type FtueStep } from '../game/ftue';
 import { CELLS, type Boost, type Energy, type ItemKey, type Order, type ShopId, type ShopState, type ToolId } from '../game/mergeTypes';
-import { addEventPoints, bumpQuest, chestReward, dailyNow, dayKey, eventNow, questsDone, type Reward } from '../game/progress';
+import { addEventPoints, bumpQuest, chestReward, dailyNow, eventNow, questsDone, type Reward } from '../game/progress';
 import type { SaveData } from '../game/types';
 import { reached, TOOL_GIFTS, unlockedBoosts } from '../game/unlocks';
 import { useI18n, type TKey } from '../i18n';
@@ -24,8 +23,8 @@ import { ProgressRow, rewardLabel, TOOL_ICON } from './ProgressBar';
 import { QuestModal } from './QuestModal';
 import { SettingsModal } from './SettingsModal';
 import { ShiftReceipt } from './ShiftReceipt';
-import { Spotlight, type Box } from './Spotlight';
-import type { ShopTab } from './ShopModal';
+import { HandGuide, type Box } from './HandGuide';
+import type { ShopTab } from '../game/shopCatalog';
 
 interface Props {
   save: SaveData;
@@ -48,6 +47,7 @@ interface Props {
   onFtueEnd?(): void;
 }
 
+const TOOL_HINT = { star: 'tool.hintStar', split: 'tool.hintSplit', mallet: 'tool.hintMallet' } as const;
 const clone = (s: ShopState): ShopState => JSON.parse(JSON.stringify(s));
 /** cộng phần thưởng vào bản lưu; ⚡ thưởng được phép vượt trần */
 function give(s: SaveData, r: Reward, now = Date.now()): Partial<SaveData> {
@@ -102,7 +102,6 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
   const [bag, setBag] = useState(false);
   const [receipt, setReceipt] = useState(false);
   const [album, setAlbum] = useState(false);
-  const [refill, setRefill] = useState(false);
   const [bubble, setBubble] = useState<number | null>(null);
   const [quests, setQuests] = useState(false);
   const [armed, setArmed] = useState<ToolId | null>(null);
@@ -111,14 +110,6 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
   holding.current = ghost?.tool ?? armed;
   const press = useRef<{ x: number; y: number; dragged: boolean } | null>(null);
   const warned = useRef(0);
-  /** bước phụ 2b đang tự diễn: khóa thao tác */
-  const [demo, setDemo] = useState<{ from: number; to: number } | null>(null);
-  const [tip, setTip] = useState<{ id: string; text: string; x: number; y: number; arrow: number; below: boolean } | null>(null);
-  const [reveal, setReveal] = useState('');
-  const rootRef = useRef<HTMLDivElement>(null);
-  const hint = useRef<number[]>([]);
-  const touched = useRef(performance.now());
-  const held = useRef(false);
   const streak = useRef(save.streak);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fxRef = useRef<HTMLCanvasElement>(null);
@@ -165,28 +156,15 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
 
   const say = (key: TKey, vars?: Record<string, string | number>) => setToast({ text: t(key, vars), key: performance.now() });
   const buzz = (pattern: number | number[]) => void vibrate(saveRef.current.haptics, pattern);
-  const busy = () => receipt || menu || bag || album || refill || quests || bubble !== null || ads.isShowingAd();
+  const busy = () => receipt || menu || bag || album || quests || bubble !== null || ads.isShowingAd();
 
+  // hướng dẫn chỉ ở đơn đầu tiên của người mới; bước hiện tại suy ra từ bàn
   const guiding = !save.ftueDone && st.shop === 0 && st.served === 0;
-  const step: FtueStep | null = guiding && !demo ? ftueStep(st) : null;
-  const stage = uiStage(save, st);
+  const step: FtueStep | null = guiding ? ftueStep(st) : null;
   const finishFtue = () => {
     if (saveRef.current.ftueDone) return;
     update({ ftueDone: true, tutorialDone: true });
-    setDemo(null);
     onFtueEnd?.();
-  };
-
-  /** chú thích một dòng, mỗi loại chỉ hiện một lần trong đời bản lưu */
-  const showTip = (id: 'paper' | 'crate' | 'glass' | 'conv' | 'bag' | 'full', box: Box | null, vars?: Record<string, string>) => {
-    const host = rootRef.current?.getBoundingClientRect();
-    if (!box || !host || guiding || saveRef.current.seenTips.includes(id)) return;
-    update((s) => ({ seenTips: [...new Set([...s.seenTips, id])] }));
-    const cx = box.x + box.w / 2 - host.left;
-    const x = Math.max(136, Math.min(host.width - 136, cx));
-    const below = box.y - host.top < 90;
-    setTip({ id, text: t(`tip.${id}`, vars), x, y: below ? box.y + box.h - host.top + 10 : box.y - host.top - 10, arrow: cx - x, below });
-    later(2500, () => setTip((now) => (now?.id === id ? null : now)));
   };
   const cellBox = (i: number): Box | null => {
     const p = board.current?.spotOf(i);
@@ -265,28 +243,12 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
       audio.sparkle();
       buzz(30);
       board.current?.merged(to, 3, false);
-      say('toast.fed');
     } else audio.click();
     flash.current.until = 0;
     setSelected(to);
     commit(extra);
   };
-  const dropCells = (from: number, to: number) => {
-    if (demo) return;
-    if (step && !(step.kind === 'merge' && [from, to].includes(step.from) && [from, to].includes(step.to))) return;
-    landed(from, to, engine.drop(st, from, to));
-    if (!step) return;
-    // 2b: tự ghép một món trùng vào túi giấy bên cạnh cho thấy ô khóa mở ra
-    setSelected(null);
-    const next = ftueUnwrap(st);
-    if (!next) return;
-    setDemo(next);
-    later(1900, () => {
-      landed(next.from, next.to, engine.drop(st, next.from, next.to));
-      setSelected(null);
-      later(450, () => setDemo(null));
-    });
-  };
+  const dropCells = (from: number, to: number) => landed(from, to, engine.drop(st, from, to));
 
   /** bước 1: cú chạm lò có kịch bản */
   const guidedSpawn = (at: number) => {
@@ -336,49 +298,63 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
       } else if (mult !== boost) say('boost.lowered');
       else if (res.tired) say('toast.rest');
       commit((s) => ({ energy: res.energy, daily: quest(s, 'spawn') }));
-      if (engine.nearestEmpty(st, at) === null) showTip('full', cellBox(at));
       return;
     }
     if (res.reason === 'none') return;
-    if (res.reason === 'full') showTip('full', cellBox(at));
     board.current?.shake(at);
     audio.knock();
     buzz(30);
     if (res.reason === 'rest') say('toast.rest');
-    else if (res.reason === 'energy') {
-      if (ads.canReward() && refills > 0) setRefill(true);
-      else if (ads.canReward()) say('energy.limit');
-      else say('toast.energy', { t: clock(energyRef.current.at + RULES.energyMs - Date.now()) });
-    } else {
-      const cells = [...new Set(engine.mergePairs(st).flat())];
-      flash.current = { cells, until: Date.now() + 2600 };
-      say(cells.length ? 'toast.boardFull' : 'toast.boardFullNoPair');
+    else if (res.reason === 'energy') onShop('energy');
+    else {
+      // bàn kín: nháy các cặp còn ghép được
+      flash.current = { cells: [...new Set(engine.mergePairs(st).flat())], until: Date.now() + 2600 };
     }
   };
 
-  /** dùng Sao Hợp Nhất / Kéo Tách Đôi lên một ô */
+  /** dùng Sao / Kéo / Búa lên một ô */
   const useTool = (tool: ToolId, at: number) => {
     setArmed(null);
-    if (busy()) return;
-    if (saveRef.current.tools[tool] < 1) return onShop('tools');
-    const result = tool === 'star' ? engine.useStar(st, at) : engine.useSplit(st, at);
+    if (busy() || (tool !== 'star' && tool !== 'split' && tool !== 'mallet') || saveRef.current.tools[tool] < 1) return;
+    const result = tool === 'star' ? engine.useStar(st, at) : tool === 'split' ? engine.useSplit(st, at) : engine.useMallet(st, at);
     if (result !== 'ok') {
       board.current?.shake(at);
       audio.knock();
-      return say(result === 'full' ? 'toast.noRoom' : tool === 'star' ? 'tool.hintStar' : 'tool.hintSplit');
+      return say(result === 'full' ? 'toast.noRoom' : TOOL_HINT[tool]);
     }
     audio.sparkle();
     buzz(30);
-    board.current?.merged(at, parseItem((st.board[at] as { id: ItemKey }).id).level, false);
+    const c = st.board[at];
+    if (tool === 'mallet') {
+      audio.tear();
+      board.current?.hit(at, c?.t === 'glass' ? 'glass' : 'crate', c?.t === 'item');
+    } else board.current?.merged(at, parseItem((c as { id: ItemKey }).id).level, false);
     setSelected(at);
     flash.current.until = 0;
     commit((s) => ({ tools: { ...s.tools, [tool]: Math.max(0, s.tools[tool] - 1) } }));
+  };
+  const spend = (tool: ToolId) => (s: SaveData) => ({ tools: { ...s.tools, [tool]: Math.max(0, s.tools[tool] - 1) } });
+  const useCooler = () => {
+    if (!engine.cool(st, Date.now())) return say('toast.nothingToCool');
+    audio.sparkle();
+    say('toast.cooled');
+    commit(spend('cooler'));
+  };
+  const useChest = () => {
+    const cells = engine.openChest(st);
+    if (!cells) return say('toast.noRoom');
+    audio.win();
+    const from = st.board.findIndex((c) => c?.t === 'gen');
+    for (const at of cells) board.current?.spawn(from, at);
+    say('toast.chest');
+    commit(spend('chest'));
   };
   const toolTargets = () => {
     const tool = holding.current;
     if (!tool) return [];
     return Array.from({ length: CELLS }, (_, i) => i).filter((i) => {
       const c = st.board[i];
+      if (tool === 'mallet') return c?.t === 'wrap' || c?.t === 'crate' || c?.t === 'glass';
       return c?.t === 'item' && (tool === 'star' ? !!nextItem(c.id) : parseItem(c.id).level > 1);
     });
   };
@@ -387,8 +363,6 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
     setSelected(at);
     const out = engine.eject(st, at);
     if (out === null) {
-      const c = st.board[at];
-      if (c?.t === 'conv') say(c.batches ? 'conv.need' : 'conv.spent', { name: t(`item.${engine.convNeed(c)}` as TKey) });
       return audio.click();
     }
     if (out === 'full') {
@@ -403,20 +377,16 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
   };
 
   const tap = (at: number) => {
-    if (busy() || demo) return;
-    if (step) {
-      // đang hướng dẫn: chỉ nhận đúng ô được soi
-      if (step.kind === 'tap' && at === step.cell) return guidedSpawn(at);
-      if (step.kind !== 'merge' || (at !== step.from && at !== step.to)) return;
-      const other = at === step.from ? step.to : step.from;
-      if (selectedRef.current === other) return dropCells(other, at);
-      audio.click();
-      return setSelected(at);
-    }
+    if (busy()) return;
     if (armed) return useTool(armed, at);
     const cell = st.board[at];
     const from = selectedRef.current;
     if (from !== null && from !== at && engine.accepts(st, from, at)) return dropCells(from, at);
+    // bước 1: cú chạm lò đầu tiên nhả đúng món cần ghép
+    if (step?.kind === 'tap' && at === step.cell) {
+      setSelected(at);
+      return guidedSpawn(at);
+    }
     if (cell?.t === 'gen') return tapGen(at);
     if (cell?.t === 'conv') return tapConv(at);
     if (cell?.t === 'scrap') {
@@ -426,7 +396,6 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
       setSelected(null);
       return commit();
     }
-    if (cell?.t === 'wrap' || cell?.t === 'crate' || cell?.t === 'glass') showTip(cell.t === 'wrap' ? 'paper' : cell.t, cellBox(at));
     if (cell?.t === 'bubble') {
       setSelected(null);
       return setBubble(at);
@@ -437,7 +406,10 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
 
   const store = (at: number) => {
     if (st.board[at]?.t !== 'item') return;
-    if (!engine.toBag(st, at)) return say('toast.bagFull');
+    if (!engine.toBag(st, at)) {
+      board.current?.shake(at);
+      return audio.knock();
+    }
     audio.lid();
     setSelected(null);
     commit();
@@ -455,7 +427,7 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
   };
 
   useEffect(() => {
-    const b = new MergeBoard(canvasRef.current!, () => ({ state: st, selected: selectedRef.current, flash: flash.current, rush: streak.current.level === 3, zone: buildingOf(st.shop), skin: saveRef.current.boardSkin, targets: targetsRef.current(), hint: hint.current }), {
+    const b = new MergeBoard(canvasRef.current!, () => ({ state: st, selected: selectedRef.current, flash: flash.current, rush: streak.current.level === 3, zone: buildingOf(st.shop), skin: saveRef.current.boardSkin, targets: targetsRef.current(), fx: saveRef.current.equippedTapFx }), {
       onTap: (i) => handlers.current.tap(i),
       onDrop: (a, z) => handlers.current.drop(a, z),
       onDropOutside: (from, x, y) => {
@@ -472,7 +444,6 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
         board: b,
         save: () => saveRef.current,
         pairs: () => engine.mergePairs(st),
-        hint: () => hint.current,
         ready: () => st.orders.filter((o) => engine.orderSources(st, o)).map((o) => o.n),
       };
     }
@@ -502,7 +473,7 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
     };
   }, [commit]);
 
-  const paused = menu || bag || receipt || album || refill || quests || bubble !== null || adActive || overlay;
+  const paused = menu || bag || receipt || album || quests || bubble !== null || adActive || overlay;
   useEffect(() => {
     let last = performance.now();
     const id = setInterval(() => {
@@ -547,57 +518,13 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
 
   const done = engine.shiftDone(st);
 
-  // chạm màn hình: tắt ngay gợi ý và chú thích, đếm lại 4 giây
+  // rương mua ở cửa hàng tự bung ngay khi bàn đủ chỗ; kín bàn thì nằm chờ trên thanh đạo cụ
+  const room = st.board.filter((c) => !c).length >= engine.CHEST_ITEMS;
   useEffect(() => {
-    const down = () => {
-      held.current = true;
-      touched.current = performance.now();
-      hint.current = [];
-      setTip(null);
-    };
-    const up = () => {
-      held.current = false;
-      touched.current = performance.now();
-    };
-    addEventListener('pointerdown', down, true);
-    addEventListener('pointerup', up, true);
-    addEventListener('pointercancel', up, true);
-    return () => {
-      removeEventListener('pointerdown', down, true);
-      removeEventListener('pointerup', up, true);
-      removeEventListener('pointercancel', up, true);
-    };
-  }, []);
-  const quiet = !paused && !guiding && !demo && !done && !armed;
-  useEffect(() => {
-    hint.current = [];
-    touched.current = performance.now();
-    if (!quiet) return;
-    const id = setInterval(() => {
-      if (!held.current && !document.hidden && !hint.current.length && performance.now() - touched.current >= 4000) hint.current = idleHint(st, Date.now());
-    }, 250);
-    return () => clearInterval(id);
-  }, [quiet, st]);
-
-  // mở dần giao diện: nhún nhẹ lúc hiện lần đầu, đủ 2 đơn thì ghi nhớ mở hẳn
-  const lastStage = useRef(stage);
-  useEffect(() => {
-    if (stage > lastStage.current) {
-      setReveal(stage === 1 ? 'reveal-bag' : 'reveal');
-      later(2200, () => setReveal(''));
-    }
-    lastStage.current = stage;
-    if (stage === 2 && !saveRef.current.uiFull && !practice) update({ uiFull: true });
-  }, [stage]);
-
-  // lần đầu thấy Máy Chế Biến
-  useEffect(() => {
-    later(900, () => {
-      const at = st.board.findIndex((c) => c?.t === 'conv');
-      const c = st.board[at];
-      if (c?.t === 'conv') showTip('conv', cellBox(at), { name: t(`item.${engine.convNeed(c)}` as TKey) });
-    });
-  }, [st]);
+    if (!paused && !done && room && save.tools.chest > 0) later(350, () => saveRef.current.tools.chest > 0 && useChestRef.current());
+  }, [paused, save.tools.chest]);
+  const useChestRef = useRef(useChest);
+  useChestRef.current = useChest;
   useEffect(() => {
     if (!done || st.claimed) return;
     later(1100, () => {
@@ -608,7 +535,7 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
   }, [done]);
 
   const serve = (order: Order) => {
-    if (busy() || demo || (step && !(step.kind === 'serve' && step.order === order.n))) return;
+    if (busy()) return;
     if (!engine.orderSources(st, order)) return say('toast.need', { items: order.items.map((i) => t(`item.${i}` as TKey)).join(' + ') });
     const to = elementSpot(`[data-order="${order.n}"] .mascot`);
     const result = engine.deliver(st, order.n);
@@ -637,13 +564,13 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
     // chốt trúng Đơn Nóng: lửa lên thêm một nấc
     if (result.hot) {
       streak.current = engine.feverDeliver(streak.current, true);
-      if (stage === 2) say('toast.hot');
+      say('toast.hot');
     }
     st.bestStreak = Math.max(st.bestStreak ?? 1, streak.current.level);
     if (streak.current.level === 3) {
       audio.win();
       later(500, () => say('toast.rush', { n: RULES.rushTaps }));
-    } else if (stage === 2 && streak.current.level > before) later(500, () => say('toast.streak', { n: streak.current.level }));
+    } else if (streak.current.level > before) later(500, () => say('toast.streak', { n: streak.current.level }));
     commit((s) => ({ coins: s.coins + result.base + result.tip, hearts: s.hearts + result.hearts, daily: quest(s, 'serve') }));
   };
 
@@ -682,21 +609,6 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
     commit();
   };
 
-  const refills = save.adStats.refillDate === dayKey(now) ? Math.max(0, AD_RULES.dailyRefills - save.adStats.refillsToday) : AD_RULES.dailyRefills;
-  const addEnergy = async () => {
-    if (refills <= 0 || !(await onRewarded('refill'))) return;
-    const time = Date.now();
-    commit((s) => {
-      const e = engine.energyNow(s.energy, time);
-      const used = s.adStats.refillDate === dayKey(time) ? s.adStats.refillsToday : 0;
-      return {
-        energy: { value: Math.max(e.value, Math.min(RULES.energyMax, e.value + RULES.adEnergy)), at: e.at },
-        adStats: { ...s.adStats, refillsToday: used + 1, refillDate: dayKey(time) },
-      };
-    });
-    audio.sparkle();
-    setRefill(false);
-  };
   const openChest = () => {
     audio.win();
     commit((s) => {
@@ -762,16 +674,14 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
   const energy = engine.energyNow(save.energy, now);
   const cell = selected === null ? null : st.board[selected];
   const have = new Set<string>([...st.board.flatMap((c) => (c?.t === 'item' ? [c.id] : [])), ...(st.bag.filter(Boolean) as string[])]);
-  // chưa chốt đơn nào: chỉ một phiếu cho đỡ rối
-  const shown = [...leaving, ...st.orders.filter((o) => !leaving.some((l) => l.n === o.n))].sort((a, b) => a.n - b.n).slice(0, stage === 0 ? 1 : Math.max(st.orders.length, 1));
+  const shown = [...leaving, ...st.orders.filter((o) => !leaving.some((l) => l.n === o.n))].sort((a, b) => a.n - b.n).slice(0, Math.max(st.orders.length, 1));
   const name = (id: ItemKey) => t(`item.${id}` as TKey);
   const place = t(`floor.${shopKey(st.shop)}`);
   const bagSize = st.bag.length;
-  const tools = (['star', 'split'] as const).filter((id) => save.tools[id] > 0 || reached(save.merge) >= TOOL_GIFTS.find((g) => g.tool === id)!.shop);
+  const tools = (['star', 'split', 'mallet', 'cooler', 'chest'] as const).filter((id) => save.tools[id] > 0);
   const fire = streak.current;
   const news = unclaimed(save.album).length;
   const bubbled = bubble === null ? null : st.board[bubble];
-  const tutorial = !save.tutorialDone && st.shop === 0 && !done ? (engine.mergePairs(st).length ? 'tut.merge' : 'tut.tap') : null;
   const selling = sale && sale.until > now ? sale : null;
 
   const strip = () => {
@@ -824,42 +734,9 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
         </>
       );
     }
-    if (cell?.t === 'wrap') {
-      return (
-        <>
-          <img src={itemUrl(cell.id)} alt="" className="ghost" />
-          <span className="strip-name">
-            <small>{t('sel.wrap', { name: name(cell.id) })}</small>
-          </span>
-        </>
-      );
-    }
-    if (cell?.t === 'crate' || cell?.t === 'glass') {
-      return (
-        <>
-          <img src={itemUrl(cell.id)} alt="" className="ghost" />
-          <span className="strip-name">
-            <b>{t(`cell.${cell.t}`)}</b>
-            <small>{t(`sel.${cell.t}`, { n: cell.hp })}</small>
-          </span>
-        </>
-      );
-    }
-    if (cell?.t === 'conv') {
-      const need = engine.convNeed(cell);
-      return (
-        <>
-          <img src={itemUrl(need)} alt="" className={cell.left ? '' : 'ghost'} />
-          <span className="strip-name">
-            <b>{t('cell.conv')}</b>
-            <small>{cell.left ? t('conv.ready', { n: cell.left }) : cell.batches ? t('conv.need', { name: name(need) }) : t('conv.spent')}</small>
-          </span>
-        </>
-      );
-    }
-    if (cell?.t === 'scrap') return <span className="strip-hint">{t('sel.scrap')}</span>;
-    return <span className="strip-hint">{t(tutorial ?? 'sel.hint')}</span>;
+    return null;
   };
+  const info = strip();
 
   const par = PAR[st.shop][0];
   const parMeter = () => (
@@ -891,13 +768,13 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
   };
 
   return (
-    <div ref={rootRef} className={`play ${reveal} ${practice ? 'practice' : ''}`} data-zone={buildingOf(st.shop)} data-stage={stage}>
+    <div className={`play ${practice ? 'practice' : ''}`} data-zone={buildingOf(st.shop)}>
       <header className="topbar">
         <button className="btn-round go-town" onClick={onHome} aria-label={t('hud.town')}>
           <IconHome />
           <small>{t('hud.town')}</small>
         </button>
-        <span className="chip energy">
+        <button className="chip energy" onClick={() => onShop('energy')}>
           <IconBolt />
           <span>
             <b>
@@ -905,8 +782,8 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
             </b>
             {energy.value < RULES.energyMax && <small>+1 {clock(energy.at + RULES.energyMs - now)}</small>}
           </span>
-        </span>
-        <CoinPill coins={save.coins} onClick={() => onShop()} />
+        </button>
+        <CoinPill coins={save.coins} onClick={() => onShop('packs')} />
         <span className="chip shift" title={t('stars.title')}>
           <b>{t('hud.shift', { n: st.served, max: engine.orderCount(st.shop) })}</b>
           {parMeter()}
@@ -914,11 +791,6 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
         <button className="btn-round open-settings" onClick={() => setMenu(true)} aria-label={t('settings.title')}>
           <IconGear />
         </button>
-        {guiding && !paused && (
-          <button className="ftue-skip" onClick={finishFtue}>
-            {t('intro.skip')}
-          </button>
-        )}
       </header>
 
       <div className="shift-card">
@@ -956,6 +828,11 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
             {toast.text}
           </div>
         )}
+        {guiding && !paused && (
+          <button className="ftue-x" onClick={finishFtue} aria-label={t('common.close')}>
+            ×
+          </button>
+        )}
       </main>
 
       <div className="shelf" aria-label={t('bag.title', { n: engine.bagCount(st), max: bagSize })}>
@@ -971,10 +848,8 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
               onPointerMove={id ? shelfMove(i) : undefined}
               onPointerUp={id ? shelfUp(i) : undefined}
               onPointerCancel={() => setGhost(null)}
-              onClick={(e) => {
+              onClick={() => {
                 if (press.current?.dragged) return void (press.current = null);
-                const b = e.currentTarget.getBoundingClientRect();
-                if (!id && selected === null) showTip('bag', { x: b.x, y: b.y, w: b.width, h: b.height });
                 if (id) takeOut(i);
                 else if (selected !== null) store(selected);
               }}
@@ -987,15 +862,16 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
       </div>
 
       <footer className="dock">
-        <div className={`strip ${tutorial && !cell ? 'strip-tutorial' : ''}`}>
-          {/* đang chọn một ô thì nhường chỗ: chỉ giữ đạo cụ còn hàng */}
-          {tools.filter((id) => !cell || save.tools[id] > 0).map((id) => (
+        {tools.length > 0 && <div className="toolrail">
+          {tools.map((id) => (
             <button
               key={id}
               className={`tool-btn tool-${id} ${armed === id ? 'on' : ''}`}
+              data-tool={id}
               aria-label={t(`tool.${id}`)}
               aria-pressed={armed === id}
               onPointerDown={(e) => {
+                if (id === 'cooler' || id === 'chest') return;
                 e.currentTarget.setPointerCapture?.(e.pointerId);
                 press.current = { x: e.clientX, y: e.clientY, dragged: false };
               }}
@@ -1015,31 +891,24 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
               onClick={() => {
                 // vừa kéo xong thì không tính là bấm
                 if (press.current?.dragged) return void (press.current = null);
-                if (save.tools[id] < 1) return onShop('tools');
+                if (id === 'cooler') return useCooler();
+                if (id === 'chest') return useChest();
                 setArmed(armed === id ? null : id);
-                if (armed !== id) say(id === 'star' ? 'tool.hintStar' : 'tool.hintSplit');
+                if (armed !== id) say(TOOL_HINT[id]);
               }}
             >
               <span aria-hidden="true">{TOOL_ICON[id]}</span>
               <b>{save.tools[id]}</b>
             </button>
           ))}
-          {strip()}
-        </div>
+        </div>}
+        <div className={`strip ${info ? '' : 'strip-empty'}`}>{info}</div>
         <nav className="navrow">
           <button className={`btn3d boost-btn boost-${boost}`} onClick={cycleBoost} aria-label={t('boost.label', { n: boost })}>
             <IconBolt />
             <b>×{boost}</b>
           </button>
-          <button
-            className="btn3d open-bag"
-            data-bag
-            onClick={(e) => {
-              const b = e.currentTarget.getBoundingClientRect();
-              if (!engine.bagCount(st)) showTip('bag', { x: b.x, y: b.y, w: b.width, h: b.height });
-              setBag(true);
-            }}
-          >
+          <button className="btn3d open-bag" data-bag onClick={() => setBag(true)}>
             <IconBag />
             <span>{t('bag.title', { n: engine.bagCount(st), max: bagSize })}</span>
           </button>
@@ -1059,28 +928,9 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
         </nav>
       </footer>
       <canvas ref={fxRef} className="fx" />
-      {!paused && demo && (
-        <Spotlight step="unwrap" gesture="drag" caption={t('ftue.unwrap')} targets={() => [cellBox(demo.from), cellBox(demo.to)].filter((b) => b !== null)} />
-      )}
-      {!paused && step && (
-        <Spotlight
-          step={step.kind}
-          gesture={step.kind === 'merge' ? 'drag' : 'tap'}
-          caption={t(`ftue.${step.kind}`)}
-          targets={() => (step.kind === 'tap' ? [cellBox(step.cell)] : step.kind === 'merge' ? [cellBox(step.from), cellBox(step.to)] : [elementBox(`[data-order="${step.order}"]`)]).filter((b) => b !== null)}
-          point={step.kind === 'serve' ? () => elementBox(`[data-order="${step.order}"] .serve`) : undefined}
-        />
-      )}
-      {tip && !paused && (
-        <p key={tip.id} className={`micro ${tip.below ? 'below' : ''}`} data-tip={tip.id} style={{ left: tip.x, top: tip.y, transform: tip.below ? undefined : 'translateY(-100%)', '--arrow': `calc(50% + ${tip.arrow}px)` } as React.CSSProperties} role="status">
-          {tip.text}
-        </p>
-      )}
-      {ghost && (
-        <span className="tool-ghost" style={{ left: ghost.x, top: ghost.y }} aria-hidden="true">
-          {ghost.tool ? TOOL_ICON[ghost.tool] : st.bag[ghost.slot!] && <img src={itemUrl(st.bag[ghost.slot!]!)} alt="" />}
-        </span>
-      )}
+      {!paused && !ghost && step?.kind === 'tap' && <HandGuide step="tap" from={() => cellBox(step.cell)} />}
+      {!paused && !ghost && step?.kind === 'merge' && <HandGuide step="merge" from={() => cellBox(step.from)} to={() => cellBox(step.to)} />}
+      {!paused && !ghost && step?.kind === 'serve' && <HandGuide step="serve" from={() => elementBox(`[data-order="${step.order}"] .serve`)} />}
 
       {bag && (
         <Modal title={t('bag.title', { n: engine.bagCount(st), max: bagSize })} onClose={() => setBag(false)}>
@@ -1097,15 +947,6 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
       )}
       {album && <DiscoveryAlbumModal album={save.album} onClaim={claimAlbum} onClose={() => setAlbum(false)} />}
       {quests && <QuestModal daily={save.daily} onOpenChest={openChest} onClose={() => setQuests(false)} />}
-      {refill && (
-        <Modal title={t('energy.title')} onClose={() => setRefill(false)}>
-          <p className="note">{t('toast.energy', { t: clock(energy.at + RULES.energyMs - now) })}</p>
-          <button className="btn3d btn-sky wide refill-btn" onClick={() => void addEnergy()}>
-            ▶ {t('energy.watch', { n: RULES.adEnergy })}
-          </button>
-          <p className="note">{t('energy.left', { n: refills, max: AD_RULES.dailyRefills })}</p>
-        </Modal>
-      )}
       {bubbled?.t === 'bubble' && (
         <Modal title={t('bubble.title')} onClose={() => setBubble(null)}>
           <div className="bubble-view">
