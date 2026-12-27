@@ -1,7 +1,6 @@
-// Bối cảnh isometric xiên cho 9 tầng + lớp bụi/bừa tan dần khi dọn.
+// Mặt sàn phòng mở cho 9 tầng, ửng sáng dần khi dọn.
 import type { ThemeId } from '../game/types';
-import { ZONES } from '../game/roomZones';
-import { drawShapes, INK } from './spriteAtlas';
+import { drawShapes } from './spriteAtlas';
 
 interface Theme {
   wall: [string, string];
@@ -28,169 +27,79 @@ export const THEMES: Record<ThemeId, Theme> = {
 
 /** vùng thế giới được vẽ (rộng hơn 360×470 để lấp hết canvas khi màn hình dài/rộng) */
 export const ROOM_RECT = { x: -180, y: -140, w: 720, h: 760 };
-const WALL_H = 156;
 
-/** mỗi tòa một kiểu gỗ cho đồ nội thất */
-const WOOD = [
-  { top: '#f6c584', face: '#d9904e', edge: '#9c6234', leg: '#b8763f' },
-  { top: '#e0a06a', face: '#a8623c', edge: '#6b3b22', leg: '#86492b' },
-  { top: '#f3d3a0', face: '#c99a62', edge: '#8a6a45', leg: '#a67f52' },
-];
 const BUILDING: Record<ThemeId, number> = { bakery: 0, grocery: 0, attic: 0, drinkbar: 1, snacks: 1, rooftop: 1, beach: 2, workshop: 2, keepsake: 2 };
 
-function slab(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, fill: string, stroke: string, r = 5) {
-  g.fillStyle = fill;
-  g.strokeStyle = stroke;
-  g.lineWidth = 1.6;
-  g.beginPath();
-  g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h);
-  g.fill();
-  g.stroke();
-}
+/** sàn và thảm của ba tòa: tương phản thấp để đồ là tâm điểm */
+const ROOMS = [
+  { floor: ['#fbe0b4', '#f8d9a8'], seam: 'rgba(150,95,45,0.1)', rug: ['#fff3da', '#dce8c4'], light: '255,252,220' },
+  { floor: ['#736592', '#6c5e8a'], seam: 'rgba(40,24,60,0.16)', rug: ['#b79aa6', '#a2859c'], light: '255,200,110' },
+  { floor: ['#d8ede2', '#d0e8dc'], seam: 'rgba(60,110,95,0.1)', rug: ['#f7ecd2', '#e6efe6'], light: '235,255,250' },
+];
 
-/** kệ, quầy, bàn, giỏ và thảm đúng theo ZONES: đồ luôn đứng trên một mặt đỡ */
-function furniture(g: CanvasRenderingContext2D, id: ThemeId, rug: [string, string]) {
-  const house = BUILDING[id];
-  const wood = WOOD[house];
-  for (const z of ZONES) {
-    const x = z.x + 3;
-    const w = z.w - 6;
-    const y = z.surface;
-    if (z.id === 'rug') {
-      g.fillStyle = rug[0];
-      g.strokeStyle = rug[1];
-      g.lineWidth = 5;
-      g.beginPath();
-      g.roundRect ? g.roundRect(x, y - 30, w, 50, 24) : g.rect(x, y - 30, w, 50);
-      g.fill();
-      g.stroke();
-      continue;
-    }
-    // bóng dưới mặt đỡ
-    g.fillStyle = 'rgba(73,40,24,0.12)';
-    g.fillRect(x + 6, y + 14, w - 12, 8);
-    if (z.id === 'shelf') {
-      // ke đỡ (tòa biển: dây thừng)
-      for (const bx of [x + 26, x + w - 36]) {
-        g.fillStyle = house === 2 ? '#d9b98a' : wood.leg;
-        g.beginPath();
-        g.moveTo(bx, y + 12);
-        g.lineTo(bx + 10, y + 12);
-        g.lineTo(bx + 5, y + 30);
-        g.fill();
-      }
-    } else if (z.id === 'counter') {
-      // thân quầy sọc dọc thưa
-      slab(g, x + 10, y + 10, w - 20, 22, wood.face, wood.edge);
-      g.fillStyle = 'rgba(255,255,255,0.22)';
-      for (let k = x + 22; k < x + w - 24; k += 28) g.fillRect(k, y + 14, 12, 15);
-    } else {
-      for (const lx of [x + 10, x + w - 18]) slab(g, lx, y + 8, 8, 28, wood.leg, wood.edge, 2);
-    }
-    // mặt trên (nhìn chếch) và cạnh trước
-    slab(g, x, y - 9, w, 14, z.id === 'basket' ? '#efc276' : wood.top, wood.edge);
-    slab(g, x, y + 3, w, 10, z.id === 'basket' ? '#cf9445' : wood.face, wood.edge, 3);
-    if (z.id === 'basket') {
-      g.strokeStyle = 'rgba(122,75,30,0.45)';
-      g.lineWidth = 1.4;
-      for (let k = x + 9; k < x + w - 6; k += 10) {
-        g.beginPath();
-        g.moveTo(k, y + 4);
-        g.lineTo(k + 5, y + 12);
-        g.stroke();
-      }
-    }
-  }
-}
-
-/** pha nhẹ về phía kem để tường, sàn không tranh mắt với đồ */
-function soft(hex: string, k: number) {
-  const n = parseInt(hex.slice(1), 16);
-  const f = (v: number, to: number) => Math.round(v + (to - v) * k).toString(16).padStart(2, '0');
-  return `#${f(n >> 16, 255)}${f((n >> 8) & 255, 246)}${f(n & 255, 223)}`;
-}
-
-/** Phần tĩnh: tường, sàn lát xiên, đạo cụ. Vẽ trong hệ toạ độ thế giới. */
+/** Phần tĩnh: căn phòng nhìn từ trên xuống, sàn kín khung. Vẽ trong hệ toạ độ thế giới. */
 export function drawRoomStatic(g: CanvasRenderingContext2D, id: ThemeId) {
-  const raw = THEMES[id];
-  const k = raw.night ? 0.24 : 0.3;
-  const th: Theme = { ...raw, wall: [soft(raw.wall[0], k), soft(raw.wall[1], k)], floor: [soft(raw.floor[0], k), soft(raw.floor[1], k)] };
+  const house = BUILDING[id];
+  const room = ROOMS[house];
   const R = ROOM_RECT;
-  const wall = g.createLinearGradient(0, -60, 0, WALL_H);
-  wall.addColorStop(0, th.wall[0]);
-  wall.addColorStop(1, th.wall[1]);
-  g.fillStyle = wall;
-  g.fillRect(R.x, R.y, R.w, WALL_H - R.y);
-
-  floor(g, th);
-  // len chân tường
-  g.fillStyle = th.trim;
-  g.fillRect(R.x, WALL_H - 6, R.w, 9);
-  g.fillStyle = 'rgba(73,40,24,0.12)';
-  g.fillRect(R.x, WALL_H + 3, R.w, 7);
-
-  valance(g, th);
-  furniture(g, id, th.rug);
-  plant(g, -34, 168, 1.25, '#ff7a2f');
-  plant(g, 396, 170, 1.15, '#3ec6f5');
-}
-
-function floor(g: CanvasRenderingContext2D, th: Theme) {
-  const R = ROOM_RECT;
-  const bottom = R.y + R.h;
-  g.save();
+  // ván gỗ mảnh, mối nối so le
+  for (let row = 0, y = R.y; y < R.y + R.h; row++, y += 30) {
+    g.fillStyle = room.floor[row % 2];
+    g.fillRect(R.x, y, R.w, 30);
+    g.fillStyle = room.seam;
+    g.fillRect(R.x, y + 29, R.w, 1.2);
+    for (let x = R.x + ((row * 67) % 170); x < R.x + R.w; x += 170) g.fillRect(x, y, 1.2, 30);
+  }
+  // thảm tròn giữa phòng
+  const oval = (rx: number, ry: number) => {
+    g.beginPath();
+    g.ellipse(180, 252, rx, ry, 0, 0, Math.PI * 2);
+  };
+  g.fillStyle = 'rgba(75,48,28,0.07)';
   g.beginPath();
-  g.rect(R.x, WALL_H, R.w, bottom - WALL_H);
-  g.clip();
-  g.fillStyle = th.floor[0];
-  g.fillRect(R.x, WALL_H, R.w, bottom - WALL_H);
-  g.fillStyle = th.floor[1];
-  if (th.floorStyle === 'checker') {
-    // ô cờ thoi 2:1
-    for (let row = 0, y = WALL_H; y < bottom + 24; row++, y += 24) {
-      for (let x = R.x + (row % 2 ? 48 : 0); x < R.x + R.w + 96; x += 96) {
-        g.beginPath();
-        g.moveTo(x, y - 24);
-        g.lineTo(x + 48, y);
-        g.lineTo(x, y + 24);
-        g.lineTo(x - 48, y);
-        g.fill();
-      }
+  g.ellipse(180, 258, 168, 204, 0, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = room.rug[1];
+  oval(166, 202);
+  g.fill();
+  g.fillStyle = room.rug[0];
+  oval(150, 184);
+  g.fill();
+  if (house === 2) {
+    // thảm dệt sọc rất mờ
+    g.save();
+    oval(150, 184);
+    g.clip();
+    for (let y = 80, i = 0; y < 440; y += 34, i++) {
+      g.fillStyle = ['rgba(255,150,130,0.12)', 'rgba(80,190,220,0.12)'][i % 2];
+      g.fillRect(20, y, 320, 14);
+    }
+    g.restore();
+  }
+  // nắng xiên (quán đêm: quầng đèn lồng)
+  if (house === 1) {
+    for (const [x, y] of [[40, -10], [320, -10]]) {
+      const grd = g.createRadialGradient(x, y, 6, x, y, 210);
+      grd.addColorStop(0, `rgba(${room.light},0.34)`);
+      grd.addColorStop(1, `rgba(${room.light},0)`);
+      g.fillStyle = grd;
+      g.fillRect(x - 210, y - 210, 420, 420);
     }
   } else {
-    // ván gỗ sáng, mối nối so le
-    for (let row = 0, y = WALL_H; y < bottom; row++, y += 38) {
-      g.fillStyle = th.floor[row % 2];
-      g.fillRect(R.x, y, R.w, 38);
-      g.fillStyle = 'rgba(255,255,255,0.18)';
-      g.fillRect(R.x, y + 3, R.w, 2.5);
-      g.fillStyle = 'rgba(73,40,24,0.08)';
-      g.fillRect(R.x, y + 36, R.w, 2);
-      for (let x = R.x + ((row * 67) % 150); x < R.x + R.w; x += 150) g.fillRect(x, y, 2.5, 38);
+    g.fillStyle = `rgba(${room.light},0.3)`;
+    for (const [x, w] of [[-40, 62], [58, 26]]) {
+      g.beginPath();
+      g.moveTo(x, -140);
+      g.lineTo(x + w, -140);
+      g.lineTo(x + w + 190, 250);
+      g.lineTo(x + 190, 250);
+      g.closePath();
+      g.fill();
     }
   }
-  g.restore();
-}
-
-/** rèm mái lượn sóng hai màu */
-function valance(g: CanvasRenderingContext2D, th: Theme) {
-  const R = ROOM_RECT;
-  g.lineWidth = 3;
-  g.strokeStyle = INK;
-  for (let i = 0, x = R.x; x < R.x + R.w; i++, x += 40) {
-    g.fillStyle = th.valance[i % 2];
-    g.beginPath();
-    g.moveTo(x, -52);
-    g.lineTo(x + 40, -52);
-    g.lineTo(x + 40, -14);
-    g.arc(x + 20, -14, 20, 0, Math.PI);
-    g.closePath();
-    g.fill();
-    g.stroke();
-  }
-  g.fillStyle = th.trim;
-  g.fillRect(R.x, -62, R.w, 14);
-  g.strokeRect(R.x, -62, R.w, 14);
+  // chút lá ở mép phòng
+  plant(g, 18, 8, 0.55, '#e79a6b');
+  plant(g, 344, 482, 0.55, '#7cc6d8');
 }
 
 function plant(g: CanvasRenderingContext2D, x: number, y: number, k: number, pot: string) {
@@ -207,85 +116,16 @@ function plant(g: CanvasRenderingContext2D, x: number, y: number, k: number, pot
   g.restore();
 }
 
-const FLOWERS = [[-12, 236], [372, 240], [-14, 356], [374, 352], [100, 466], [262, 466]];
-
-/** Phần động: nắng/đèn ấm dần, hoa nở, lấp lánh khi phòng gọn lại. */
+/** Phần động: phòng càng gọn càng ửng nắng và lấp lánh. */
 export function drawRoomMood(g: CanvasRenderingContext2D, id: ThemeId, clean: number, time: number) {
   const th = THEMES[id];
   g.save();
-  // tia nắng / quầng đèn
-  g.globalCompositeOperation = th.night ? 'lighter' : 'source-over';
   const pulse = 0.9 + Math.sin(time / 900) * 0.1;
-  if (th.night) {
-    for (const [x, y] of [[100, 60], [260, 60], [180, 250]]) {
-      const grd = g.createRadialGradient(x, y, 4, x, y, 150);
-      grd.addColorStop(0, `rgba(${th.glow},${(0.06 + clean * 0.2) * pulse})`);
-      grd.addColorStop(1, `rgba(${th.glow},0)`);
-      g.fillStyle = grd;
-      g.fillRect(x - 150, y - 150, 300, 300);
-    }
-  } else {
-    for (const [i, x] of [-30, 96, 236].entries()) {
-      const wide = i === 1 ? 70 : 44;
-      g.fillStyle = `rgba(255,255,235,${(0.05 + clean * 0.2) * pulse})`;
-      g.beginPath();
-      g.moveTo(x, -60);
-      g.lineTo(x + wide, -60);
-      g.lineTo(x + wide + 170, 520);
-      g.lineTo(x + 100, 520);
-      g.closePath();
-      g.fill();
-    }
-  }
-  g.globalCompositeOperation = 'source-over';
-
-  // hoa nở theo tiến độ
-  FLOWERS.forEach(([x, y], i) => {
-    const bloom = Math.max(0, Math.min(1, clean * FLOWERS.length - i));
-    g.fillStyle = '#6f9c74';
-    g.beginPath();
-    g.ellipse(x - 6, y + 4, 8, 4, -0.5, 0, Math.PI * 2);
-    g.ellipse(x + 6, y + 4, 8, 4, 0.5, 0, Math.PI * 2);
-    g.fill();
-    if (bloom <= 0) return;
-    g.fillStyle = i % 2 ? '#f2b949' : '#d9734a';
-    for (let p = 0; p < 5; p++) {
-      const a = (p / 5) * Math.PI * 2 + time / 4000;
-      g.beginPath();
-      g.arc(x + Math.cos(a) * 6 * bloom, y - 3 + Math.sin(a) * 6 * bloom, 4.5 * bloom, 0, Math.PI * 2);
-      g.fill();
-    }
-    g.fillStyle = '#fff8ea';
-    g.beginPath();
-    g.arc(x, y - 3, 3 * bloom, 0, Math.PI * 2);
-    g.fill();
-  });
-
-  if (th.night) {
-    // dây đèn nhấp nháy
-    g.strokeStyle = INK;
-    g.lineWidth = 2;
-    g.beginPath();
-    for (let x = -20; x < 380; x += 100) {
-      g.moveTo(x, 4);
-      g.quadraticCurveTo(x + 50, 34, x + 100, 4);
-    }
-    g.stroke();
-    for (let i = 0; i < 16; i++) {
-      const x = -8 + i * 25;
-      const u = ((x + 20) % 100) / 100;
-      const y = 4 + 60 * u * (1 - u) + 6;
-      const on = 0.55 + 0.45 * Math.sin(time / 300 + i * 1.7);
-      g.fillStyle = `rgba(255,214,90,${on * 0.35})`;
-      g.beginPath();
-      g.arc(x, y, 10, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = ['#ffc83d', '#ff7a2f', '#3ec6f5', '#ff5b6e'][i % 4];
-      g.beginPath();
-      g.arc(x, y, 4.2, 0, Math.PI * 2);
-      g.fill();
-    }
-  }
+  const glow = g.createRadialGradient(180, 200, 20, 180, 200, 320);
+  glow.addColorStop(0, `rgba(${th.glow},${clean * 0.22 * pulse})`);
+  glow.addColorStop(1, `rgba(${th.glow},0)`);
+  g.fillStyle = glow;
+  g.fillRect(ROOM_RECT.x, ROOM_RECT.y, ROOM_RECT.w, ROOM_RECT.h);
 
   // lấp lánh càng sạch càng nhiều
   const sparkles = Math.floor(clean * 12);

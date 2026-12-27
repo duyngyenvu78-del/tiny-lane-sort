@@ -5,7 +5,7 @@ import type { Container, GameState } from '../game/types';
 import { dprCap, lowPower } from './device';
 import { drawLock, drawRibbon, keySprite, wrapSprite } from './gadgets';
 import { drawMotes, drawRoomMood, drawRoomStatic, ROOM_RECT } from './roomThemes';
-import { dimSprite, drawShapes, INK, sprite } from './spriteAtlas';
+import { dimSprite, drawShapes, flatSprite, INK, sprite } from './spriteAtlas';
 
 interface Handlers {
   onItem(uid: number): void;
@@ -15,8 +15,6 @@ interface Handlers {
 
 /** sprite có lề giấy: vẽ lớn hơn hitbox một chút */
 const DRAW_SCALE = 1.14;
-/** cỡ vẽ theo kích thước thật tương đối (không đổi vùng chạm) */
-const REAL_SIZE: Record<string, number> = { plush: 1.06, plants: 1.04, lanterns: 1.02, ceramics: 0.98, sweets: 0.95, stationery: 0.93, fruits: 0.95 };
 const MAX_ZOOM = 2.2;
 /** ngón tay đi dưới ngưỡng này vẫn tính là chạm */
 const TAP_SLOP = 10;
@@ -24,8 +22,8 @@ const HOLD_MS = 350;
 const LOUPE_ZOOM = 1.65;
 /** vùng đèn mờ: hai góc phòng */
 const DIM_SPOTS = [
-  { x: 40, y: 130 },
-  { x: 322, y: 300 },
+  { x: 40, y: 40 },
+  { x: 322, y: 405 },
 ];
 
 export class Scene {
@@ -315,87 +313,79 @@ export class Scene {
   private drawContainer(c: Container, now: number) {
     const g = this.g;
     const open = this.state.opened[c.id];
-    const t = open ? Math.min(1, (now - (this.openAt.get(c.id) ?? 0)) / 350) : 0;
-    const x = c.x - c.w / 2;
-    const y = c.y - c.h / 2;
+    const locked = !open && isLocked(this.state, c.id);
     const { w, h } = c;
-    const rect = (rx: number, ry: number, rw: number, rh: number, r: number, fill: string) => {
+    const x = c.x - w / 2;
+    const y = c.y - h / 2;
+    const rect = (rx: number, ry: number, rw: number, rh: number, r: number, fill: string, line = true) => {
       g.fillStyle = fill;
-      g.strokeStyle = INK;
-      g.lineWidth = 3.2;
       g.beginPath();
-      g.moveTo(rx + r, ry);
-      g.arcTo(rx + rw, ry, rx + rw, ry + rh, r);
-      g.arcTo(rx + rw, ry + rh, rx, ry + rh, r);
-      g.arcTo(rx, ry + rh, rx, ry, r);
-      g.arcTo(rx, ry, rx + rw, ry, r);
+      g.roundRect ? g.roundRect(rx, ry, rw, rh, r) : g.rect(rx, ry, rw, rh);
+      g.fill();
+      if (!line) return;
+      g.strokeStyle = '#8a5a38';
+      g.lineWidth = 1.6;
+      g.stroke();
+    };
+    if (open) {
+      // vật chứa đã mở: chỉ còn một tấm lót mờ dưới cụm đồ
+      g.globalAlpha = 0.35;
+      rect(x - 8, y - 6, w + 16, h + 12, 22, '#fff4da');
+      g.globalAlpha = 1;
+      return;
+    }
+    g.globalAlpha = 0.16;
+    g.fillStyle = '#4b301c';
+    g.beginPath();
+    g.ellipse(c.x, y + h - 2, w * 0.56, 9, 0, 0, Math.PI * 2);
+    g.fill();
+    g.globalAlpha = 0.16 + 0.14 * (0.5 + 0.5 * Math.sin(now / 420 + c.x));
+    g.fillStyle = '#ffe08c';
+    g.beginPath();
+    g.ellipse(c.x, c.y, w * 0.68, h * 0.7, 0, 0, Math.PI * 2);
+    g.fill();
+    g.globalAlpha = 1;
+
+    if (locked) {
+      // hộp gỗ: nắp + thân, không vẽ thêm gì ngoài huy hiệu khóa
+      rect(x + 5, y + 16, w - 10, h - 20, 9, '#d9a06a');
+      rect(x + 2, y + 6, w - 4, 16, 7, '#e8b57e');
+      rect(x + 12, y + 30, w - 24, 3, 1.5, 'rgba(122,75,40,0.35)', false);
+      rect(x + 12, y + 40, w - 24, 3, 1.5, 'rgba(122,75,40,0.35)', false);
+    } else if (c.kind === 'drawer') {
+      rect(x + 4, y + 6, w - 8, h - 10, 10, '#dca370');
+      for (const dy of [12, 32]) {
+        rect(x + 10, y + dy, w - 20, 17, 5, '#f2c592');
+        rect(c.x - 7, y + dy + 6, 14, 5, 2.5, '#fff0c4');
+      }
+    } else if (c.kind === 'box') {
+      rect(x + 7, y + 18, w - 14, h - 22, 8, '#f6a0a8');
+      rect(x + 4, y + 11, w - 8, 14, 6, '#fbb8be');
+      rect(c.x - 5, y + 11, 10, h - 15, 2, '#fff0c4', false);
+      for (const dir of [-1, 1]) {
+        g.fillStyle = '#fff0c4';
+        g.strokeStyle = '#8a5a38';
+        g.lineWidth = 1.6;
+        g.beginPath();
+        g.ellipse(c.x + dir * 8, y + 8, 8, 5, dir * 0.5, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+      }
+    } else {
+      // túi rút dây
+      g.fillStyle = '#a9d8a4';
+      g.strokeStyle = '#8a5a38';
+      g.lineWidth = 1.6;
+      g.beginPath();
+      g.moveTo(c.x - 13, y + 17);
+      g.bezierCurveTo(x - 2, y + 30, x + 2, y + h, c.x, y + h - 3);
+      g.bezierCurveTo(x + w - 2, y + h, x + w + 2, y + 30, c.x + 13, y + 17);
+      g.lineTo(c.x + 18, y + 5);
+      g.quadraticCurveTo(c.x, y + 13, c.x - 18, y + 5);
       g.closePath();
       g.fill();
       g.stroke();
-      if (rw > 24 && rh > 14) {
-        // vệt bóng kẹo ở mép trên
-        g.fillStyle = 'rgba(255,255,255,0.38)';
-        g.fillRect(rx + r, ry + 3, rw - r * 2, 3);
-      }
-    };
-    g.fillStyle = 'rgba(60,35,20,0.22)';
-    g.beginPath();
-    g.ellipse(c.x + 5, y + h, w / 2, 9, 0, 0, Math.PI * 2);
-    g.fill();
-
-    if (!open) {
-      // ánh sáng mời chạm
-      const pulse = 0.5 + 0.5 * Math.sin(now / 420 + c.x);
-      g.fillStyle = `rgba(255,224,140,${0.18 + pulse * 0.22})`;
-      g.beginPath();
-      g.ellipse(c.x, c.y, w * 0.62, h * 0.66, 0, 0, Math.PI * 2);
-      g.fill();
-    }
-
-    if (c.kind === 'drawer') {
-      rect(x + 4, y + 4, w - 8, h - 8, 9, '#e08b45');
-      rect(x + 12, y + 12, w - 24, h - 24, 5, open ? '#7a4523' : '#ffb561');
-      if (!open) {
-        g.fillStyle = INK;
-        g.fillRect(x + 12, c.y - 1, w - 24, 2);
-        for (const ky of [c.y - 15, c.y + 15]) rect(c.x - 14, ky - 5, 28, 10, 5, '#ffc83d');
-      } else {
-        rect(x + 14, y + h - 16 + t * 10, w - 28, 16, 5, '#ffb561');
-        rect(c.x - 12, y + h - 11 + t * 10, 24, 7, 3, '#ffc83d');
-      }
-    } else if (c.kind === 'box') {
-      rect(x + 10, y + 20, w - 20, h - 26, 6, open ? '#c4492f' : '#ff5b6e');
-      if (!open) {
-        rect(c.x - 8, y + 20, 16, h - 26, 2, '#ffc83d');
-        rect(x + 6, y + 12, w - 12, 18, 5, '#ff808c');
-        rect(c.x - 8, y + 12, 16, 18, 2, '#ffc83d');
-        drawShapes(g, [['#ffc83d', `M${c.x} ${y + 13}q-22 -18 -18 0Z M${c.x} ${y + 13}q22 -18 18 0Z`]], false);
-      } else {
-        g.save();
-        g.translate(x + 10, y + 16);
-        g.rotate(-0.55 * t);
-        rect(-2, -16, w - 30, 14, 5, '#ff808c');
-        g.restore();
-      }
-    } else {
-      rect(x + 8, y + 8, w - 16, h - 14, 8, '#8fe0ff');
-      g.fillStyle = 'rgba(255,248,234,0.55)';
-      g.fillRect(c.x - 1.5, y + 8, 3, h - 14);
-      g.fillRect(x + 8, c.y - 1.5, w - 16, 3);
-      const half = (w - 16) / 2;
-      const cw = half * (1 - t * 0.72);
-      for (const dir of [0, 1]) {
-        const cx = dir ? x + w - 8 - cw : x + 8;
-        rect(cx, y + 8, cw, h - 14, 6, '#44c767');
-        g.strokeStyle = 'rgba(40,70,45,0.45)';
-        g.beginPath();
-        for (let i = 1; i < 4; i++) {
-          g.moveTo(cx + (cw * i) / 4, y + 12);
-          g.lineTo(cx + (cw * i) / 4, y + h - 10);
-        }
-        g.stroke();
-      }
-      rect(x + 2, y + 1, w - 4, 10, 5, '#9b5a2c');
+      rect(c.x - 15, y + 15, 30, 7, 3.5, '#fff0c4');
     }
   }
 
@@ -419,21 +409,13 @@ export class Scene {
       g.translate(-c.x, -c.y - c.h / 2);
       this.drawContainer(c, now);
       g.restore();
-      if (!s.opened[c.id] && isLocked(s, c.id)) drawLock(g, c.x, c.y, c.lockCat, now);
+      if (!s.opened[c.id] && isLocked(s, c.id)) drawLock(g, c.x + c.w / 2 - 6, c.y - c.h / 2 + 6, c.lockCat, now);
     }
 
     const field = s.level.items.filter((it) => s.status[it.uid] === 'field');
     for (let layer = 0; layer <= 3; layer++) {
       for (const it of field) {
         if (it.layer !== layer) continue;
-        // món đáy đổ bóng xuống mặt đỡ, món chồng trên chỉ có bóng mảnh ngay dưới chân
-        g.globalAlpha = layer ? 0.12 : 0.18;
-        g.fillStyle = '#3c2314';
-        g.beginPath();
-        g.ellipse(it.x, it.y + it.size * 0.43, it.size * (layer ? 0.3 : 0.42), it.size * 0.11, 0, 0, Math.PI * 2);
-        g.fill();
-        g.globalAlpha = 1;
-
         const popped = this.pops.get(it.uid);
         let grow = 1;
         if (popped !== undefined) {
@@ -449,15 +431,29 @@ export class Scene {
           else dx = Math.sin(t * Math.PI * 7) * 5 * (1 - t);
         }
         const lifted = this.held === it.uid && !this.covered.has(it.uid);
-        const real = REAL_SIZE[it.cat] ?? 1;
-        const size = it.size * DRAW_SCALE * real * grow * (lifted ? 1.14 : 1);
+        const size = it.size * DRAW_SCALE * grow * (lifted ? 1.14 : 1);
         const covered = this.covered.has(it.uid);
         const special = it.keyFor ? keySprite() : isWrapped(s, it.uid) ? wrapSprite() : null;
         const img = special ?? (covered ? dimSprite(it.itemId) : sprite(it.itemId));
+        const x = it.x + dx;
+        const y = it.y - (lifted ? 5 : 0);
+        // bóng theo đúng hình món đồ, càng nằm cao càng đổ xa: đọc ngay được món trên, món dưới
+        if (!special) {
+          g.save();
+          g.globalAlpha = 0.14;
+          g.translate(x + 1.5 + layer, it.y + 3 + layer * 1.5);
+          g.rotate(it.rot);
+          g.drawImage(flatSprite(it.itemId, '#4b301c'), -size / 2, -size / 2, size, size);
+          g.restore();
+        }
         g.save();
-        g.translate(it.x + dx, it.y + (it.size * DRAW_SCALE * (1 - real)) / 2 - (lifted ? 5 : 0));
+        g.translate(x, y);
         g.rotate(it.rot);
-        if (special && covered) g.globalAlpha = 0.72;
+        if (lifted && !special) {
+          const halo = flatSprite(it.itemId, '#fff');
+          for (let a = 0; a < 8; a++) g.drawImage(halo, -size / 2 + Math.cos((a * Math.PI) / 4) * 2, -size / 2 + Math.sin((a * Math.PI) / 4) * 2, size, size);
+        }
+        if (special && covered) g.globalAlpha = 0.8;
         g.drawImage(img, -size / 2, -size / 2, size, size);
         g.restore();
       }
@@ -543,8 +539,8 @@ export class Scene {
         g.fillRect(spot.x - 135, spot.y - 135, 270, 270);
       }
       // đèn lồng treo ở góc: tắt thì xám, sáng thì cam
-      const x = i ? 326 : 34;
-      const y = i ? 250 : 80;
+      const x = i ? 348 : 12;
+      const y = i ? 300 : 8;
       g.strokeStyle = INK;
       g.lineWidth = 2.5;
       g.beginPath();

@@ -48,50 +48,31 @@ export const wrapSprite = () =>
     g.fillText('?', 50, 60);
   }));
 
-/** ổ khóa kèm biểu tượng điều kiện mở: một loại đồ (hoàn tất 1 khay) hoặc chìa gỗ */
+/** huy hiệu khóa ở góc hộp: ổ khóa nhỏ, kèm loại đồ cần gom nếu là khóa theo loại */
 export function drawLock(g: CanvasRenderingContext2D, x: number, y: number, cat: string | undefined, now: number) {
   g.save();
-  g.translate(x, y + Math.sin(now / 500 + x) * 1.5);
+  g.translate(x, y + Math.sin(now / 500 + x) * 1.2);
   g.lineCap = 'round';
-  g.strokeStyle = INK;
-  g.lineWidth = 9;
-  g.beginPath();
-  g.arc(-18, -5, 10, Math.PI, 0);
-  g.lineTo(-8, 4);
-  g.moveTo(-28, -5);
-  g.lineTo(-28, 4);
-  g.stroke();
-  g.strokeStyle = '#c4cfe0';
-  g.lineWidth = 4;
-  g.stroke();
-  g.fillStyle = '#ffc83d';
-  g.strokeStyle = INK;
-  g.lineWidth = 3;
-  g.beginPath();
-  g.rect(-33, 0, 30, 24);
-  g.fill();
-  g.stroke();
-  g.fillStyle = INK;
-  g.fillRect(-20, 7, 4, 10);
-  // bong bóng điều kiện
+  const w = cat ? 46 : 26;
   g.fillStyle = '#fffaf0';
+  g.strokeStyle = '#8a5a38';
+  g.lineWidth = 1.6;
   g.beginPath();
-  g.arc(20, 2, 24, 0, Math.PI * 2);
+  g.roundRect ? g.roundRect(-w / 2, -13, w, 26, 13) : g.rect(-w / 2, -13, w, 26);
   g.fill();
   g.stroke();
-  g.drawImage(cat ? sprite(`${cat}-0`) : keySprite(), 0, -18, 40, 40);
-  if (cat) {
-    g.fillStyle = '#44c767';
-    g.beginPath();
-    g.rect(16, 16, 28, 17);
-    g.fill();
-    g.stroke();
-    g.fillStyle = '#fff';
-    g.font = "800 13px 'Baloo 2', system-ui, sans-serif";
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText('×6', 30, 25);
-  }
+  const lx = cat ? -11 : 0;
+  g.lineWidth = 2.6;
+  g.beginPath();
+  g.arc(lx, -2, 4.5, Math.PI, 0);
+  g.stroke();
+  g.fillStyle = '#ffb627';
+  g.beginPath();
+  g.rect(lx - 7, -2, 14, 11);
+  g.fill();
+  g.lineWidth = 1.4;
+  g.stroke();
+  if (cat) g.drawImage(sprite(`${cat}-0`), -1, -13, 25, 25);
   g.restore();
 }
 

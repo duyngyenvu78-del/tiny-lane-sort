@@ -9,11 +9,11 @@ import { pathToFileURL } from 'node:url';
 const dir = mkdtempSync(join(existsSync('/dev/shm') ? '/dev/shm' : tmpdir(), 'tls-solver-'));
 const out = join(dir, 'solver.mjs');
 let failed = 0;
-let strays = 0;
+const totals = { stacked: 0, buried: 0, stray: 0 };
 try {
   await build({
     stdin: {
-      contents: `export * from './src/game/solver'; export { makeLevel, rng, BANDS } from './src/game/buildings'; export { ZONES, FOOT } from './src/game/roomZones';`,
+      contents: `export * from './src/game/solver'; export { makeLevel, rng, BANDS } from './src/game/buildings'; export { overlap, covered, SAFE } from './src/game/scatter';`,
       resolveDir: process.cwd(),
       loader: 'ts',
     },
@@ -48,15 +48,14 @@ try {
     const locks = level.containers.filter((k) => k.lockCat || k.lockKey).length;
     // màn vô hạn (seed) phải khó như tầng cuối
     const [lo, hi] = m.BANDS[c.index] ?? [0, 0.1];
-    // mọi món trên sàn phải đứng trong vùng của nó; chồng đáy đúng mặt đỡ, không lọt ra ngoài canvas
-    const stray = level.items.filter((i) => {
-      if (i.hiddenInsideContainerId) return false;
-      const z = m.ZONES.find((k) => k.id === i.zoneId);
-      const half = i.size / 2;
-      return !z || i.x - half < z.x - 1 || i.x + half > z.x + z.w + 1 || i.y - half < 0 || i.y + half > 470 || (i.layer === 0 && Math.abs(i.y - (z.surface - m.FOOT)) > 1);
-    }).length;
-    strays += stray;
-    const ok = !stray && smart.win && m.countsDivisible(level) && blind.stuck === 0 && blind.winRate >= lo && blind.winRate <= hi;
+    // trạng thái đầu ván: không cặp nào chồng khít (> 60%), không món nào bị che quá 62%, không lọt khỏi vùng an toàn
+    const floor = level.items.filter((i) => !i.hiddenInsideContainerId);
+    let stacked = 0;
+    floor.forEach((a, i) => floor.slice(i + 1).forEach((b) => { if (Math.max(m.overlap(a, b), m.overlap(b, a)) > 0.6) stacked++; }));
+    const buried = floor.filter((i) => m.covered(i, floor) > 0.62).length;
+    const stray = floor.filter((i) => i.x < m.SAFE.x0 || i.x > m.SAFE.x1 || i.y < m.SAFE.y0 || i.y > m.SAFE.y1).length;
+    totals.stacked += stacked; totals.buried += buried; totals.stray += stray;
+    const ok = !stacked && !buried && !stray && smart.win && m.countsDivisible(level) && blind.stuck === 0 && blind.winRate >= lo && blind.winRate <= hi;
     if (!ok) failed++;
     const cell = (v, n) => String(v).padStart(n);
     console.log(
@@ -66,7 +65,7 @@ try {
         `${cell(blind.avgPeak.toFixed(1), 12)} ${cell(ms, 8)}`,
     );
   }
-  console.log(`\n${cases.length - failed}/${cases.length} PASS  (SmartBot chơi tất định; BlindBot/MatchBot 50 ván mỗi màn)\nmón tràn khỏi vùng: ${strays}`);
+  console.log(`\n${cases.length - failed}/${cases.length} PASS  (SmartBot chơi tất định; BlindBot/MatchBot 50 ván mỗi màn)\ncặp chồng khít >60%: ${totals.stacked} · món bị che >62%: ${totals.buried} · món ngoài vùng an toàn: ${totals.stray}`);
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

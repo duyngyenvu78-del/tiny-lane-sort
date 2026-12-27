@@ -204,7 +204,7 @@
 .ad-progress { flex: none; align-self: stretch; height: 14px; border: 2.5px solid var(--ink); border-radius: 99px; background: #fff; overflow: hidden; }
 .ad-progress i { display: block; height: 100%; background: var(--orange); transform-origin: left; animation: fill linear both; }
 .ad-count { flex: none; font-family: var(--display); font-size: 26px; font-weight: 800; }
-.ad-debug { position: absolute; z-index: 60; left: 0; top: 36%; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.ad-debug { position: absolute; z-index: 60; left: 0; bottom: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
 .ad-debug-pill { min-width: 40px; min-height: 30px; border: 2px solid #fff; border-left: 0; border-radius: 0 99px 99px 0; background: #222; color: #fff; font: 800 11px/1 monospace; }
 .ad-debug-panel { display: flex; flex-direction: column; gap: 4px; padding: 8px; border-radius: 0 10px 10px 0; background: rgba(20, 20, 20, 0.94); color: #9f9; font-size: 11px; }
 .ad-debug-panel button { min-height: 32px; border: 1px solid #9f9; border-radius: 6px; color: #fff; }
