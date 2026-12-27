@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ads, type Placement } from '../game/ads';
 import { audio } from '../game/audio';
-import { makeLevel } from '../game/buildings';
+import { DESIGNED_LEVELS, makeLevel } from '../game/buildings';
 import * as engine from '../game/engine';
 import { BOOSTER_PRICE, REVIVE_PRICE } from '../game/prices';
 import type { ShopTab } from './ShopModal';
@@ -221,6 +221,14 @@ export function PlayScreen(props: Props) {
 
   useEffect(() => () => audio.setDanger(false), []);
 
+  // tên phòng hiện thoáng ở mép dưới khi vào màn
+  const [entering, setEntering] = useState(true);
+  useEffect(() => {
+    const id = setTimeout(() => setEntering(false), 1500);
+    return () => clearTimeout(id);
+  }, []);
+  const place = index < DESIGNED_LEVELS ? t(`floor.${game.level.theme}`) : t('map.bonus');
+
   /** màn 1 dạy bằng bàn tay: một cú nhặt đúng khay (đang đè món khác) rồi ngăn kéo */
   const updateTutorial = () => {
     if (!scene.current) return;
@@ -415,6 +423,7 @@ export function PlayScreen(props: Props) {
       />
       <main className="playfield">
         <canvas ref={canvasRef} className="room" />
+        {entering && <div className="room-tag">{place}</div>}
         {toast && (
           <div key={toast.key} className="toast" role="status">
             {toast.text}
@@ -428,7 +437,7 @@ export function PlayScreen(props: Props) {
           save={save}
           update={update}
           onClose={() => setMenu(false)}
-          place={t(`floor.${game.level.theme}`)}
+          place={place}
           onLanguage={onLanguage}
           onReset={onReset}
           onRestart={onReplay}

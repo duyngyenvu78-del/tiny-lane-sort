@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { IconCoin, IconGift, IconHome, IconLock, IconStar } from '../components/Icons';
 import { audio } from '../game/audio';
 import { BUILDINGS, DIFFICULTY } from '../game/buildings';
 import { UNLOCK_PRICE } from '../game/prices';
 import type { GameMode, SaveData } from '../game/types';
 import { useI18n } from '../i18n';
+import { dprCap } from '../render/device';
+import { drawRoom, ROOMS } from '../render/roomThemes';
 import { CoinPill } from './CoinPill';
 import { Modal } from './Modal';
 
@@ -20,6 +22,23 @@ interface Props {
 }
 
 export const isUnlocked = (save: SaveData, i: number) => i === 0 || (save.stars[i - 1] ?? 0) > 0 || save.unlockedEarly.includes(i);
+
+/** ô cửa nhìn vào đúng căn phòng của tầng */
+function RoomThumb({ index }: { index: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const cv = ref.current!;
+    const dpr = dprCap();
+    const w = cv.clientWidth;
+    const h = cv.clientHeight;
+    cv.width = Math.round(w * dpr);
+    cv.height = Math.round(h * dpr);
+    const g = cv.getContext('2d')!;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawRoom(g, ROOMS[index], w, h, { u: 0.32, decor: false });
+  }, [index]);
+  return <canvas ref={ref} className="window" aria-hidden="true" />;
+}
 
 export function BuildingMap({ save, onBack, onPick, onBonus, onMode, onShop, onUnlock, onEarn }: Props) {
   const { t, formatNumber } = useI18n();
@@ -58,9 +77,9 @@ export function BuildingMap({ save, onBack, onPick, onBonus, onMode, onShop, onU
               const open = isUnlocked(save, index);
               const stars = save.stars[index] ?? 0;
               return (
-                <button key={f} className="floor" data-locked={!open || undefined} onClick={() => (open ? onPick(index) : setLocked(index))}>
+                <button key={f} className="floor" data-locked={!open || undefined} style={{ '--room': ROOMS[index].counter } as CSSProperties} onClick={() => (open ? onPick(index) : setLocked(index))}>
                   <span className="floor-num">{formatNumber(index + 1)}</span>
-                  <span className="window" aria-hidden="true" />
+                  <RoomThumb index={index} />
                   <span className="floor-name">
                     <b>{t(`floor.${b.floors[f].theme}`)}</b>
                     <span className="diff" role="img" aria-label={t('map.difficulty', { n: DIFFICULTY[index] })}>

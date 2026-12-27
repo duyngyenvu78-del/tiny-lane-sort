@@ -4,7 +4,8 @@ import { cleanliness, isCovered, isLocked, isWrapped } from '../game/engine';
 import type { Container, GameState } from '../game/types';
 import { dprCap, lowPower } from './device';
 import { drawLock, drawRibbon, keySprite, wrapSprite } from './gadgets';
-import { drawMotes, drawRoomMood, drawRoomStatic, ROOM_RECT } from './roomThemes';
+import { spread } from '../game/scatter';
+import { drawMotes, drawRoom, drawRoomMood, ROOM_RECT, roomFor, type RoomDef } from './roomThemes';
 import { dimSprite, drawShapes, flatSprite, INK, sprite } from './spriteAtlas';
 
 interface Handlers {
@@ -20,12 +21,6 @@ const MAX_ZOOM = 2.2;
 const TAP_SLOP = 10;
 const HOLD_MS = 350;
 const LOUPE_ZOOM = 1.65;
-/** vùng đèn mờ: hai góc phòng */
-const DIM_SPOTS = [
-  { x: 40, y: 40 },
-  { x: 322, y: 405 },
-];
-
 export class Scene {
   private g: CanvasRenderingContext2D;
   private raf = 0;
@@ -38,8 +33,12 @@ export class Scene {
   private zoom = 1;
   private panX = 0;
   private panY = 0;
-  private bg: HTMLCanvasElement | null = null;
+  private roomBgCanvas: HTMLCanvasElement | null = null;
   private bgKey = '';
+  private room: RoomDef;
+  /** toạ độ x gốc của món và vật chứa, trước khi giãn theo khung */
+  private homeItems: number[];
+  private homeBoxes: number[];
   private covered = new Set<number>();
   private cleanShown = 0;
   private shakes = new Map<number, number>();
@@ -63,6 +62,9 @@ export class Scene {
   constructor(private canvas: HTMLCanvasElement, private state: GameState, private handlers: Handlers) {
     this.g = canvas.getContext('2d')!;
     this.cleanShown = cleanliness(state);
+    this.room = roomFor(state.level);
+    this.homeItems = state.level.items.map((it) => it.x);
+    this.homeBoxes = state.level.containers.map((c) => c.x);
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(canvas);
     canvas.addEventListener('pointerdown', this.onDown);
@@ -79,6 +81,7 @@ export class Scene {
     cancelAnimationFrame(this.raf);
     clearTimeout(this.holdTimer);
     this.ro.disconnect();
+    this.fit(1);
     const cv = this.canvas;
     cv.removeEventListener('pointerdown', this.onDown);
     cv.removeEventListener('pointermove', this.onMove);
@@ -159,7 +162,27 @@ export class Scene {
     this.ox = (this.W - WORLD_W * this.scale) / 2;
     this.oy = (this.H - WORLD_H * this.scale) / 2;
     this.clampPan();
-    this.bgKey = '';
+    // đồ trải tới khoảng 9%..91% bề ngang khung
+    this.fit(Math.min(1.75, Math.max(1, (this.W * 0.41) / this.scale / 147)));
+  }
+
+  /** giãn chỗ đứng theo bề ngang; quan hệ che giữa các món không đổi */
+  private fit(sx: number) {
+    const { items, containers } = this.state.level;
+    const floor = items.filter((it) => !it.hiddenInsideContainerId);
+    const shift = spread(
+      [
+        ...floor.map((it) => ({ x: this.homeItems[it.uid], y: it.y, size: it.size, layer: it.layer })),
+        ...containers.map((c, i) => ({ x: this.homeBoxes[i], y: c.y, size: c.w, layer: -1 })),
+      ],
+      sx,
+    );
+    floor.forEach((it, i) => (it.x = this.homeItems[it.uid] + shift[i]));
+    containers.forEach((c, i) => {
+      const dx = shift[floor.length + i];
+      c.x = this.homeBoxes[i] + dx;
+      for (const it of items) if (it.hiddenInsideContainerId === c.id) it.x = this.homeItems[it.uid] + dx;
+    });
   }
 
   private clampPan() {
@@ -294,20 +317,20 @@ export class Scene {
     return box ? { type: 'container', id: box.id } : null;
   }
 
+  /** nền phòng vẽ một lần theo (phòng, cỡ khung, dpr), mỗi frame chỉ blit */
   private background(): HTMLCanvasElement {
-    const k = Math.min(2.4, this.scale * this.dpr * 1.15);
-    const key = `${this.state.level.theme}:${k.toFixed(2)}`;
-    if (key !== this.bgKey || !this.bg) {
-      const cv = this.bg ?? document.createElement('canvas');
-      cv.width = Math.round(ROOM_RECT.w * k);
-      cv.height = Math.round(ROOM_RECT.h * k);
+    const key = `${this.room.id}:${this.W}x${this.H}@${this.dpr}`;
+    if (key !== this.bgKey || !this.roomBgCanvas) {
+      const cv = this.roomBgCanvas ?? document.createElement('canvas');
+      cv.width = this.canvas.width;
+      cv.height = this.canvas.height;
       const g = cv.getContext('2d')!;
-      g.setTransform(k, 0, 0, k, -ROOM_RECT.x * k, -ROOM_RECT.y * k);
-      drawRoomStatic(g, this.state.level.theme);
-      this.bg = cv;
+      g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      drawRoom(g, this.room, this.W, this.H);
+      this.roomBgCanvas = cv;
       this.bgKey = key;
     }
-    return this.bg;
+    return this.roomBgCanvas;
   }
 
   private drawContainer(c: Container, now: number) {
@@ -395,10 +418,12 @@ export class Scene {
     const g = this.g;
     const s = this.state;
     const k = this.dpr * this.zoom * this.scale;
+    const bg = this.background();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.drawImage(bg, this.dpr * this.panX, this.dpr * this.panY, bg.width * this.zoom, bg.height * this.zoom);
     g.setTransform(k, 0, 0, k, this.dpr * (this.panX + this.ox * this.zoom), this.dpr * (this.panY + this.oy * this.zoom));
-    g.drawImage(this.background(), ROOM_RECT.x, ROOM_RECT.y, ROOM_RECT.w, ROOM_RECT.h);
     this.cleanShown += (cleanliness(s) - this.cleanShown) * 0.04;
-    drawRoomMood(g, s.level.theme, this.cleanShown, now);
+    drawRoomMood(g, this.room.glow, this.cleanShown, now);
 
     for (const c of s.level.containers) {
       // tủ đóng nhún nhẹ mời chạm
@@ -497,7 +522,7 @@ export class Scene {
       if (c) g.drawImage(sprite(it.itemId), c.x - 20, c.y - 62, 40, 40);
     }
 
-    drawMotes(g, s.level.theme, now, lowPower() ? 8 : 16);
+    drawMotes(g, this.room.glow, now, lowPower() ? 8 : 16);
     const flash = (now - this.flashAt) / 700;
     if (flash >= 0 && flash < 1) {
       g.fillStyle = `rgba(255,240,170,${0.45 * Math.sin(flash * Math.PI)})`;
@@ -528,19 +553,22 @@ export class Scene {
     const g = this.g;
     const s = this.state;
     for (let i = 0; i < s.level.dim; i++) {
-      const spot = DIM_SPOTS[i];
+      // bám hai góc của khung đang thấy, nên đèn không bao giờ bị mép xén
+      const left = -this.ox / this.scale;
+      const top = -this.oy / this.scale;
+      const x = i ? this.W / this.scale + left - 18 : left + 18;
+      const y = i ? this.H / this.scale + top - 130 : top + 30;
+      const spot = { x, y };
       if (s.completed.length > i) this.lit[i] ??= now;
       const glow = this.lit[i] === undefined ? 0 : Math.min(1, (now - this.lit[i]) / 700);
       if (glow < 1) {
         const shade = g.createRadialGradient(spot.x, spot.y, 40, spot.x, spot.y, 135);
-        shade.addColorStop(0, `rgba(30,18,66,${0.52 * (1 - glow)})`);
+        shade.addColorStop(0, `rgba(30,18,66,${0.3 * (1 - glow)})`);
         shade.addColorStop(1, 'rgba(30,18,66,0)');
         g.fillStyle = shade;
         g.fillRect(spot.x - 135, spot.y - 135, 270, 270);
       }
       // đèn lồng treo ở góc: tắt thì xám, sáng thì cam
-      const x = i ? 348 : 12;
-      const y = i ? 300 : 8;
       g.strokeStyle = INK;
       g.lineWidth = 2.5;
       g.beginPath();

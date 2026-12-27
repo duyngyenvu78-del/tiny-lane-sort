@@ -3,7 +3,7 @@
 /** kích thước chuẩn của một món (đơn vị thế giới), mỗi món co giãn nhẹ quanh số này */
 export const ITEM_SIZE = 50;
 /** vùng đặt tâm món */
-export const SAFE = { x0: 34, x1: 326, y0: 34, y1: 466 };
+export const SAFE = { x0: 33, x1: 327, y0: 45, y1: 445 };
 /** vật chứa: chỉ nhỉnh hơn món đồ một chút */
 export const BOX_W = 66;
 export const BOX_H = 60;
@@ -59,11 +59,11 @@ export function scatter(count: number, base: number, maxHeight: number, boxes: B
   for (let i = 0; i < base; i++) {
     let best: { x: number; y: number } | null = null;
     let score = -1;
-    for (let k = 0; k < 40; k++) {
+    for (let k = 0; k < 60; k++) {
       const p = random();
       if (blocked(p.x, p.y, boxes)) continue;
       const edge = Math.min(p.x - SAFE.x0, SAFE.x1 - p.x, p.y - SAFE.y0, SAFE.y1 - p.y);
-      const s = Math.min(edge * 2 + 34, ...out.map((o) => Math.hypot(o.x - p.x, o.y - p.y)));
+      const s = Math.min(edge * 2 + 66, ...out.map((o) => Math.hypot(o.x - p.x, o.y - p.y)));
       if (s > score) [best, score] = [p, s];
     }
     if (!best) return null;
@@ -123,4 +123,39 @@ export function scatter(count: number, base: number, maxHeight: number, boxes: B
     hasChild.add(best.parent);
   }
   return out;
+}
+
+/**
+ * Giãn ngang theo khung rộng (iPad): dời cả cụm như một khối nên món nào đè món nào, đè bao nhiêu, giữ nguyên.
+ * `nodes` gồm món trên sàn và vật chứa (layer -1). Trả về độ dời x của từng phần tử.
+ */
+export function spread(nodes: Spot[], sx: number): number[] {
+  const root = nodes.map((_, i) => i);
+  const find = (i: number): number => (root[i] === i ? i : (root[i] = find(root[i])));
+  const join = (i: number, j: number) => void (root[find(i)] = find(j));
+  const pairs = nodes.flatMap((a, i) => nodes.slice(i + 1).map((b, j) => [i, i + 1 + j, Math.max(overlap(a, b), overlap(b, a))] as const));
+  for (const [i, j, o] of pairs) if (o > 0 && nodes[i].layer !== nodes[j].layer) join(i, j);
+  for (;;) {
+    const sum = new Map<number, [number, number]>();
+    nodes.forEach((n, i) => {
+      const [total, count] = sum.get(find(i)) ?? [0, 0];
+      sum.set(find(i), [total + n.x, count + 1]);
+    });
+    const shift = nodes.map((_, i) => {
+      const [total, count] = sum.get(find(i))!;
+      return (total / count - 180) * (sx - 1);
+    });
+    let merged = false;
+    for (const [i, j, before] of pairs) {
+      if (find(i) === find(j)) continue;
+      const a = { ...nodes[i], x: nodes[i].x + shift[i] };
+      const b = { ...nodes[j], x: nodes[j].x + shift[j] };
+      // hai cụm bị ép lại gần nhau thì gộp làm một
+      if (Math.max(overlap(a, b), overlap(b, a)) > before + 1e-9) {
+        join(i, j);
+        merged = true;
+      }
+    }
+    if (!merged) return shift;
+  }
 }

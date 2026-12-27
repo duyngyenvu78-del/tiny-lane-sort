@@ -7,7 +7,7 @@ import { giftState } from '../game/ads';
 import { useI18n } from '../i18n';
 import { dprCap } from '../render/device';
 import { drawMascot } from '../render/mascots';
-import { drawMotes, THEMES } from '../render/roomThemes';
+import { drawMotes, drawRoom, roomFor } from '../render/roomThemes';
 import { INK, sprite } from '../render/spriteAtlas';
 import { CoinPill } from './CoinPill';
 import { Awning, Logo } from './Logo';
@@ -24,7 +24,8 @@ function Diorama({ levelIndex, accessory }: { levelIndex: number; accessory: Sav
     const g = cv.getContext('2d')!;
     const level = makeLevel(levelIndex);
     const goods = level.items.filter((i) => !i.hiddenInsideContainerId);
-    const th = THEMES[level.theme];
+    const room = roomFor(level);
+    const backdrop = document.createElement('canvas');
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     let raf = 0;
     const block = (x: number, y: number, w: number, h: number, fill: string, r = 9) => {
@@ -58,22 +59,15 @@ function Diorama({ levelIndex, accessory }: { levelIndex: number; accessory: Sav
       const counter = to - Math.min(34, (to - from) * 0.14);
       const shelf = counter - size * 1.12;
 
-      const wall = g.createLinearGradient(0, 0, 0, h);
-      wall.addColorStop(0, th.wall[0]);
-      wall.addColorStop(1, th.wall[1]);
-      g.fillStyle = wall;
-      g.fillRect(0, 0, w, h);
-      // nắng xiên
-      g.fillStyle = 'rgba(255,255,255,0.28)';
-      for (const [x, wide] of [[0.02, 0.16], [0.34, 0.09], [0.62, 0.2]]) {
-        g.beginPath();
-        g.moveTo(w * x, 0);
-        g.lineTo(w * (x + wide), 0);
-        g.lineTo(w * (x + wide) + h * 0.3, h);
-        g.lineTo(w * x + h * 0.3, h);
-        g.fill();
+      // nền là đúng phòng của tầng đang chơi tiếp, vẽ một lần rồi blit
+      if (backdrop.width !== cv.width || backdrop.height !== cv.height) {
+        backdrop.width = cv.width;
+        backdrop.height = cv.height;
+        const bg = backdrop.getContext('2d')!;
+        bg.setTransform(dpr, 0, 0, dpr, 0, 0);
+        drawRoom(bg, room, w, h, { u: Math.min(w / 360, h / 640), rug: false, decor: false });
       }
-
+      g.drawImage(backdrop, 0, 0, w, h);
       // kệ sau lưng bày sẵn đồ, đáy đồ chạm mặt kệ
       const span = Math.min(w - 24, 460);
       const left = (w - span) / 2;
@@ -112,7 +106,7 @@ function Diorama({ levelIndex, accessory }: { levelIndex: number; accessory: Sav
       }
 
       // quầy gỗ kéo dài xuống sau cụm nút
-      block(-6, counter + 8, w + 12, h - counter, th.floor[1], 0);
+      block(-6, counter + 8, w + 12, h - counter, room.counter, 0);
       g.fillStyle = 'rgba(73,40,24,0.12)';
       for (let x = 26; x < w; x += 56) g.fillRect(x, counter + 20, 3, h - counter);
       block(-6, counter - 6, w + 12, 18, '#f6c584', 6);
@@ -128,7 +122,7 @@ function Diorama({ levelIndex, accessory }: { levelIndex: number; accessory: Sav
       });
       g.save();
       g.scale(w / 360, h / 470);
-      drawMotes(g, level.theme, t, 14);
+      drawMotes(g, room.glow, t, 14);
       g.restore();
     };
     raf = requestAnimationFrame(frame);

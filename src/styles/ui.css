@@ -463,15 +463,15 @@
 .building-0 { --roof-a: #ff7a2f; --roof-b: #ff9a52; --wall: #fff0a8; }
 .building-1 { --roof-a: #7b6dff; --roof-b: #9a8fff; --wall: #ffdcae; }
 .building-2 { --roof-a: #1fbfa8; --roof-b: #4fdcc4; --wall: #d5f8ea; }
-.floor { display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-height: calc(64px * var(--u)); padding: var(--sp-2) var(--sp-3); text-align: left; background: var(--wall); border-top: 3px solid var(--ink); }
+.floor { display: flex; align-items: center; gap: var(--sp-3); width: 100%; min-height: calc(64px * var(--u)); padding: var(--sp-2) var(--sp-3); text-align: left; background: var(--wall); background: color-mix(in srgb, var(--room, var(--wall)) 34%, #fffaf0); border-top: 3px solid var(--ink); }
 .floor:first-of-type { border-top: 0; padding-top: var(--sp-4); }
 .floor:last-of-type { border-radius: 0 0 calc(var(--r-m) - 4px) calc(var(--r-m) - 4px); }
 .floor[data-locked] { background: #e6e0ea; }
 .floor[data-locked] > * { opacity: 0.65; }
 .floor:active { animation: jellyTap 0.3s; }
 .floor-num { display: grid; place-items: center; flex: none; width: calc(36px * var(--u)); height: calc(42px * var(--u)); border: 3px solid var(--ink); border-radius: 18px 18px 5px 5px; background: linear-gradient(#ffb561, #e08b45); color: #fff; font-family: var(--display); font-weight: 800; font-size: calc(18px * var(--u)); text-shadow: 0 2px 0 var(--ink); }
-.window { flex: none; width: calc(22px * var(--u)); height: calc(30px * var(--u)); border: 3px solid var(--ink); border-radius: 99px 99px 4px 4px; background: linear-gradient(var(--ink), var(--ink)) center / 2px 100% no-repeat, linear-gradient(var(--ink), var(--ink)) center 58% / 100% 2px no-repeat, linear-gradient(#fff8c4, var(--mango)); box-shadow: 0 4px 0 -1px var(--wood); }
-.floor[data-locked] .window { background-color: #b9b0c9; background-image: linear-gradient(var(--ink), var(--ink)), linear-gradient(var(--ink), var(--ink)); background-position: center, center 58%; background-size: 2px 100%, 100% 2px; background-repeat: no-repeat; }
+.window { flex: none; width: calc(48px * var(--u)); height: calc(52px * var(--u)); border: 3px solid var(--ink); border-radius: 22px 22px 6px 6px; box-shadow: 0 4px 0 -1px var(--wood); }
+.floor[data-locked] .window { filter: saturate(0.55); }
 .floor-name { flex: 1; min-width: 0; font-family: var(--display); font-size: calc(15px * var(--u)); }
 .floor-name b { display: block; line-height: 1.2; font-weight: 800; }
 .floor-name small { font-family: var(--font); font-size: calc(11px * var(--u)); font-weight: 800; }
@@ -513,6 +513,7 @@
 @keyframes hop { 50% { transform: translateY(-7px) scale(1.06); } }
 @keyframes wiggle { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
 @keyframes nice { 0% { opacity: 0; scale: 0.3; rotate: -16deg; } 30% { opacity: 1; scale: 1.2; rotate: -8deg; } 75% { opacity: 1; scale: 1; rotate: -8deg; } 100% { opacity: 0; scale: 1; rotate: -8deg; transform: translateY(-14px); } }
+.room-tag { position: absolute; left: 50%; bottom: 8px; translate: -50% 0; width: max-content; max-width: 92%; padding: 2px var(--sp-3); border: 2px solid var(--ink); border-radius: 99px; background: var(--paper); font-family: var(--display); font-weight: 800; font-size: calc(12px * var(--u)); pointer-events: none; animation: toast 1.5s ease both; }
 @keyframes toast { 0% { opacity: 0; transform: translateY(-8px); } 12%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 @keyframes fill { from { transform: scaleX(0); } }
 

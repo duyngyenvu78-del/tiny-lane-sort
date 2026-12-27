@@ -54,21 +54,21 @@ export const BUILDINGS: { id: number; floors: FloorSpec[] }[] = [
     floors: [
       { theme: 'bakery', cats: 4, batches: 6, boxes: [['drawer', null]], hidden: 2, maxHeight: 2, avgHeight: 2.3, wrapped: 0, pairs: 0, dim: 0, peak: 5, bury: -1, seed: 101, attempt: 0 },
       { theme: 'grocery', cats: 4, batches: 6, boxes: [['drawer', null]], hidden: 3, maxHeight: 3, avgHeight: 3.1, wrapped: 0, pairs: 0, dim: 0, peak: 5, bury: 0, seed: 202, attempt: 0 },
-      { theme: 'attic', cats: 5, batches: 5, boxes: [['drawer', 'key'], ['box', null]], hidden: 3, maxHeight: 3, avgHeight: 3.2, wrapped: 0, pairs: 0, dim: 0, peak: 5, bury: -0.4, seed: 303, attempt: 9 },
+      { theme: 'attic', cats: 5, batches: 5, boxes: [['drawer', 'key'], ['box', null]], hidden: 3, maxHeight: 3, avgHeight: 3.7, wrapped: 0, pairs: 0, dim: 0, peak: 5, bury: -0.2, seed: 303, attempt: 141 },
     ],
   },
   {
     id: 1,
     floors: [
-      { theme: 'drinkbar', cats: 5, batches: 5, boxes: [['curtain', null], ['drawer', null]], hidden: 3, maxHeight: 3, avgHeight: 2.3, wrapped: 2, pairs: 0, dim: 0, peak: 5, bury: -1, seed: 404, attempt: 151 },
+      { theme: 'drinkbar', cats: 5, batches: 5, boxes: [['curtain', null], ['drawer', null]], hidden: 3, maxHeight: 3, avgHeight: 2.3, wrapped: 2, pairs: 0, dim: 0, peak: 5, bury: -1, seed: 404, attempt: 128 },
       { theme: 'snacks', cats: 6, batches: 6, boxes: [['drawer', null], ['box', 'cat']], hidden: 3, maxHeight: 3, avgHeight: 2.9, wrapped: 2, pairs: 0, dim: 2, peak: 5, bury: -0.7, seed: 505, attempt: 66 },
-      { theme: 'rooftop', cats: 7, batches: 7, boxes: [['box', 'cat'], ['drawer', 'key'], ['curtain', null]], hidden: 3, maxHeight: 4, avgHeight: 4, wrapped: 4, pairs: 0, dim: 0, peak: 5, bury: -0.4, seed: 606, attempt: 61 },
+      { theme: 'rooftop', cats: 7, batches: 7, boxes: [['box', 'cat'], ['drawer', 'key'], ['curtain', null]], hidden: 3, maxHeight: 4, avgHeight: 4, wrapped: 4, pairs: 0, dim: 0, peak: 5, bury: -1, seed: 606, attempt: 38 },
     ],
   },
   {
     id: 2,
     floors: [
-      { theme: 'beach', cats: 7, batches: 7, boxes: [['box', null], ['curtain', 'cat'], ['drawer', 'key']], hidden: 3, maxHeight: 4, avgHeight: 3.6, wrapped: 4, pairs: 2, dim: 0, peak: 5, bury: -1, seed: 707, attempt: 71 },
+      { theme: 'beach', cats: 7, batches: 7, boxes: [['box', null], ['curtain', 'cat'], ['drawer', 'key']], hidden: 3, maxHeight: 4, avgHeight: 3.6, wrapped: 4, pairs: 2, dim: 0, peak: 5, bury: -1, seed: 707, attempt: 30 },
       { theme: 'workshop', cats: 8, batches: 8, boxes: [['drawer', 'cat'], ['drawer', 'key'], ['box', 'cat'], ['curtain', null]], hidden: 3, maxHeight: 4, avgHeight: 2.8, wrapped: 5, pairs: 3, dim: 0, peak: 5, bury: -1, seed: 808, attempt: 1 },
       { theme: 'keepsake', cats: 9, batches: 9, boxes: [['drawer', 'key'], ['curtain', 'cat'], ['box', 'cat'], ['drawer', null]], hidden: 3, maxHeight: 4, avgHeight: 3, wrapped: 6, pairs: 4, dim: 0, peak: 5, bury: 0, seed: 909, attempt: 1 },
     ],

@@ -4,7 +4,7 @@ import { audio } from '../game/audio';
 import { useI18n } from '../i18n';
 import { dprCap } from '../render/device';
 import { drawMascot } from '../render/mascots';
-import { drawMotes, drawRoomMood, drawRoomStatic } from '../render/roomThemes';
+import { drawMotes, drawRoomMood, ROOM_RECT } from '../render/roomThemes';
 import { drawShapes, INK, sprite } from '../render/spriteAtlas';
 
 type Draw = (g: CanvasRenderingContext2D, vw: number, vh: number, time: number) => void;
@@ -409,6 +409,61 @@ const MESS: [string, number, number, number, number, number][] = [
   ['plush-0', 318, 272, -0.4, 186, 195],
 ];
 
+/** phòng riêng của thẻ 3 */
+function drawShineRoom(g: CanvasRenderingContext2D) {
+  const R = ROOM_RECT;
+  // ván gỗ mảnh, mối nối so le
+  for (let row = 0, y = R.y; y < R.y + R.h; row++, y += 30) {
+    g.fillStyle = ['#fbe0b4', '#f8d9a8'][row % 2];
+    g.fillRect(R.x, y, R.w, 30);
+    g.fillStyle = 'rgba(150,95,45,0.1)';
+    g.fillRect(R.x, y + 29, R.w, 1.2);
+    for (let x = R.x + ((row * 67) % 170); x < R.x + R.w; x += 170) g.fillRect(x, y, 1.2, 30);
+  }
+  // thảm tròn giữa phòng
+  const oval = (rx: number, ry: number) => {
+    g.beginPath();
+    g.ellipse(180, 252, rx, ry, 0, 0, Math.PI * 2);
+  };
+  g.fillStyle = 'rgba(75,48,28,0.07)';
+  g.beginPath();
+  g.ellipse(180, 258, 168, 204, 0, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#dce8c4';
+  oval(166, 202);
+  g.fill();
+  g.fillStyle = '#fff3da';
+  oval(150, 184);
+  g.fill();
+  g.fillStyle = 'rgba(255,252,220,0.3)';
+  for (const [x, w] of [[-40, 62], [58, 26]]) {
+    g.beginPath();
+    g.moveTo(x, -140);
+    g.lineTo(x + w, -140);
+    g.lineTo(x + w + 190, 250);
+    g.lineTo(x + 190, 250);
+    g.closePath();
+    g.fill();
+  }
+  // chút lá ở mép phòng
+  plant(g, 18, 8, 0.55, '#e79a6b');
+  plant(g, 344, 482, 0.55, '#7cc6d8');
+}
+
+function plant(g: CanvasRenderingContext2D, x: number, y: number, k: number, pot: string) {
+  g.save();
+  g.translate(x, y);
+  g.scale(k, k);
+  drawShapes(g, [
+    ['#44c767', 'M0 6Q-34 0-30-30Q-4-28 0 6Z'],
+    ['#44c767', 'M0 6Q34 0 30-30Q4-28 0 6Z'],
+    ['#8ede4e', 'M0 8Q-22-24 0-52Q22-24 0 8Z'],
+    [pot, 'M-20 4H20L14 34Q0 40-14 34Z'],
+    ['#fff0c4', 'M-23-1H23V10H-23Z'],
+  ], false);
+  g.restore();
+}
+
 /** Thẻ 3: phòng từ bừa bụi chuyển sang sáng gọn, cây nở hoa. */
 export function ShineArt({ active }: { active: boolean }) {
   const draw: Draw = (g, vw, vh, time) => {
@@ -416,8 +471,8 @@ export function ShineArt({ active }: { active: boolean }) {
     const clean = span(p, 0.14, 0.56) - span(p, 0.9, 1);
     g.save();
     g.translate(vw / 2 - 180, (vh - 300) / 2);
-    drawRoomStatic(g, 'grocery');
-    drawRoomMood(g, 'grocery', clean, time);
+    drawShineRoom(g);
+    drawRoomMood(g, '255,232,110', clean, time);
     MESS.forEach(([id, x0, y0, rot, x1, y1]) => {
       g.save();
       g.translate(x0 + (x1 - x0) * clean, y0 + (y1 - y0) * clean - Math.sin(clean * Math.PI) * 30);
