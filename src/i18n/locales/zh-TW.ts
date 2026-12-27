@@ -355,6 +355,16 @@ const zhTW: TranslationSchema = {
   'toast.hot': '🔥熱門訂單：小費與連擊加成',
   'toast.heat': '♨️過熱：稀有更多，小心麵粉飛濺',
   'toast.scrap': '麵粉灑了！點擊清理',
+  'ftue.tap': '點烤爐拿麵粉',
+  'ftue.merge': '拖動合併相同物品',
+  'ftue.unwrap': '相同物品可拆包',
+  'ftue.serve': '齊了！點擊交付',
+  'tip.paper': '合成相同物品撕開！',
+  'tip.crate': '在旁邊隨便合成一次！',
+  'tip.glass': '旁邊合成兩次即碎！',
+  'tip.conv': '把{name}拖進來加工！',
+  'tip.bag': '拖到這裡即可收納',
+  'tip.full': '棋盤滿了！合成或出售',
 };
 
 export default zhTW;

@@ -355,6 +355,16 @@ const de: TranslationSchema = {
   'toast.hot': '🔥 Eilauftrag zuerst: mehr Trinkgeld und Feuer',
   'toast.heat': '♨️ Überhitzt: mehr Seltenes, aber Mehl kann spritzen',
   'toast.scrap': 'Mehl verschüttet! Antippen',
+  'ftue.tap': 'Tippe den Ofen an',
+  'ftue.merge': 'Gleiche zusammenziehen',
+  'ftue.unwrap': 'Gleiches öffnet die Tüte',
+  'ftue.serve': 'Fertig! Servieren',
+  'tip.paper': 'Gleiches Teil reißt es auf!',
+  'tip.crate': 'Direkt daneben verbinden!',
+  'tip.glass': 'Daneben verbinden: 2× bricht es!',
+  'tip.conv': '{name} hineinziehen!',
+  'tip.bag': 'Zum Lagern hierher ziehen',
+  'tip.full': 'Voll! Verbinden oder verkaufen',
 };
 
 export default de;

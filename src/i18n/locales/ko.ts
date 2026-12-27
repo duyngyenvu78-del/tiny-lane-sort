@@ -355,6 +355,16 @@ const ko: TranslationSchema = {
   'toast.hot': '🔥 급한 주문 성공: 팁과 불꽃 추가',
   'toast.heat': '♨️ 과열: 희귀품 증가, 가루 주의',
   'toast.scrap': '가루가 튀었어요! 눌러 치워요',
+  'ftue.tap': '오븐을 눌러 보세요',
+  'ftue.merge': '같은 것끼리 끌어요',
+  'ftue.unwrap': '같은 걸 대면 열려요',
+  'ftue.serve': '다 됐어요! 건네기',
+  'tip.paper': '같은 걸 합쳐 찢어요!',
+  'tip.crate': '바로 옆에서 합쳐요!',
+  'tip.glass': '옆에서 두 번 합치면 깨져요!',
+  'tip.conv': '{name}을(를) 넣어 주세요!',
+  'tip.bag': '여기로 끌어 보관해요',
+  'tip.full': '가득 찼어요! 합치거나 팔기',
 };
 
 export default ko;

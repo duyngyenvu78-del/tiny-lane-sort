@@ -355,6 +355,16 @@ const ja: TranslationSchema = {
   'toast.hot': '🔥急ぎの注文達成：チップと炎アップ',
   'toast.heat': '♨️過熱中：レア増加、粉こぼれ注意',
   'toast.scrap': '粉がこぼれた！タップで掃除',
+  'ftue.tap': 'オーブンをタップ',
+  'ftue.merge': '同じ2つを重ねよう',
+  'ftue.unwrap': '同じ物で袋が開く',
+  'ftue.serve': 'できた！渡そう',
+  'tip.paper': '同じ物を重ねて破ろう！',
+  'tip.crate': 'すぐ隣で何か合成！',
+  'tip.glass': '隣で合成2回で割れる！',
+  'tip.conv': '{name}を入れて仕込もう！',
+  'tip.bag': 'ここへドラッグで保管',
+  'tip.full': '満杯！合成か売却を',
 };
 
 export default ja;

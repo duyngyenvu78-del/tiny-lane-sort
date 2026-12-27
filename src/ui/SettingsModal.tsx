@@ -17,11 +17,13 @@ interface Props {
   onMap?(): void;
   onHome?(): void;
   onIntro(): void;
+  /** chạy lại hướng dẫn 15 giây trên bàn tập */
+  onTutorial(): void;
   /** tên tầng đang chơi */
   place?: string;
 }
 
-export function SettingsModal({ save, update, onClose, onLanguage, onReset, onMap, onHome, onIntro, place }: Props) {
+export function SettingsModal({ save, update, onClose, onLanguage, onReset, onMap, onHome, onIntro, onTutorial, place }: Props) {
   const { t, lang } = useI18n();
   const [confirming, setConfirming] = useState(false);
   const [privacy, setPrivacy] = useState(false);
@@ -90,6 +92,7 @@ export function SettingsModal({ save, update, onClose, onLanguage, onReset, onMa
           <button className="btn3d wide go-home" onClick={onHome}>
             <IconHome /> {t('home.title')}
           </button>
+          <button className="btn3d wide replay-ftue" onClick={onTutorial}>{t('settings.tutorial')}</button>
           <button className="btn3d wide replay-intro" onClick={onIntro}>{t('intro.replay')}</button>
         </div>
       ) : confirming ? (
@@ -100,7 +103,7 @@ export function SettingsModal({ save, update, onClose, onLanguage, onReset, onMa
         </div>
       ) : (
         <div className="stack">
-          <button className="btn3d wide" onClick={() => { update({ tutorialDone: false }); onClose(); }}>{t('settings.tutorial')}</button>
+          <button className="btn3d wide replay-ftue" onClick={onTutorial}>{t('settings.tutorial')}</button>
           <button className="btn3d wide replay-intro" onClick={onIntro}>{t('intro.replay')}</button>
           <button className="btn3d wide" onClick={() => setConfirming(true)}>{t('settings.reset')}</button>
         </div>

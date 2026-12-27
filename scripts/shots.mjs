@@ -18,7 +18,9 @@ await run(OUT, async ({ base, send, evaluate, waitFor, tap, click, shot, step, r
     await waitFor(`document.querySelector('.play-btn, .intro')`);
     await sleep(600);
   };
-  const fresh = { version: 3, hasSeenIntro: true, coins: 120 };
+  // bản lưu đã qua hướng dẫn; người mới tinh dùng `newbie`
+  const newbie = { version: 3, hasSeenIntro: true, coins: 120 };
+  const fresh = { ...newbie, ftueDone: true, uiFull: true, seenTips: ['paper', 'crate', 'glass', 'conv', 'bag', 'full'] };
   const play = async () => {
     await click('.play-btn');
     await waitFor('window.__tls');
@@ -608,6 +610,151 @@ await run(OUT, async ({ base, send, evaluate, waitFor, tap, click, shot, step, r
     await play();
     await shot('1440-wide');
     return await layout();
+  });
+
+  // ---------- hướng dẫn 15 giây ----------
+  const stepName = () => evaluate(`document.querySelector('.ftue')?.dataset.ftue ?? null`);
+  /** lỗ sáng phải khít đúng vùng cần bấm; chữ và thân bàn tay không che vùng đó */
+  const fits = async (expected) => {
+    const out = await evaluate(`(()=>{const host=document.querySelector('.ftue').getBoundingClientRect();
+      const holes=[...document.querySelectorAll('.ftue-ring')].map(r=>({x:host.x+ +r.getAttribute('x'),y:host.y+ +r.getAttribute('y'),w:+r.getAttribute('width'),h:+r.getAttribute('height')}));
+      const want=${expected};
+      const out=[];
+      if(holes.length!==want.length)out.push('số lỗ '+holes.length);
+      want.forEach((b,i)=>{const h=holes[i];if(h&&Math.max(Math.abs(h.x-b.x),Math.abs(h.y-b.y),Math.abs(h.w-b.w),Math.abs(h.h-b.h))>2)out.push('lệch '+JSON.stringify([h,b]))});
+      const c=document.querySelector('.ftue-caption').getBoundingClientRect(),f=document.querySelector('.frame').getBoundingClientRect();
+      if(c.left<f.left||c.right>f.right||c.top<0||c.bottom>innerHeight)out.push('chữ lọt ngoài');
+      for(const b of holes)if(Math.min(c.right,b.x+b.w)-Math.max(c.left,b.x)>0&&Math.min(c.bottom,b.y+b.h)-Math.max(c.top,b.y)>0)out.push('chữ che lỗ sáng');
+      return out})()`);
+    assert(!out.length, out.join(' | '));
+  };
+  const cellRects = (...i) => `[${i.map((n) => `(()=>{const p=__tls.board.spotOf(${n}),w=p.size/0.82;return {x:p.x-w/2,y:p.y-w/2,w,h:w}})()`).join(',')}]`;
+  for (const [w, h] of [[390, 844], [768, 1024]]) {
+    await step(`hướng dẫn 3 bước + mở dần giao diện · ${w}x${h}`, async () => {
+      await open(newbie, w, h);
+      await play();
+      await waitFor(`document.querySelector('.ftue-caption')`);
+      await sleep(400);
+      const [gen] = await cells(`c?.t==='gen'&&c.g==='oven'||c?.t==='gen'&&c.g===__tls.state.board[24].g`);
+      const hidden = () => evaluate(`['.progress-row','.open-album','.open-map','.open-shop','.boost-btn','.open-bag','.strip'].filter(q=>{const e=document.querySelector(q);return e&&e.offsetWidth&&getComputedStyle(e).visibility!=='hidden'})`);
+      assert((await stepName()) === 'tap' && (await count('.order')) === 1 && !(await hidden()).length, 'màn đầu còn rối: ' + (await hidden()));
+      await fits(cellRects(gen));
+      const clash = await evaluate(`(()=>{const k=document.querySelector('.ftue-skip').getBoundingClientRect();return [...document.querySelectorAll('.topbar>:not(.ftue-skip),.order')].filter(e=>e.offsetWidth&&getComputedStyle(e).visibility!=='hidden').filter(e=>{const b=e.getBoundingClientRect();return Math.min(b.right,k.right)-Math.max(b.left,k.left)>0&&Math.min(b.bottom,k.bottom)-Math.max(b.top,k.top)>0}).map(e=>e.className)})()`);
+      assert(!clash.length, 'Bỏ qua đè ' + clash);
+      await shot(`${w}-ftue1-tap`);
+      // chạm nhầm chỗ khác không làm gì
+      const before = await evaluate(`JSON.stringify(__tls.state.board)`);
+      const [other] = await cells(`c?.t==='item'&&c.id==='bake-1'`);
+      await tapCell(other);
+      assert((await evaluate(`JSON.stringify(__tls.state.board)`)) === before, 'bấm ngoài vùng soi vẫn chạy');
+      await tapCell(gen);
+      await sleep(700);
+      assert((await stepName()) === 'merge', 'không sang bước ghép');
+      const pair = await cells(`c?.t==='item'&&c.id==='bake-2'`);
+      assert(pair.length === 2, 'không có cặp bột ' + pair);
+      const [to, from] = pair;
+      await fits(cellRects(from, to));
+      await shot(`${w}-ftue2-merge`);
+      const a = await spot(from);
+      const z = await spot(to);
+      await mouse('mousePressed', a);
+      for (let i = 1; i <= 6; i++) await mouse('mouseMoved', { x: a.x + ((z.x - a.x) * i) / 6, y: a.y + ((z.y - a.y) * i) / 6 });
+      await mouse('mouseReleased', z);
+      await sleep(700);
+      assert((await stepName()) === 'unwrap', 'không có bước xé giấy');
+      await shot(`${w}-ftue2b-unwrap`);
+      const wraps = (await cells(`c?.t==='wrap'`)).length;
+      await waitFor(`document.querySelector('.ftue')?.dataset.ftue==='serve'`);
+      await sleep(500);
+      assert((await cells(`c?.t==='wrap'`)).length === wraps - 1, 'giấy không mở');
+      await fits(`[(()=>{const b=document.querySelector('[data-order="0"]').getBoundingClientRect();return {x:b.x,y:b.y,w:b.width,h:b.height}})()]`);
+      await shot(`${w}-ftue3-serve`);
+      await click('.order .serve');
+      await sleep(1900);
+      const s = await saved();
+      assert(s.ftueDone && !s.uiFull && !(await stepName()), 'chưa đóng hướng dẫn');
+      const stage = () => evaluate(`document.querySelector('.play').dataset.stage`);
+      const shown = (q) => evaluate(`getComputedStyle(document.querySelector('${q}')).visibility`);
+      assert((await stage()) === '1' && (await shown('.strip')) === 'visible' && (await shown('.open-map')) === 'hidden', 'sau đơn 1 mở sai');
+      await shot(`${w}-stage1`);
+      // chốt đơn 2 → mở đủ
+      await evaluate(`(()=>{const s=__tls.state,b=s.board;for(const id of s.orders[0].items){const e=b.findIndex(c=>!c);b[e]={t:'item',id}}})()`);
+      await waitFor(`document.querySelector('.order-ready')`);
+      await click('.order-ready');
+      await sleep(1700);
+      assert((await stage()) === '2' && (await saved()).uiFull && (await shown('.open-map')) === 'visible' && (await shown('.progress-row')) === 'visible', 'sau đơn 2 chưa mở đủ');
+      await shot(`${w}-stage2`);
+      assert(await evaluate(`[...document.querySelectorAll('.event-bar *')].every(e=>!e.offsetWidth||e.scrollWidth<=e.clientWidth+1)`), 'tên sự kiện bị cắt');
+      return await layout();
+    });
+  }
+  await step('bỏ qua hướng dẫn; bản lưu cũ không bị bắt học lại', async () => {
+    await open(newbie);
+    await play();
+    await click('.ftue-skip');
+    await sleep(300);
+    assert((await saved()).ftueDone && !(await stepName()), 'không bỏ qua được');
+    await open({ version: 3, hasSeenIntro: true, coins: 50, merge: { shop: 0, shops: {}, cleared: [0] } });
+    await play();
+    assert(!(await stepName()) && (await evaluate(`document.querySelector('.play').dataset.stage`)) === '2', 'người cũ bị ẩn giao diện');
+  });
+  await step('người mới: Title → Chơi ngay vào thẳng bàn, không qua slide', async () => {
+    await open(null);
+    assert((await count('.intro')) === 0 && (await count('.play-btn')) === 1, 'vẫn qua intro');
+    await play();
+    await waitFor(`document.querySelector('.ftue-caption')`);
+  });
+  await step('Cài đặt → Xem lại hướng dẫn chạy bàn tập, không đụng bản lưu', async () => {
+    await open(at3(2));
+    await play();
+    const snap = async () => {
+      const s = await saved();
+      return JSON.stringify([s.coins, s.merge.shop, s.merge.cleared, s.merge.shops['2'].served, s.merge.shops['0'] ?? null, s.ftueDone]);
+    };
+    const before = await snap();
+    await click('.open-settings');
+    await click('.replay-ftue');
+    await waitFor(`document.querySelector('.play.practice .ftue-caption')`);
+    await sleep(600);
+    await shot('390-ftue-replay');
+    await click('.ftue-skip');
+    await sleep(800);
+    assert((await count('.play.practice')) === 0 && (await snap()) === before, 'bản lưu bị đổi ' + (await snap()));
+  });
+  await step('gợi ý sau 4s đứng yên, chạm là tắt', async () => {
+    await open(at3(0));
+    await play();
+    await sleep(4600);
+    await shot('390-idle-hint');
+    const hint = await evaluate(`__tls.hint()`);
+    assert(hint.length === 2 || hint.length === 1, 'không gợi ý ' + hint);
+    const [empty] = await cells('!c');
+    await tapCell(empty);
+    assert((await evaluate(`__tls.hint().length`)) === 0, 'chạm không tắt gợi ý');
+    return JSON.stringify(hint);
+  });
+  await step('chú thích lần đầu: máy chế biến, giấy, thùng, kính; chỉ một lần', async () => {
+    const texts = {};
+    await open(at3(4, { seenTips: [] }));
+    await play();
+    await sleep(500);
+    texts.conv = await evaluate(`document.querySelector('[data-tip=conv]')?.textContent`);
+    await shot('390-tip-conv');
+    for (const [t, id] of [['wrap', 'paper'], ['crate', 'crate'], ['glass', 'glass']]) {
+      const [at] = await cells(`c?.t==='${t}'`);
+      await tapCell(at);
+      await sleep(150);
+      texts[id] = await evaluate(`document.querySelector('[data-tip=${id}]')?.textContent`);
+      const box = await evaluate(`(()=>{const b=document.querySelector('.micro').getBoundingClientRect(),f=document.querySelector('.frame').getBoundingClientRect();return b.left>=f.left&&b.right<=f.right&&b.top>=0})()`);
+      assert(texts[id] && box, 'thiếu chú thích ' + id);
+      await shot(`390-tip-${id}`);
+    }
+    await sleep(2700);
+    assert((await count('.micro')) === 0, 'không tự tắt');
+    const [at] = await cells(`c?.t==='wrap'`);
+    await tapCell(at);
+    assert((await count('.micro')) === 0 && (await saved()).seenTips.length === 4 && texts.conv, 'hiện lại hoặc thiếu');
+    return texts.conv;
   });
 
   await step('sprite thật thay hình Canvas khi khai trong manifest', async () => {

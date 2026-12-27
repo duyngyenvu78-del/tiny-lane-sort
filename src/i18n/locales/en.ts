@@ -355,6 +355,16 @@ const en: TranslationSchema = {
   'toast.hot': '🔥 Hot order first: bigger tip, more fire',
   'toast.heat': '♨️ Overheating: rarer drops, but flour may spill',
   'toast.scrap': 'Flour spilled! Tap to clean',
+  'ftue.tap': 'Tap the oven for flour',
+  'ftue.merge': 'Drag one onto its twin',
+  'ftue.unwrap': 'Match it to unwrap',
+  'ftue.serve': 'Ready! Tap Serve',
+  'tip.paper': 'Match the item to tear it!',
+  'tip.crate': 'Merge anything right next to it!',
+  'tip.glass': 'Merge beside: crack, then break!',
+  'tip.conv': 'Drag {name} in to brew!',
+  'tip.bag': 'Drag an item here to store',
+  'tip.full': 'Board full! Merge or sell',
 };
 
 export default en;

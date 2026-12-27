@@ -74,4 +74,10 @@ export interface SaveData {
   best: Record<string, number>;
   tutorialDone: boolean;
   hasSeenIntro: boolean;
+  /** đã xong (hoặc bỏ qua) hướng dẫn 15 giây */
+  ftueDone: boolean;
+  /** giao diện đã mở đủ: người chơi cũ, hoặc đã chốt 2 đơn đầu */
+  uiFull: boolean;
+  /** chú thích tại chỗ đã hiện */
+  seenTips: string[];
 }

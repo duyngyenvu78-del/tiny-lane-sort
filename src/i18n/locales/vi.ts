@@ -353,6 +353,16 @@ const vi = {
   'toast.hot': '🔥 Chốt đúng Đơn Nóng: thêm bo, thêm lửa',
   'toast.heat': '♨️ Lò quá nhiệt: đồ hiếm nhiều hơn, coi chừng văng bột',
   'toast.scrap': 'Văng bột thừa! Chạm để dọn',
+  'ftue.tap': 'Chạm lò để lấy bột',
+  'ftue.merge': 'Kéo 2 món giống nhau',
+  'ftue.unwrap': 'Ghép trùng để mở gói',
+  'ftue.serve': 'Đủ món rồi! Bấm Giao',
+  'tip.paper': 'Ghép trùng món để xé giấy!',
+  'tip.crate': 'Ghép cặp bất kỳ ngay cạnh!',
+  'tip.glass': 'Ghép cạnh làm nứt · 2 lần vỡ!',
+  'tip.conv': 'Kéo {name} vào để ủ nhanh!',
+  'tip.bag': 'Kéo món vào đây để cất',
+  'tip.full': 'Bàn đầy! Ghép hoặc bán bớt',
 };
 
 export type TranslationSchema = typeof vi;

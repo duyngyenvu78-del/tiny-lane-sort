@@ -355,6 +355,16 @@ const ptBR: TranslationSchema = {
   'toast.hot': '🔥 Pedido quente: mais gorjeta e fogo',
   'toast.heat': '♨️ Superaquecido: mais raros, cuidado com farinha',
   'toast.scrap': 'Farinha caiu! Toque para limpar',
+  'ftue.tap': 'Toque no forno',
+  'ftue.merge': 'Arraste dois iguais',
+  'ftue.unwrap': 'Junte igual e abra',
+  'ftue.serve': 'Pronto! Toque em Servir',
+  'tip.paper': 'Junte um igual para rasgar!',
+  'tip.crate': 'Junte algo bem ao lado!',
+  'tip.glass': 'Junte ao lado: 2x quebra!',
+  'tip.conv': 'Arraste {name} para cá!',
+  'tip.bag': 'Arraste aqui para guardar',
+  'tip.full': 'Cheio! Junte ou venda',
 };
 
 export default ptBR;

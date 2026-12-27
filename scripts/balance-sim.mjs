@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 const dir = mkdtempSync(join(existsSync('/dev/shm') ? '/dev/shm' : tmpdir(), 'tls-sim-'));
 const out = join(dir, 'engine.mjs');
 await build({
-  stdin: { contents: `export * from './src/game/mergeEngine'; export * from './src/game/mergeChains'; export * from './src/game/mergeOrders'; export * from './src/game/unlocks'; export * from './src/game/progress'; export { rng } from './src/game/rng';`, resolveDir: process.cwd(), loader: 'ts' },
+  stdin: { contents: `export * from './src/game/mergeEngine'; export * from './src/game/mergeChains'; export * from './src/game/mergeOrders'; export * from './src/game/unlocks'; export * from './src/game/progress'; export * from './src/game/ftue'; export { rng } from './src/game/rng';`, resolveDir: process.cwd(), loader: 'ts' },
   bundle: true, format: 'esm', outfile: out,
 });
 const m = await import(pathToFileURL(out).href);
@@ -265,7 +265,27 @@ for (const c of [0, 1, 3]) {
 const t1 = all[0].runs[0];
 const base = all[1].runs;
 const noWait = (a) => a.filter((s) => !s.waitEnergy).length / a.length;
+/** Đơn #1 đời đầu: chạm lò → kéo ghép → Giao, đúng 3 thao tác (cú xé giấy 2b tự diễn) */
+const ftue = (() => {
+  const s = m.createShop(0);
+  const log = [];
+  let energy = { value: 100, at: 0 };
+  for (let i = 0; i < 5; i++) {
+    const step = m.ftueStep(s);
+    if (!step) break;
+    log.push(step.kind);
+    if (step.kind === 'tap') energy = m.ftueSpawn(s, step.cell, energy, 1000).energy;
+    else if (step.kind === 'merge') {
+      m.drop(s, step.from, step.to);
+      const demo = m.ftueUnwrap(s);
+      if (!demo || m.drop(s, demo.from, demo.to)?.kind !== 'unwrap') log.push('thiếu 2b');
+    } else m.deliver(s, step.order);
+  }
+  return { log, ok: s.served === 1 && log.join() === 'tap,merge,serve' && energy.value === 99 };
+})();
+
 const checks = [
+  [`hướng dẫn: Đơn #1 Tiệm 1 xong trong ≤ 3 thao tác (${ftue.log.join(' → ')})`, ftue.ok],
   ['mở màn: mỗi loại mở sẵn ≤ 3 bản, khóa trùng ≤ 8; Tiệm 1 Bột (bake-2) mở ≤ 4', opening.every((o) => o['mở sẵn trùng nhiều nhất'] <= 3 && o['khóa trùng nhiều nhất'] <= 8) && m.createShop(0).board.filter((c) => c?.t === 'item' && c.id === 'bake-2').length <= 4 && m.createShop(0).board.filter((c) => c?.t === 'wrap' && c.id === 'bake-2').length <= 4],
   ['mở màn: không ô khóa nào kẹt vĩnh viễn', opening.every((o) => !o['kẹt'])],
   ['tỷ lệ khóa tăng dần: T1 ~30%, T2–3 35–38%, T4–6 40–44%, T7–9 44–48%', opening.slice(0, 9).every((o, i) => { const [lo, hi] = i === 0 ? [28, 32] : i < 3 ? [34, 39] : i < 6 ? [40, 45] : [44, 49]; return o['khóa %'] >= lo && o['khóa %'] <= hi; })],

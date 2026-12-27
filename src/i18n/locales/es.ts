@@ -355,6 +355,16 @@ const es: TranslationSchema = {
   'toast.hot': '🔥 Pedido urgente: más propina y racha',
   'toast.heat': '♨️ Sobrecalentado: más rarezas, pero salpica',
   'toast.scrap': '¡Harina derramada! Toca para limpiar',
+  'ftue.tap': 'Toca el horno',
+  'ftue.merge': 'Junta dos iguales',
+  'ftue.unwrap': 'Iguala para desenvolver',
+  'ftue.serve': '¡Listo! Toca Servir',
+  'tip.paper': '¡Junta uno igual y se rompe!',
+  'tip.crate': '¡Fusiona cualquier cosa al lado!',
+  'tip.glass': 'Fusiona al lado: 2 veces la rompe',
+  'tip.conv': '¡Arrastra {name} aquí!',
+  'tip.bag': 'Arrastra aquí para guardar',
+  'tip.full': '¡Lleno! Fusiona o vende',
 };
 
 export default es;

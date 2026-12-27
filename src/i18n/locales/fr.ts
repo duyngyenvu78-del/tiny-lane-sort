@@ -355,6 +355,16 @@ const fr: TranslationSchema = {
   'toast.hot': '🔥 Commande chaude : plus de pourboire',
   'toast.heat': '♨️ Surchauffe : plus de rares, gare à la farine',
   'toast.scrap': 'Farine renversée ! Touche pour nettoyer',
+  'ftue.tap': 'Touche le four',
+  'ftue.merge': 'Glisse l’un sur l’autre',
+  'ftue.unwrap': 'Associe pour déballer',
+  'ftue.serve': 'Prêt ! Touche Servir',
+  'tip.paper': 'Associe le même pour déchirer !',
+  'tip.crate': 'Fusionne juste à côté !',
+  'tip.glass': 'Fusionne à côté : 2 fois casse !',
+  'tip.conv': 'Glisse {name} dedans !',
+  'tip.bag': 'Glisse ici pour ranger',
+  'tip.full': 'Plein ! Fusionne ou vends',
 };
 
 export default fr;

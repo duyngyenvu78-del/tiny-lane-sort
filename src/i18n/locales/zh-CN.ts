@@ -355,6 +355,16 @@ const zhCN: TranslationSchema = {
   'toast.hot': '🔥热门订单：小费与连击加成',
   'toast.heat': '♨️过热：稀有更多，小心面粉飞溅',
   'toast.scrap': '面粉洒了！点击清理',
+  'ftue.tap': '点烤炉拿面粉',
+  'ftue.merge': '拖动合并相同物品',
+  'ftue.unwrap': '相同物品可拆包',
+  'ftue.serve': '齐了！点击交付',
+  'tip.paper': '合成相同物品撕开！',
+  'tip.crate': '在旁边随便合成一次！',
+  'tip.glass': '旁边合成两次即碎！',
+  'tip.conv': '把{name}拖进来加工！',
+  'tip.bag': '拖到这里即可收纳',
+  'tip.full': '棋盘满了！合成或出售',
 };
 
 export default zhCN;

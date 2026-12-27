@@ -20,10 +20,40 @@ import { ShopModal, type ShopTab } from './ui/ShopModal';
 import { SplashScreen } from './ui/SplashScreen';
 import { TitleScreen } from './ui/TitleScreen';
 
-type Screen = { name: 'splash' } | { name: 'intro' } | { name: 'title' } | { name: 'map' } | { name: 'play'; run: number };
+type Screen = { name: 'splash' } | { name: 'intro' } | { name: 'title' } | { name: 'map' } | { name: 'play'; run: number } | { name: 'practice'; run: number; back: 'title' | 'play' };
 
 // ?intro=1: mỗi lần tải đều đi qua Splash → Intro (để test)
 const forceIntro = new URLSearchParams(location.search).get('intro') === '1';
+
+/** màn chơi trên bản nháp trắng (giữ âm thanh và đồ trang trí đang dùng) */
+function Practice({ save, overlay, onLanguage, onEnd }: { save: SaveData; overlay: boolean; onLanguage(): void; onEnd(): void }) {
+  const [draft, setDraft] = useState<SaveData>(() => {
+    const { musicEnabled, musicVolume, sfxEnabled, sfxVolume, haptics, equippedAccessory, equippedFrame, equippedTapFx, boardSkin, removeAds } = save;
+    return { ...defaultSave(), musicEnabled, musicVolume, sfxEnabled, sfxVolume, haptics, equippedAccessory, equippedFrame, equippedTapFx, boardSkin, removeAds };
+  });
+  const update = useCallback((patch: Partial<SaveData> | ((s: SaveData) => Partial<SaveData>)) => {
+    setDraft((s) => ({ ...s, ...(typeof patch === 'function' ? patch(s) : patch) }));
+  }, []);
+  const none = () => {};
+  return (
+    <PlayScreen
+      practice
+      save={draft}
+      update={update}
+      overlay={overlay}
+      onLanguage={onLanguage}
+      onFtueEnd={onEnd}
+      onReset={none}
+      onMap={none}
+      onHome={onEnd}
+      onIntro={none}
+      onShop={none}
+      onTutorial={none}
+      onRewarded={async () => false}
+      onClaimed={none}
+    />
+  );
+}
 
 export function App() {
   useI18n();
@@ -119,7 +149,7 @@ export function App() {
     else play();
   };
 
-  const track: TrackId = screen.name === 'play' ? (['morning', 'lantern', 'seaside'] as const)[buildingOf(save.merge.shop)] : 'title';
+  const track: TrackId = screen.name === 'play' || screen.name === 'practice' ? (['morning', 'lantern', 'seaside'] as const)[buildingOf(save.merge.shop)] : 'title';
   useEffect(() => audio.setTrack(track), [track]);
   const banner = useBanner((screen.name === 'map' || screen.name === 'play') && !save.removeAds);
   /** nút loa nhanh: tắt hết / bật lại hết */
@@ -127,6 +157,12 @@ export function App() {
     const on = !(save.musicEnabled || save.sfxEnabled);
     audio.unlock();
     update({ musicEnabled: on, sfxEnabled: on });
+  };
+
+  /** "Xem lại hướng dẫn": bàn tập Tiệm 1 trên bản nháp, xong thì quay về chỗ cũ */
+  const tutorial = () => {
+    setModal(null);
+    setScreen((s) => ({ name: 'practice', run: Date.now(), back: s.name === 'play' ? 'play' : 'title' }));
   };
 
   const reset = () => {
@@ -139,7 +175,7 @@ export function App() {
       <Backdrop />
       <div className={`frame ${banner ? 'has-banner' : ''}`}>
         <div className="host">
-        {screen.name === 'splash' && <SplashScreen onDone={() => setScreen(forceIntro || !save.hasSeenIntro ? { name: 'intro' } : { name: 'title' })} />}
+        {screen.name === 'splash' && <SplashScreen onDone={() => setScreen(forceIntro ? { name: 'intro' } : { name: 'title' })} />}
         {screen.name === 'intro' && (
           <IntroScreen paused={modal !== null} onLanguage={() => setModal('lang')} onDone={finishIntro} />
         )}
@@ -172,11 +208,21 @@ export function App() {
             onIntro={showIntro}
             onShop={openShop}
             overlay={modal !== null}
+            onTutorial={tutorial}
+          />
+        )}
+        {screen.name === 'practice' && (
+          <Practice
+            key={screen.run}
+            save={save}
+            onLanguage={() => setModal('lang')}
+            overlay={modal !== null}
+            onEnd={() => (screen.back === 'play' ? play() : setScreen({ name: 'title' }))}
           />
         )}
         <RotateHint />
         {modal === 'settings' && (
-          <SettingsModal save={save} update={update} onClose={() => setModal(null)} onLanguage={() => setModal('lang')} onReset={reset} onIntro={showIntro} />
+          <SettingsModal save={save} update={update} onClose={() => setModal(null)} onLanguage={() => setModal('lang')} onReset={reset} onIntro={showIntro} onTutorial={tutorial} />
         )}
         {modal === 'shop' && <ShopModal save={save} initialTab={shopTab} update={update} onRewarded={rewarded} onClose={() => setModal(null)} />}
         {modal === 'lang' && <LanguageModal onClose={() => setModal(null)} />}

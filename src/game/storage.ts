@@ -52,6 +52,9 @@ export const defaultSave = (): SaveData => ({
   best: {},
   tutorialDone: false,
   hasSeenIntro: false,
+  ftueDone: false,
+  uiFull: false,
+  seenTips: [],
 });
 
 /** đọc tiến trình Merge-2, bỏ phần hỏng */
@@ -114,6 +117,8 @@ export function migrate(raw: unknown): SaveData {
   const coins = Number.isFinite(r.coins) ? r.coins! : base.coins;
   const energy = r.energy && Number.isFinite(r.energy.value) && Number.isFinite(r.energy.at) ? r.energy : base.energy;
   const merge = readMerge(r.merge);
+  // bản lưu cũ đã chơi thật (chưa có các cờ mới): không bắt học lại, giữ đủ giao diện
+  const veteran = old || Object.keys(merge.shops).length > 0 || merge.cleared.length > 0;
   return {
     ...base,
     ...r,
@@ -146,6 +151,9 @@ export function migrate(raw: unknown): SaveData {
     unlockedEarly: [...(r.unlockedEarly ?? [])],
     stars: { ...(r.stars ?? {}) },
     best: { ...(r.best ?? {}) },
+    ftueDone: r.ftueDone ?? veteran,
+    uiFull: r.uiFull ?? veteran,
+    seenTips: Array.isArray(r.seenTips) ? r.seenTips.filter((v) => typeof v === 'string') : [],
   };
 }
 

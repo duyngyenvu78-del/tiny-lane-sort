@@ -14,7 +14,8 @@ export const ACTIVE_ORDERS = [2, 3, 3, 3, 3, 3, 3, 3, 3, 3];
 const FIRST: Record<number, OrderSpec[]> = {
   // Tiệm Bánh Sớm — 5 đơn
   0: [
-    { items: ['bake-4'] },
+    // đơn đầu đời: đúng món vừa ghép ra trong hướng dẫn
+    { items: ['bake-3'] },
     { items: ['bake-4', 'candy-2'] },
     { items: ['bake-5', 'bake-3'] },
     { items: ['bake-5', 'candy-3'] },

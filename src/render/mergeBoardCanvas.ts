@@ -20,6 +20,8 @@ export interface BoardView {
   skin: BoardSkin;
   /** ô mà đạo cụ đang cầm dùng được */
   targets: number[];
+  /** gợi ý khi đứng yên: các ô nhún cùng nhịp trong quầng ấm */
+  hint: number[];
 }
 
 /** khung khay, mặt khay và hai sắc ô theo tòa: phố nắng, đêm đèn lồng, biển & nhà kính */
@@ -798,7 +800,7 @@ export class MergeBoard {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, w, h);
     const s = this.cell;
-    const { state, selected, flash, rush, zone, skin, targets } = this.view();
+    const { state, selected, flash, rush, zone, skin, targets, hint } = this.view();
     const stamp = `${s}@${dpr}:${assetRevision()}`;
     if (stamp !== this.stamp) {
       this.stamp = stamp;
@@ -829,6 +831,13 @@ export class MergeBoard {
       this.halo(o.x + s / 2, o.y + s / 2, s * 0.74, '16,190,165', pulse);
     }
 
+    // gợi ý khi đứng yên: quầng ấm rất dịu, hai ô nhún cùng nhịp
+    const beat = this.still ? 0 : Math.abs(Math.sin(now / 330));
+    for (const i of hint) {
+      const o = this.origin(i);
+      this.halo(o.x + s / 2, o.y + s / 2, s * 0.78, '255,176,46', 0.55 + 0.25 * beat);
+    }
+
     state.board.forEach((c, i) => {
       if (!c || (drag && drag.from === i)) return;
       const o = this.origin(i);
@@ -855,6 +864,7 @@ export class MergeBoard {
         k *= 1.06;
         y -= s * 0.09;
       }
+      if (hint.includes(i)) y -= beat * s * 0.08;
       this.content(c, x + (s * (1 - k)) / 2, y + (s * (1 - k)) / 2, s * k, t);
     });
 

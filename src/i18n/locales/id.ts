@@ -355,6 +355,16 @@ const id: TranslationSchema = {
   'toast.hot': '🔥 Pesanan panas: tip dan api bertambah',
   'toast.heat': '♨️ Kepanasan: barang langka naik, awas tepung',
   'toast.scrap': 'Tepung tumpah! Ketuk untuk bersihkan',
+  'ftue.tap': 'Ketuk oven untuk tepung',
+  'ftue.merge': 'Seret dua yang sama',
+  'ftue.unwrap': 'Cocokkan untuk membuka',
+  'ftue.serve': 'Siap! Ketuk Antar',
+  'tip.paper': 'Cocokkan untuk merobeknya!',
+  'tip.crate': 'Gabung apa saja di sebelahnya!',
+  'tip.glass': 'Gabung di sebelah: 2x pecah!',
+  'tip.conv': 'Seret {name} ke mesin!',
+  'tip.bag': 'Seret ke sini untuk simpan',
+  'tip.full': 'Penuh! Gabung atau jual',
 };
 
 export default id;
