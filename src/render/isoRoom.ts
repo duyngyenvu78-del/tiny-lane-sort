@@ -1,9 +1,11 @@
-// Dựng góc phòng isometric bằng Canvas 2D: hai bức tường, cửa sổ, sàn phối cảnh, thảm, nội thất và vật chứa.
+// Dựng góc quầy tiệm isometric bằng Canvas 2D: tường, cửa sổ mái hiên, sàn phối cảnh, thảm, quầy kệ và vật chứa.
 // Mọi thứ vẽ trong toạ độ thế giới; phần tĩnh được cache, chỉ vật chứa vẽ lại mỗi frame.
-import { CA, CORNER, footprint, isRound, MID, project, SA, type Layout, type Piece, type Pt } from '../game/roomLayout';
+import { CA, CORNER, footprint, isRound, MID, project, SA, topOf, type Layout, type Piece, type Pt } from '../game/roomLayout';
 import { rng } from '../game/rng';
 import type { ContainerKind } from '../game/types';
 import { drawFloor, drawRug, type RoomDef } from './roomThemes';
+import { sprite } from './spriteAtlas';
+import { assetImage } from './spriteLoader';
 
 type G = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
@@ -78,18 +80,34 @@ function onFace(g: G, sx: number, axis: 'u' | 'v', at: number, draw: () => void)
   g.restore();
 }
 
-/** khối hộp đứng: mặt trên sáng, hai mặt bên đậm dần */
-function cuboid(g: G, sx: number, u0: number, u1: number, v0: number, v1: number, z0: number, z1: number, color: string, top = tint(color, 0.22)) {
-  const p = (u: number, v: number, z: number) => project(u, v, z, sx);
-  poly(g, [p(u1, v0, z0), p(u1, v1, z0), p(u1, v1, z1), p(u1, v0, z1)], tint(color, -0.14));
-  poly(g, [p(u0, v1, z0), p(u1, v1, z0), p(u1, v1, z1), p(u0, v1, z1)], color);
-  poly(g, [p(u0, v0, z1), p(u1, v0, z1), p(u1, v1, z1), p(u0, v1, z1)], top);
+/** chuyển sắc dọc theo đường chéo của mặt: sáng phía trên-trái, dịu dần xuống dưới-phải */
+function soft(g: G, pts: Pt[], color: string, lift = 0.1, drop = -0.1): CanvasGradient {
+  const xs = pts.map((p) => p[0]);
+  const ys = pts.map((p) => p[1]);
+  const grd = g.createLinearGradient(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys));
+  grd.addColorStop(0, tint(color, lift));
+  grd.addColorStop(0.55, color);
+  grd.addColorStop(1, tint(color, drop));
+  return grd;
 }
 
-/** bóng mềm nơi vật chạm sàn */
+/** một mặt của khối: chuyển sắc và viền cùng tông siêu mảnh */
+const face = (g: G, pts: Pt[], color: string) => poly(g, pts, soft(g, pts, color), tint(color, -0.22), 0.7);
+
+/** khối hộp đứng: mặt trên sáng, hai mặt bên đậm dần (nắng từ trên-trái) */
+function cuboid(g: G, sx: number, u0: number, u1: number, v0: number, v1: number, z0: number, z1: number, color: string, top = tint(color, 0.24)) {
+  const p = (u: number, v: number, z: number) => project(u, v, z, sx);
+  face(g, [p(u1, v0, z0), p(u1, v1, z0), p(u1, v1, z1), p(u1, v0, z1)], tint(color, -0.17));
+  face(g, [p(u0, v1, z0), p(u1, v1, z0), p(u1, v1, z1), p(u0, v1, z1)], color);
+  face(g, [p(u0, v0, z1), p(u1, v0, z1), p(u1, v1, z1), p(u0, v1, z1)], top);
+  // gờ bắt sáng ở mép trước mặt trên
+  poly(g, [p(u0 + 1, v1 - 1, z1), p(u1 - 1, v1 - 1, z1), p(u1 - 1, v0 + 1, z1)].slice(0, 2), undefined, 'rgba(255,255,255,0.55)', 1.2);
+}
+
+/** bóng tiếp xúc mềm nơi vật chạm sàn, ngả về dưới-phải */
 function contact(g: G, sx: number, u0: number, u1: number, v0: number, v1: number) {
   onPlan(g, sx, 0, () => {
-    for (const k of [12, 7, 3]) rect(g, u0 - k / 2, v0 - k / 2, u1 - u0 + k * 1.6, v1 - v0 + k * 1.6, 'rgba(60,35,30,0.06)', k + 4);
+    for (const k of [18, 11, 5]) rect(g, u0 - k / 2 + 3, v0 - k / 2, u1 - u0 + k * 1.4, v1 - v0 + k, 'rgba(70,36,30,0.07)', k + 4);
   });
 }
 
@@ -235,7 +253,7 @@ function scenery(g: G, room: RoomDef, x: number, y: number, w: number, h: number
 /** khoảng cửa sổ theo trục dọc chân tường */
 const WIN = { s0: 72, s1: 162, sill: 62, top: 120 };
 
-function windowAndCurtains(g: G, room: RoomDef, sx: number, axis: 'u' | 'v') {
+function windowAndAwning(g: G, room: RoomDef, sx: number, axis: 'u' | 'v') {
   const { s0, s1, sill, top } = WIN;
   const w = s1 - s0;
   onFace(g, sx, axis, 0, () => {
@@ -267,70 +285,113 @@ function windowAndCurtains(g: G, room: RoomDef, sx: number, axis: 'u' | 'v') {
     rect(g, s0, -(sill + top) / 2 - 1.5, w, 3, room.trim);
     // bậu cửa
     rect(g, s0 - 9, -sill + 3, w + 18, 6, room.trim, 2, LINE);
-    // thanh rèm và hai tấm rèm buộc ngang
-    rect(g, s0 - 20, -top - 12, w + 40, 3.5, tint(room.wood, -0.2), 2);
-    for (const dir of [1, -1]) {
-      const edge = dir > 0 ? s0 - 14 : s1 + 14;
-      const at = (d: number) => edge + dir * d;
-      g.beginPath();
-      g.moveTo(at(0), -top - 10);
-      g.lineTo(at(34), -top - 10);
-      g.quadraticCurveTo(at(30), -sill - 44, at(10), -sill - 30);
-      g.quadraticCurveTo(at(22), -sill - 16, at(24), -sill + 14);
-      g.lineTo(at(-2), -sill + 14);
-      g.closePath();
-      g.fillStyle = room.curtain;
-      g.fill();
-      g.strokeStyle = LINE;
-      g.stroke();
-      g.strokeStyle = 'rgba(90,50,60,0.16)';
-      g.lineWidth = 2.4;
-      for (const d of [8, 17, 26]) {
-        g.beginPath();
-        g.moveTo(at(d), -top - 8);
-        g.quadraticCurveTo(at(d - 2), -sill - 46, at(8), -sill - 30);
-        g.stroke();
-      }
-      g.lineWidth = 1;
-      rect(g, Math.min(at(2), at(15)), -sill - 33, 13, 5, tint(room.curtain, -0.22), 2);
+    // đèn vàng ấm hắt ra ngày mưa
+    if (room.view === 'rain') {
+      const warm = g.createRadialGradient((s0 + s1) / 2, -sill, 4, (s0 + s1) / 2, -sill, 80);
+      warm.addColorStop(0, 'rgba(255,200,110,0.5)');
+      warm.addColorStop(1, 'rgba(255,200,110,0)');
+      g.fillStyle = warm;
+      g.fillRect(s0 - 40, -sill - 80, w + 80, 120);
     }
-    oval(g, s0 - 20, -top - 10.5, 3, 3, tint(room.wood, -0.2));
-    oval(g, s1 + 20, -top - 10.5, 3, 3, tint(room.wood, -0.2));
+  });
+  awning(g, room, sx, axis, s0 - 14, s1 + 14, 134);
+}
+
+/** mái hiên vải sọc kem–màu, mép lượn vỏ sò, chìa ra khỏi tường */
+function awning(g: G, room: RoomDef, sx: number, axis: 'u' | 'v', s0: number, s1: number, z: number) {
+  const p = (s: number, d: number, h: number) => (axis === 'u' ? project(s, d, h, sx) : project(d, s, h, sx));
+  const stripes = 7;
+  const step = (s1 - s0) / stripes;
+  // bóng mái đổ lên tường
+  poly(g, [p(s0 + 6, 0, z - 14), p(s1 + 6, 0, z - 14), p(s1 + 6, 0, z - 36), p(s0 + 6, 0, z - 36)], 'rgba(80,45,40,0.1)', null);
+  for (let i = 0; i < stripes; i++) {
+    const a = s0 + i * step;
+    const color = i % 2 ? '#fff6e6' : room.awning;
+    const quad = [p(a, 0, z), p(a + step, 0, z), p(a + step, 24, z - 15), p(a, 24, z - 15)];
+    poly(g, quad, soft(g, quad, color, 0.18, -0.08), null);
+    const [x0, y0] = p(a, 24, z - 15);
+    const [x1, y1] = p(a + step, 24, z - 15);
+    g.beginPath();
+    g.moveTo(x0, y0);
+    g.lineTo(x1, y1);
+    g.quadraticCurveTo((x0 + x1) / 2, (y0 + y1) / 2 + 17, x0, y0);
+    g.fillStyle = tint(color, -0.1);
+    g.fill();
+  }
+  poly(g, [p(s0, 0, z), p(s1, 0, z), p(s1, 0, z + 4), p(s0, 0, z + 4)], tint(room.wood, -0.1), null);
+}
+
+/** biển gỗ treo tiệm, kệ nhỏ bày hũ trên bức tường không có cửa sổ */
+function wallDecor(g: G, room: RoomDef, sx: number, axis: 'u' | 'v') {
+  if (room.wallKind !== 'glass')
+    onFace(g, sx, axis, 0, () => {
+      rect(g, 62, -92, 108, 5, room.wood, 2.5, tint(room.wood, -0.25));
+      for (const [x, color] of [[72, room.awning], [92, '#f7d98a'], [140, room.fabric], [155, '#9fc6b4']] as const) {
+        rect(g, x, -108, 12, 16, color, 4);
+        rect(g, x + 2, -112, 8, 5, tint(color, -0.2), 2);
+        rect(g, x + 2.5, -106, 2.5, 10, 'rgba(255,255,255,0.55)', 1.2);
+      }
+    });
+  onFace(g, sx, axis, 0, () => {
+    // dây treo và biển tròn
+    g.strokeStyle = tint(room.wood, -0.35);
+    g.lineWidth = 1.2;
+    g.beginPath();
+    g.moveTo(108, -141);
+    g.lineTo(116, -156);
+    g.lineTo(124, -141);
+    g.stroke();
+    rect(g, 92, -142, 48, 38, tint(room.wood, -0.08), 14);
+    rect(g, 95, -139, 42, 32, '#fff6e2', 11);
+    g.drawImage(sprite(room.sign), 101, -138, 30, 30);
   });
 }
 
-/** tranh, đồng hồ, kệ nhỏ trên bức tường không có cửa sổ */
-function wallDecor(g: G, room: RoomDef, sx: number, axis: 'u' | 'v') {
-  if (room.wallKind === 'glass') return;
-  onFace(g, sx, axis, 0, () => {
-    // kệ treo với hai chậu nhỏ
-    rect(g, 66, -108, 56, 5, room.wood, 2, LINE);
-    for (const [x, color] of [[74, '#e79a78'], [96, room.fabric]] as const) {
-      poly(g, [[x, -120], [x + 13, -120], [x + 11, -108], [x + 2, -108]], color);
-      oval(g, x + 3, -124, 5, 6, '#7fbf6c', -0.5);
-      oval(g, x + 10, -125, 5, 7, '#98d283', 0.5);
-    }
-    // khung tranh phong cảnh
-    rect(g, 132, -124, 36, 38, room.trim, 3, LINE);
-    rect(g, 137, -119, 26, 28, '#bfe2ee', 1);
-    oval(g, 150, -91, 13, 8, '#9cc98a');
-    oval(g, 156, -111, 4, 4, '#ffd978');
-    // đồng hồ tròn
-    oval(g, 46, -110, 11, 11, tint(room.wood, -0.1));
-    oval(g, 46, -110, 8, 8, '#fffaf0');
-    g.strokeStyle = '#6a4128';
-    g.lineWidth = 1.3;
-    g.beginPath();
-    g.moveTo(46, -115);
-    g.lineTo(46, -110);
-    g.lineTo(50, -108);
-    g.stroke();
-  });
+/** chậu cây nép trong góc tường, nằm sau quầy nên không chạm mép khung */
+function cornerPlant(g: G, room: RoomDef, sx: number) {
+  const [x, y] = project(30, 30, 0, sx);
+  oval(g, x + 2, y + 1, 17, 8, 'rgba(70,36,30,0.18)');
+  const pot: Pt[] = [[x - 12, y - 24], [x + 12, y - 24], [x + 9, y], [x - 9, y]];
+  poly(g, pot, soft(g, pot, '#d9825c', 0.25, -0.18), null);
+  oval(g, x, y - 24, 13.5, 4, tint('#d9825c', 0.12));
+  for (const [dx, dy, a, c] of [[-10, -38, -0.7, '#5fa862'], [10, -40, 0.7, '#6fb96c'], [0, -50, 0.05, '#86cc7a'], [-5, -33, -1.2, '#86cc7a']] as const) {
+    oval(g, x + dx, y + dy, 7, 15, c, a);
+    oval(g, x + dx - 2, y + dy - 3, 2, 8, 'rgba(255,255,255,0.3)', a);
+  }
+  if (room.view === 'lanterns') oval(g, x, y - 52, 3, 3, '#ffd97a');
+}
+
+/** dây đèn lồng nhỏ của quầy bếp, giăng ngang phía trên, nằm trọn trong khung */
+function lanternString(g: G, sx: number) {
+  const at = (x: number): Pt => [180 + (x - 180) * sx, 24 + Math.sin(((x - 20) / 320) * Math.PI) * 22];
+  g.strokeStyle = 'rgba(120,70,50,0.7)';
+  g.lineWidth = 1;
+  g.beginPath();
+  for (let x = 20; x <= 340; x += 10) g.lineTo(...at(x));
+  g.stroke();
+  for (let i = 0; i < 7; i++) {
+    const [x, y] = at(52 + i * 43);
+    const glow = g.createRadialGradient(x, y + 8, 0, x, y + 8, 18);
+    glow.addColorStop(0, 'rgba(255,205,110,0.7)');
+    glow.addColorStop(1, 'rgba(255,205,110,0)');
+    g.fillStyle = glow;
+    g.fillRect(x - 18, y - 10, 36, 36);
+    oval(g, x, y + 8, 6, 7.5, '#f7784f');
+    oval(g, x - 2, y + 6, 2, 4, 'rgba(255,240,200,0.75)');
+    rect(g, x - 3, y, 6, 2.5, '#a8663c', 1);
+  }
 }
 
 /* ---------- nội thất ---------- */
 
-/** hàng ngăn kéo / cánh tủ trên một mặt đứng */
+/** nút đồng tròn có đốm sáng */
+function knob(g: G, x: number, y: number, r = 2.4) {
+  oval(g, x + 0.6, y + 0.8, r, r, 'rgba(80,40,20,0.35)');
+  oval(g, x, y, r, r, '#f4c862');
+  oval(g, x - r * 0.3, y - r * 0.35, r * 0.4, r * 0.35, '#fffbe6');
+}
+
+/** hàng ngăn kéo trên một mặt đứng */
 function drawers(g: G, sx: number, axis: 'u' | 'v', at: number, s0: number, s1: number, z1: number, cols: number, rows: number, color: string) {
   onFace(g, sx, axis, at, () => {
     const cw = (s1 - s0 - 4) / cols;
@@ -339,8 +400,9 @@ function drawers(g: G, sx: number, axis: 'u' | 'v', at: number, s0: number, s1: 
       for (let j = 0; j < rows; j++) {
         const x = s0 + 2 + i * cw;
         const y = -z1 + 4 + j * rh;
-        rect(g, x + 1.5, y + 1.5, cw - 3, rh - 3, tint(color, 0.14), 2.5, LINE);
-        rect(g, x + cw / 2 - 5, y + rh / 2 - 1.5, 10, 3, '#fff0c4', 1.5, LINE);
+        rect(g, x + 1.5, y + 2.5, cw - 3, rh - 3, 'rgba(80,40,20,0.16)', 3);
+        rect(g, x + 1.5, y + 1.5, cw - 3, rh - 3, tint(color, 0.13), 3);
+        knob(g, x + cw / 2, y + rh / 2);
       }
     }
   });
@@ -351,56 +413,90 @@ const frontOf = (p: Piece) => (p.side === 'left' ? { axis: 'v' as const, at: p.u
 
 function sidePiece(g: G, room: RoomDef, sx: number, p: Piece) {
   const { u0, u1, v0, v1, h, kind } = p;
-  const wood = p.side === 'left' ? room.wood : tint(room.wood, 0.34);
+  const wood = p.side === 'left' ? room.wood : tint(room.wood, 0.3);
   const f = frontOf(p);
+  const left = p.side === 'left';
   contact(g, sx, u0, u1, v0, v1);
   if (kind === 'bench') {
-    // bàn dài sát tường: mặt bàn dày, bốn chân, một khối ngăn kéo
+    // bàn dài: mặt dày, bốn chân, một khối ngăn kéo
     for (const [u, v] of [[u0 + 2, v0 + 2], [u1 - 8, v0 + 2], [u0 + 2, v1 - 8], [u1 - 8, v1 - 8]]) cuboid(g, sx, u, u + 6, v, v + 6, 0, h - 6, tint(wood, -0.15));
-    if (p.side === 'left') cuboid(g, sx, u0 + 2, u1 - 4, v1 - 40, v1 - 8, 4, h - 6, wood);
+    if (left) cuboid(g, sx, u0 + 2, u1 - 4, v1 - 40, v1 - 8, 4, h - 6, wood);
     else cuboid(g, sx, u1 - 40, u1 - 8, v0 + 2, v1 - 4, 4, h - 6, wood);
     drawers(g, sx, f.axis, f.at - 4, f.s1 - 40, f.s1 - 8, h - 6, 1, 2, wood);
     cuboid(g, sx, u0, u1, v0, v1, h - 6, h, wood);
     return;
   }
-  const slab = kind === 'counter' ? 6 : 4;
-  cuboid(g, sx, u0, u1 - (f.axis === 'v' ? 3 : 0), v0, v1 - (f.axis === 'u' ? 3 : 0), 0, h - slab, wood);
-  if (kind === 'chest') drawers(g, sx, f.axis, f.at - 3, f.s0, f.s1, h - slab, 2, h > 40 ? 3 : 2, wood);
+  if (kind === 'steps') {
+    // bậc dưới chìa ra trước, bậc trên lùi vào
+    const low = Math.round(h * 0.52);
+    cuboid(g, sx, u0, u1, v0, v1, 0, low, wood);
+    const t = topOf(p);
+    cuboid(g, sx, t.u0, t.u1, t.v0, t.v1, low, h, tint(wood, 0.08));
+    onFace(g, sx, f.axis, f.at, () => {
+      for (let x = f.s0 + 4; x < f.s1 - 8; x += 14) rect(g, x, -low + 6, 9, low - 10, 'rgba(90,50,25,0.14)', 3);
+    });
+    return;
+  }
+  const slab = kind === 'counter' || kind === 'case' ? 6 : 4;
+  cuboid(g, sx, u0, u1 - (left ? 3 : 0), v0, v1 - (left ? 0 : 3), 0, h - slab, wood);
+  const at = f.at - 3;
+  if (kind === 'chest') drawers(g, sx, f.axis, at, f.s0, f.s1, h - slab, 3, h > 40 ? 3 : 2, wood);
   else if (kind === 'counter')
-    onFace(g, sx, f.axis, f.at - 3, () => {
-      for (let x = f.s0 + 5; x < f.s1 - 6; x += 15) rect(g, x, -h + 11, 9, h - 20, tint(wood, -0.1), 3);
+    onFace(g, sx, f.axis, at, () => {
+      for (let x = f.s0 + 6; x < f.s1 - 9; x += 16) rect(g, x, -h + 12, 10, h - 21, tint(wood, -0.09), 4);
+      rect(g, f.s0, -6, f.s1 - f.s0, 6, tint(wood, -0.3));
+      // diềm vải sọc dưới mặt quầy
+      const n = Math.floor((f.s1 - f.s0) / 12);
+      const w = (f.s1 - f.s0) / n;
+      for (let i = 0; i < n; i++) {
+        g.fillStyle = i % 2 ? '#fff6e6' : room.awning;
+        g.beginPath();
+        g.moveTo(f.s0 + i * w, -h + slab);
+        g.lineTo(f.s0 + (i + 1) * w, -h + slab);
+        g.quadraticCurveTo(f.s0 + (i + 0.5) * w, -h + slab + 13, f.s0 + i * w, -h + slab);
+        g.fill();
+      }
+    });
+  else if (kind === 'case')
+    onFace(g, sx, f.axis, at, () => {
+      // tủ kính: ba khay kẹo/kem sau mặt kính
+      const w = f.s1 - f.s0 - 10;
+      rect(g, f.s0 + 5, -h + slab + 3, w, h - slab - 11, tint(wood, -0.35), 4);
+      for (let i = 0; i < 6; i++) oval(g, f.s0 + 14 + (i * (w - 18)) / 5, -12, 6.5, 6, ['#f9a8b8', '#ffd97a', '#a9dcb4', '#c9a57a', '#b9c8ff', '#ffb38a'][i]);
+      rect(g, f.s0 + 5, -h + slab + 3, w, h - slab - 11, 'rgba(205,238,255,0.3)', 4, '#fffdf6');
+      poly(g, [[f.s0 + 18, -h + slab + 4], [f.s0 + 32, -h + slab + 4], [f.s0 + 18, -9], [f.s0 + 8, -9]], 'rgba(255,255,255,0.4)', null);
       rect(g, f.s0, -6, f.s1 - f.s0, 6, tint(wood, -0.3));
     });
-  else {
-    // kệ hở: ô tối, bên trong là sách và hũ
-    onFace(g, sx, f.axis, f.at - 3, () => {
+  else
+    onFace(g, sx, f.axis, at, () => {
+      // kệ hở: hũ gốm, sách, hộp trà
       const rows = kind === 'bookshelf' ? 2 : 1;
       const rh = (h - slab - 6) / rows;
       const r = rng(Math.round(h * 7 + f.s1));
       for (let j = 0; j < rows; j++) {
         const y = -h + slab + 3 + j * rh;
-        rect(g, f.s0 + 4, y, f.s1 - f.s0 - 8, rh - 3, tint(wood, -0.42), 2);
-        for (let x = f.s0 + 7; x < f.s1 - 13; ) {
+        rect(g, f.s0 + 4, y, f.s1 - f.s0 - 8, rh - 3, tint(wood, -0.38), 3);
+        for (let x = f.s0 + 7; x < f.s1 - 17; ) {
           const color = ['#f29d7c', '#8fbfae', '#f7d98a', '#9db7d6', '#f6e7cc'][Math.floor(r() * 5)];
-          if (r() < 0.72) {
+          if (r() < 0.4) {
             const bw = 4 + r() * 4;
             const bh = (rh - 7) * (0.62 + r() * 0.36);
-            rect(g, x, y + rh - 3 - bh, bw, bh, color, 1);
+            rect(g, x, y + rh - 3 - bh, bw, bh, color, 1.5);
             x += bw + 1;
           } else {
             oval(g, x + 6, y + rh - 9, 6, 6, color);
             rect(g, x + 3, y + rh - 18, 6, 4, tint(color, -0.2), 1);
+            oval(g, x + 4, y + rh - 11, 1.6, 2.4, 'rgba(255,255,255,0.6)');
             x += 14;
           }
         }
       }
     });
-  }
-  cuboid(g, sx, u0, u1, v0, v1, h - slab, h, kind === 'counter' ? tint(room.trim, -0.04) : wood);
+  cuboid(g, sx, u0, u1, v0, v1, h - slab, h, kind === 'counter' || kind === 'case' ? tint(room.trim, -0.06) : wood);
 }
 
 /** đĩa elip trên mặt sàn ở độ cao z */
-const disc = (g: G, sx: number, p: Piece, z: number, k: number, fill: string, line = true) => {
+const disc = (g: G, sx: number, p: Piece, z: number, k: number, fill: string | CanvasGradient) => {
   const r = (p.u1 - p.u0) / 2;
   onPlan(g, sx, z, () => {
     g.beginPath();
@@ -408,7 +504,6 @@ const disc = (g: G, sx: number, p: Piece, z: number, k: number, fill: string, li
     g.fillStyle = fill;
     g.fill();
   });
-  if (line) poly(g, footprint(p, z, sx), undefined);
 };
 
 function centerPiece(g: G, room: RoomDef, sx: number, p: Piece) {
@@ -418,57 +513,49 @@ function centerPiece(g: G, room: RoomDef, sx: number, p: Piece) {
     const r = (u1 - u0) / 2;
     const c = (z: number) => project(u0 + r, v0 + r, z, sx);
     const [bx, by] = c(0);
-    oval(g, bx, by + 3, r * 0.62 * sx, r * 0.32, 'rgba(60,35,30,0.16)');
+    oval(g, bx + 5, by + 4, r * 0.66 * sx, r * 0.34, 'rgba(70,36,30,0.14)');
+    oval(g, bx + 2, by + 2, r * 0.42 * sx, r * 0.2, 'rgba(70,36,30,0.14)');
     // chân trụ và đế
-    oval(g, bx, by, 24 * sx, 11, tint(wood, -0.2));
+    oval(g, bx, by, 26 * sx, 12, tint(wood, -0.2));
+    oval(g, bx, by - 3, 24 * sx, 10, tint(wood, -0.02));
     const [tx, ty] = c(h - 7);
-    rect(g, tx - 9 * sx, ty, 18 * sx, by - ty, tint(wood, -0.12), 4, LINE);
-    disc(g, sx, p, h - 7, 1, tint(wood, -0.2));
-    poly(g, footprint(p, h - 3, sx), tint(wood, -0.05), null);
-    disc(g, sx, p, h, 1, tint(wood, 0.26));
-    disc(g, sx, p, h, 0.72, tint(wood, 0.36), false);
+    const leg = g.createLinearGradient(tx - 10 * sx, 0, tx + 10 * sx, 0);
+    leg.addColorStop(0, tint(wood, 0.14));
+    leg.addColorStop(1, tint(wood, -0.3));
+    g.fillStyle = leg;
+    g.fillRect(tx - 10 * sx, ty, 20 * sx, by - ty - 3);
+    disc(g, sx, p, h - 7, 1, tint(wood, -0.22));
+    disc(g, sx, p, h - 3, 1, tint(wood, -0.1));
+    const top = footprint(p, h, sx);
+    poly(g, top, soft(g, top, tint(wood, 0.24), 0.3, -0.12), tint(wood, -0.1), 0.8);
+    disc(g, sx, p, h, 0.74, 'rgba(255,248,232,0.34)');
     return;
   }
   contact(g, sx, u0 + 6, u1 - 6, v0 + 6, v1 - 6);
-  if (kind === 'bed' || kind === 'daybed') {
-    const soft = room.fabric;
-    // đầu giường, khung, nệm phồng, chăn gấp, gối
-    cuboid(g, sx, u0 - 9, u0, v0, v1, 0, h + 20, wood);
-    if (kind === 'daybed') cuboid(g, sx, u0, u1, v0 - 9, v0, 0, h + 18, tint(soft, -0.08));
-    cuboid(g, sx, u0, u1, v0, v1, 4, 14, wood);
-    for (const [u, v] of [[u1 - 8, v1 - 8], [u0 + 2, v1 - 8], [u1 - 8, v0 + 2]]) cuboid(g, sx, u, u + 6, v, v + 6, 0, 4, tint(wood, -0.3));
-    cuboid(g, sx, u0 + 2, u1 - 2, v0 + 2, v1 - 2, 14, h, kind === 'daybed' ? soft : '#f6efe4', kind === 'daybed' ? tint(soft, 0.2) : '#fffaf2');
-    onPlan(g, sx, h, () => {
-      if (kind === 'bed') {
-        rect(g, u0 + 52, v0 + 3, u1 - u0 - 55, v1 - v0 - 6, tint(soft, 0.24), 9, LINE);
-        rect(g, u0 + 52, v0 + 3, 17, v1 - v0 - 6, tint(soft, 0.52), 6, LINE);
-      } else {
-        for (let x = u0 + 20; x < u1 - 8; x += 26) rect(g, x, v0 + 4, 9, v1 - v0 - 8, 'rgba(255,255,255,0.2)');
-      }
-      // gối phồng
-      const ph = (v1 - v0 - 18) / 2;
-      for (let i = 0; i < (kind === 'bed' ? 2 : 1); i++) {
-        rect(g, u0 + 8, v0 + 8 + i * (ph + 3), 34, ph, 'rgba(90,60,80,0.14)', 13);
-        rect(g, u0 + 6, v0 + 5 + i * (ph + 3), 34, ph, kind === 'bed' ? '#ffffff' : '#f7d98a', 13, LINE);
-      }
-    });
-    onFace(g, sx, 'u', v1 - 2, () => {
-      if (kind === 'bed') rect(g, u0 + 52, -h, u1 - u0 - 55, h - 16, tint(soft, 0.02), 2, LINE);
-    });
-    return;
-  }
   const slab = 7;
   const leg = 9;
-  for (const [u, v] of [[u0 + 6, v0 + 6], [u1 - 6 - leg, v0 + 6], [u0 + 6, v1 - 6 - leg], [u1 - 6 - leg, v1 - 6 - leg]]) cuboid(g, sx, u, u + leg, v, v + leg, 0, h - slab, tint(wood, -0.18));
-  if (kind === 'desk') {
+  if (kind === 'cloth') {
+    // bàn phủ khăn rủ sát sàn
+    cuboid(g, sx, u0 + 3, u1 - 3, v0 + 3, v1 - 3, 3, h - 2, tint(room.fabric, 0.2));
+    onFace(g, sx, 'u', v1 - 3, () => {
+      for (let x = u0 + 10; x < u1 - 8; x += 20) rect(g, x, -h + 6, 7, h - 11, 'rgba(255,255,255,0.22)', 3.5);
+    });
+  } else for (const [u, v] of [[u0 + 6, v0 + 6], [u1 - 6 - leg, v0 + 6], [u0 + 6, v1 - 6 - leg], [u1 - 6 - leg, v1 - 6 - leg]]) cuboid(g, sx, u, u + leg, v, v + leg, 0, h - slab, tint(wood, -0.18));
+  if (kind === 'desk' || kind === 'wheel') {
     cuboid(g, sx, u0 + 8, u1 - 8, v0 + 8, v1 - 8, h - 17, h - slab, tint(wood, -0.06));
     drawers(g, sx, 'u', v1 - 8, u0 + 24, u1 - 24, h - slab, 2, 1, tint(wood, -0.06));
   }
-  cuboid(g, sx, u0, u1, v0, v1, h - slab, h, wood, tint(wood, 0.3));
+  cuboid(g, sx, u0, u1, v0, v1, h - slab, h, kind === 'cloth' ? tint(room.fabric, 0.4) : wood, tint(kind === 'cloth' ? room.fabric : wood, kind === 'cloth' ? 0.55 : 0.3));
   onPlan(g, sx, h, () => {
-    // khăn lót góc / tấm trải giữa bàn
-    rect(g, u0 + 16, v0 + 16, u1 - u0 - 32, v1 - v0 - 32, tint(room.fabric, 0.58), 12);
-    rect(g, u0 + 22, v0 + 22, u1 - u0 - 44, v1 - v0 - 44, tint(room.fabric, 0.72), 9);
+    if (kind === 'wheel') {
+      // bàn xoay gốm
+      const [cx, cy] = [(u0 + u1) / 2, (v0 + v1) / 2];
+      for (const [r, color] of [[38, '#b9bfc4'], [33, '#dfe3e6'], [17, '#c98d66'], [8, '#b4764f']] as const) oval(g, cx, cy, r, r, color);
+    } else if (kind !== 'cloth') {
+      // tấm lót giữa bàn
+      rect(g, u0 + 16, v0 + 16, u1 - u0 - 32, v1 - v0 - 32, tint(room.fabric, 0.58), 12);
+      rect(g, u0 + 22, v0 + 22, u1 - u0 - 44, v1 - v0 - 44, tint(room.fabric, 0.72), 9);
+    }
   });
 }
 
@@ -482,10 +569,10 @@ function sunlight(g: G, room: RoomDef, sx: number, side: 'left' | 'right') {
   g.save();
   g.globalCompositeOperation = 'screen';
   const beam = g.createLinearGradient(near[0][0], near[0][1], floor[2][0], floor[2][1]);
-  beam.addColorStop(0, `rgba(${room.beam},0.28)`);
+  beam.addColorStop(0, `rgba(${room.beam},0.14)`);
   beam.addColorStop(1, `rgba(${room.beam},0.02)`);
   poly(g, [near[3], near[2], floor[2], floor[3]], beam, null);
-  poly(g, floor, `rgba(${room.beam},0.22)`, null);
+  poly(g, floor, `rgba(${room.beam},0.12)`, null);
   g.restore();
 }
 
@@ -498,7 +585,8 @@ export function drawIsoRoom(g: G, room: RoomDef, layout: Layout, view: View, sx 
   const winAxis = layout.window === 'right' ? 'u' : 'v';
   wall(g, room, sx, 'v');
   wall(g, room, sx, 'u');
-  windowAndCurtains(g, room, sx, winAxis);
+  windowAndAwning(g, room, sx, winAxis);
+  if (room.view === 'lanterns' && furniture) lanternString(g, sx);
   wallDecor(g, room, sx, winAxis === 'u' ? 'v' : 'u');
 
   // sàn phối cảnh
@@ -517,13 +605,17 @@ export function drawIsoRoom(g: G, room: RoomDef, layout: Layout, view: View, sx 
   });
   g.restore();
 
-  if (furniture) {
+  // ảnh render 3D của quầy (nếu có) phủ lên khung thế giới 360×500, thay cho nội thất vẽ tay
+  const shot = furniture ? assetImage('rooms', room.id) : undefined;
+  if (shot) g.drawImage(shot, 180 - 180 * sx, 0, 360 * sx, 500);
+  else if (furniture) {
+    cornerPlant(g, room, sx);
     for (const p of layout.pieces) {
       if (p.side === 'center') centerPiece(g, room, sx, p);
       else sidePiece(g, room, sx, p);
     }
   }
-  sunlight(g, room, sx, layout.window);
+  if (!shot) sunlight(g, room, sx, layout.window);
   g.restore();
 }
 
@@ -549,28 +641,34 @@ export function drawStash(g: G, room: RoomDef, kind: ContainerKind, x: number, y
   oval(g, 0, 20, 36, 14, 'rgba(60,35,30,0.2)');
   const wood = room.wood;
   if (kind === 'drawer') {
-    block(-19, 18, -20, 20, 0, 36, wood);
-    const d = open * 25;
-    // khoang tối phía sau ngăn kéo, có ánh đèn ấm ló ra khi mở
-    poly(g, [q(18, -17, 18), q(18, 17, 18), q(18, 17, 32), q(18, -17, 32)], tint(wood, -0.55));
-    poly(g, [q(18, -17, 4), q(18, 17, 4), q(18, 17, 15), q(18, -17, 15)], tint(wood, 0.08));
+    // mô-đun tủ quầy: chân đế, thân, mặt quầy dày, ngăn kéo tay nắm đồng
+    block(-18, 16, -20, 20, 0, 4, tint(wood, -0.34));
+    block(-21, 18, -23, 23, 4, 38, wood);
+    const d = open * 26;
+    const front = (a: number, z0: number, z1: number, half: number, color: string) =>
+      poly(g, [q(a, -half, z0), q(a, half, z0), q(a, half, z1), q(a, -half, z1)], color);
+    front(18, 20, 34, 19, tint(wood, -0.55));
+    front(18.5, 7, 18, 19, tint(wood, 0.1));
     if (open > 0) {
-      const [lx, ly] = q(20, 0, 26);
-      const glow = g.createRadialGradient(lx, ly, 0, lx, ly, 30);
-      glow.addColorStop(0, `rgba(255,224,130,${0.85 * open})`);
+      const [lx, ly] = q(20, 0, 28);
+      const glow = g.createRadialGradient(lx, ly, 0, lx, ly, 34);
+      glow.addColorStop(0, `rgba(255,224,130,${0.9 * open})`);
       glow.addColorStop(1, 'rgba(255,224,130,0)');
       g.fillStyle = glow;
-      g.fillRect(lx - 30, ly - 30, 60, 60);
-      // thùng ngăn kéo trượt ra
-      poly(g, [q(18, -17, 20), q(18 + d, -17, 20), q(18 + d, 17, 20), q(18, 17, 20)], tint(wood, -0.25));
-      poly(g, [q(18, 17, 20), q(18 + d, 17, 20), q(18 + d, 17, 30), q(18, 17, 30)], tint(wood, -0.1));
-      poly(g, [q(18, -17, 20), q(18 + d, -17, 20), q(18 + d, -17, 30), q(18, -17, 30)], tint(wood, 0.05));
+      g.fillRect(lx - 34, ly - 34, 68, 68);
+      // lòng ngăn kéo trượt ra theo trục iso
+      poly(g, [q(18, -18, 23), q(18 + d, -18, 23), q(18 + d, 18, 23), q(18, 18, 23)], '#ffdf9a');
+      poly(g, [q(18, 18, 23), q(18 + d, 18, 23), q(18 + d, 18, 32), q(18, 18, 32)], tint(wood, -0.1));
+      poly(g, [q(18, -18, 23), q(18 + d, -18, 23), q(18 + d, -18, 32), q(18, -18, 32)], tint(wood, 0.08));
     }
-    poly(g, [q(18 + d, -18, 17), q(18 + d, 18, 17), q(18 + d, 18, 33), q(18 + d, -18, 33)], tint(wood, 0.18));
-    for (const [z, out] of [[25, d], [9.5, 0]]) {
-      poly(g, [q(19 + out, -6, z - 2), q(19 + out, 6, z - 2), q(19 + out, 6, z + 2), q(19 + out, -6, z + 2)], '#fff0c4');
+    front(19 + d, 21, 34, 19.5, tint(wood, 0.24));
+    // tay nắm đồng lớn để thấy ngay trên màn nhỏ
+    for (const [z, out] of [[27.5, d], [12.5, 0]]) {
+      front(20 + out, z - 3.6, z + 1.4, 9.5, 'rgba(70,35,15,0.35)');
+      front(21.5 + out, z - 2.4, z + 2.6, 9, '#ffcf52');
+      front(22 + out, z + 0.6, z + 2.2, 7, '#fff3bd');
     }
-    block(-21, 20, -22, 22, 36, 40, wood, tint(wood, 0.34));
+    block(-24, 21, -26, 26, 38, 44, tint(wood, -0.04), tint(wood, 0.4));
   } else if (kind === 'box') {
     const paper = tint(room.fabric, 0.18);
     block(-19, 19, -19, 19, 0, 26, paper, tint(paper, -0.4));

@@ -1,5 +1,7 @@
-// 72 vật phẩm phẳng, sạch, vẽ bằng path rồi pre-render một lần vào offscreen canvas.
+// 72 vật phẩm kiểu đồ chơi 3D mềm, dựng từ path rồi pre-render một lần vào offscreen canvas.
+// Nắng chung cho cả cảnh: từ trên-trái, phản quang ấm từ dưới-phải.
 import type { CategoryId } from '../game/types';
+import { assetImage, onAsset } from './spriteLoader';
 
 export const SPRITE_PX = 160;
 
@@ -189,26 +191,10 @@ const ART: Record<CategoryId, Shape[][]> = {
   ],
 };
 
-const tones = new Map<string, string>();
-/** bản đậm của một màu hex, ngả ấm (cel shading) */
-function shade(hex: string): string | null {
-  if (hex[0] !== '#' || hex.length !== 7) return null;
-  let out = tones.get(hex);
-  if (!out) {
-    const n = parseInt(hex.slice(1), 16);
-    const f = (v: number, k: number) => Math.round(v * k).toString(16).padStart(2, '0');
-    out = `#${f(n >> 16, 0.92)}${f((n >> 8) & 255, 0.82)}${f(n & 255, 0.78)}`;
-    tones.set(hex, out);
-  }
-  return out;
-}
-
-/** tô 2 tông: nửa đậm lộ ra ở mép dưới-phải */
+/** tô 2 tông cho mascot: nửa đậm lộ ra ở mép dưới-phải */
 export function celFill(ctx: CanvasRenderingContext2D, path: Path2D, color: string, depth = 6) {
-  const dark = shade(color);
-  ctx.fillStyle = dark ?? color;
+  ctx.fillStyle = mix(color, -0.2);
   ctx.fill(path);
-  if (!dark) return;
   ctx.save();
   ctx.clip(path);
   ctx.translate(-depth * 0.8, -depth);
@@ -217,72 +203,179 @@ export function celFill(ctx: CanvasRenderingContext2D, path: Path2D, color: stri
   ctx.restore();
 }
 
-/** viền ngoài trong hệ 100 đơn vị: ~2.5px trên canvas 160, ~1px trên màn hình */
-const OUTLINE = 1.9;
-const EDGE = '#6a4128';
+/** pha màu hex về trắng ấm (k > 0) hoặc về bóng ấm ngả tím (k < 0) */
+function mix(hex: string, k: number): string {
+  if (hex[0] !== '#' || hex.length !== 7) return hex;
+  const n = parseInt(hex.slice(1), 16);
+  const to = k > 0 ? [255, 250, 236] : [78, 30, 44];
+  const t = Math.abs(k);
+  const v = [n >> 16, (n >> 8) & 255, n & 255].map((c, i) => Math.round(c + (to[i] - c) * t).toString(16).padStart(2, '0'));
+  return `#${v.join('')}`;
+}
 
-/** `clean`: một đường viền bao ngoài cả món, không viền lẫn nhau bên trong; false: viền từng mảng */
-export function drawShapes(ctx: CanvasRenderingContext2D, shapes: Shape[], clean = true) {
-  const paths = shapes.map((s) => new Path2D(s[1]));
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-  if (clean) {
-    ctx.strokeStyle = EDGE;
-    ctx.fillStyle = EDGE;
-    shapes.forEach((s, i) => {
-      ctx.lineWidth = OUTLINE * 2 + (s[2] ?? 0);
-      ctx.stroke(paths[i]);
-      if (s[2] === undefined) ctx.fill(paths[i]);
-    });
-  }
-  shapes.forEach((s, i) => {
-    if (s[2] === undefined) {
-      celFill(ctx, paths[i], s[0]);
-      if (clean) return;
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 3;
-    } else {
-      ctx.strokeStyle = s[0];
-      ctx.lineWidth = s[2];
+/** bóng mịn (trái cây, kẹo, đồ uống, gốm, phao), mịn lì (bánh, thú bông, sách, cây, vỏ ốc) hay kim loại / gỗ */
+export type Material = 'gloss' | 'matte' | 'metal';
+const GLOSSY: CategoryId[] = ['fruits', 'sweets', 'drinks', 'ceramics', 'lanterns'];
+export const materialOf = (id: string): Material => {
+  const cat = id.split('-')[0] as CategoryId;
+  if (cat === 'tools' || id === 'sea-4') return 'metal';
+  return GLOSSY.includes(cat) || id === 'sea-3' ? 'gloss' : 'matte';
+};
+
+type Bounds = { x: number; y: number; w: number; h: number; area: number };
+const boundsCache = new Map<string, Bounds>();
+/** khung bao của một path kín, dò theo lưới trong hệ 100 đơn vị */
+function boundsOf(ctx: CanvasRenderingContext2D, d: string, path: Path2D): Bounds {
+  let hit = boundsCache.get(d);
+  if (hit) return hit;
+  let x0 = 100, y0 = 100, x1 = 0, y1 = 0, n = 0;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  for (let x = 1; x < 100; x += 3) {
+    for (let y = 1; y < 100; y += 3) {
+      if (!ctx.isPointInPath(path, x, y)) continue;
+      n++;
+      x0 = Math.min(x0, x);
+      x1 = Math.max(x1, x);
+      y0 = Math.min(y0, y);
+      y1 = Math.max(y1, y);
     }
-    ctx.stroke(paths[i]);
+  }
+  ctx.restore();
+  hit = n ? { x: x0 - 1.5, y: y0 - 1.5, w: x1 - x0 + 3, h: y1 - y0 + 3, area: n * 9 } : { x: 48, y: 48, w: 4, h: 4, area: 0 };
+  boundsCache.set(d, hit);
+  return hit;
+}
+
+/** một mảng kín: chuyển sắc radial 4 điểm dừng, bóng trong và ánh hắt ấm ở mép dưới-phải */
+function solid(g: CanvasRenderingContext2D, path: Path2D, color: string, b: Bounds, mat: Material) {
+  const size = Math.max(b.w, b.h);
+  const small = b.area < 130;
+  const fx = b.x + b.w * 0.32;
+  const fy = b.y + b.h * 0.26;
+  const grd = g.createRadialGradient(fx, fy, 0, fx + b.w * 0.08, fy + b.h * 0.12, size * 0.98);
+  grd.addColorStop(0, mix(color, mat === 'matte' ? 0.24 : 0.36));
+  grd.addColorStop(0.38, mix(color, 0.06));
+  grd.addColorStop(0.72, mix(color, -0.1));
+  grd.addColorStop(1, mix(color, mat === 'matte' ? -0.22 : -0.3));
+  g.fillStyle = grd;
+  g.fill(path);
+  if (small) return;
+  g.save();
+  g.clip(path);
+  // ánh hắt từ mặt quầy lên mép dưới-phải
+  g.translate(-2.4, -3);
+  g.strokeStyle = mat === 'matte' ? 'rgba(255,226,196,0.34)' : 'rgba(255,232,205,0.62)';
+  g.lineWidth = 3.4;
+  g.stroke(path);
+  // mép trên-trái đón nắng
+  g.translate(4.4, 5.4);
+  g.strokeStyle = 'rgba(255,255,255,0.3)';
+  g.lineWidth = 3;
+  g.stroke(path);
+  g.restore();
+}
+
+/** nét dày (quai, cán, dây): dựng như một ống tròn */
+function tube(g: CanvasRenderingContext2D, path: Path2D, color: string, width: number) {
+  g.strokeStyle = mix(color, -0.08);
+  g.lineWidth = width;
+  g.stroke(path);
+  if (width < 4.5) return;
+  g.save();
+  g.translate(-width * 0.12, -width * 0.16);
+  g.strokeStyle = mix(color, 0.2);
+  g.lineWidth = width * 0.56;
+  g.stroke(path);
+  g.translate(-width * 0.04, -width * 0.06);
+  g.strokeStyle = 'rgba(255,255,255,0.4)';
+  g.lineWidth = width * 0.18;
+  g.stroke(path);
+  g.restore();
+}
+
+/** vệt phản quang: lưỡi liềm sắc cho đồ bóng, quầng mịn cho đồ lì, vệt chéo mảnh cho kim loại */
+function specular(g: CanvasRenderingContext2D, path: Path2D, b: Bounds, mat: Material) {
+  const cx = b.x + b.w / 2;
+  const cy = b.y + b.h / 2;
+  g.save();
+  g.clip(path);
+  g.lineCap = 'round';
+  if (mat === 'matte') {
+    const [x, y, r] = [b.x + b.w * 0.34, b.y + b.h * 0.26, Math.min(b.w, b.h) * 0.34];
+    const glow = g.createRadialGradient(x, y, 0, x, y, r);
+    glow.addColorStop(0, 'rgba(255,255,248,0.5)');
+    glow.addColorStop(1, 'rgba(255,255,248,0)');
+    g.fillStyle = glow;
+    g.fillRect(x - r, y - r, r * 2, r * 2);
+  } else if (mat === 'gloss') {
+    g.strokeStyle = 'rgba(255,255,255,0.88)';
+    g.lineWidth = Math.max(2.6, Math.min(b.w, b.h) * 0.085);
+    g.beginPath();
+    g.ellipse(cx, cy, b.w * 0.34, b.h * 0.34, 0, Math.PI * 1.07, Math.PI * 1.4);
+    g.stroke();
+    g.beginPath();
+    g.ellipse(cx, cy, b.w * 0.34, b.h * 0.34, 0, Math.PI * 1.52, Math.PI * 1.53);
+    g.stroke();
+  } else {
+    g.strokeStyle = 'rgba(255,255,255,0.7)';
+    g.lineWidth = 2.6;
+    g.beginPath();
+    g.moveTo(b.x + b.w * 0.14, b.y + b.h * 0.52);
+    g.lineTo(b.x + b.w * 0.52, b.y + b.h * 0.14);
+    g.stroke();
+  }
+  g.restore();
+}
+
+/** viền cùng tông: nửa lộ ra ngoài khoảng 0,8–1px trên màn hình */
+const RIM = 3.2;
+
+export function drawShapes(g: CanvasRenderingContext2D, shapes: Shape[], mat: Material = 'matte') {
+  const paths = shapes.map((s) => new Path2D(s[1]));
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  shapes.forEach((s, i) => {
+    if (s[2] !== undefined && s[2] < 4.5) return;
+    g.strokeStyle = mix(s[0] === INK ? '#6a4128' : s[0], -0.34);
+    g.lineWidth = RIM + (s[2] ?? 0);
+    g.stroke(paths[i]);
   });
+  let main: [number, Bounds] | null = null;
+  shapes.forEach((s, i) => {
+    if (s[2] !== undefined) return tube(g, paths[i], s[0], s[2]);
+    const b = boundsOf(g, s[1], paths[i]);
+    if (!main || b.area > main[1].area) main = [i, b];
+    // mảng trên đổ bóng nhẹ xuống mảng dưới
+    if (i > 0 && b.area > 60) {
+      g.save();
+      g.globalCompositeOperation = 'source-atop';
+      g.translate(1.6, 2.6);
+      g.fillStyle = 'rgba(70,25,35,0.2)';
+      g.fill(paths[i]);
+      g.restore();
+    }
+    solid(g, paths[i], s[0], b, mat);
+    // mắt: một đốm sáng để có hồn
+    if (s[0] === INK && b.area < 130) {
+      g.fillStyle = '#fff';
+      g.beginPath();
+      g.arc(b.x + b.w * 0.36, b.y + b.h * 0.34, Math.max(0.9, b.w * 0.15), 0, Math.PI * 2);
+      g.fill();
+    }
+  });
+  const best = main as [number, Bounds] | null;
+  if (best && best[1].area > 200) specular(g, paths[best[0]], best[1], mat);
 }
 
 /** nét trang trí vụn bị bỏ khi vẽ sprite; giữ lại nét làm nên hình dáng (kim đồng hồ, ăng-ten…) */
 const KEEP_THIN = new Set(['M50 54V38 M50 54L62 60', 'M26 34L70 10', 'M50 18V6', 'M50 14V5', 'M50 35v7', 'M50 8V3']);
 const essential = (s: Shape) => s[2] === undefined || KEEP_THIN.has(s[1]) || (s[2] >= 4.5 && s[0] !== WHITE);
 
-/** vệt bóng hạt đậu trên mảng lớn nhất của món đồ, chỉ tô trong phần đã vẽ */
-function gloss(ctx: CanvasRenderingContext2D, shapes: Shape[]) {
-  let best: { path: Path2D; pts: [number, number][] } | null = null;
-  ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  for (const s of shapes) {
-    if (s[2] !== undefined) continue;
-    const path = new Path2D(s[1]);
-    const pts: [number, number][] = [];
-    for (let x = 4; x < 100; x += 4) for (let y = 4; y < 100; y += 4) if (ctx.isPointInPath(path, x, y)) pts.push([x, y]);
-    if (!best || pts.length > best.pts.length) best = { path, pts };
-  }
-  ctx.restore();
-  if (!best || best.pts.length < 6) return;
-  const xs = best.pts.map((p) => p[0]);
-  const ys = best.pts.map((p) => p[1]);
-  const ix = Math.min(...xs) + (Math.max(...xs) - Math.min(...xs)) * 0.26;
-  const iy = Math.min(...ys) + (Math.max(...ys) - Math.min(...ys)) * 0.24;
-  const [x, y] = best.pts.reduce((a, b) => (Math.hypot(b[0] - ix, b[1] - iy) < Math.hypot(a[0] - ix, a[1] - iy) ? b : a));
-  ctx.save();
-  ctx.clip(best.path);
-  ctx.fillStyle = 'rgba(255,255,255,0.6)';
-  ctx.beginPath();
-  ctx.ellipse(x + 1, y + 1, 7, 3.8, -0.75, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
 const cache = new Map<string, HTMLCanvasElement>();
 const urlCache = new Map<string, string>();
+const flats = new Map<string, HTMLCanvasElement>();
+const masks = new Map<string, Uint8ClampedArray>();
 
 function blank(): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const cv = document.createElement('canvas');
@@ -290,26 +383,44 @@ function blank(): [HTMLCanvasElement, CanvasRenderingContext2D] {
   return [cv, cv.getContext('2d')!];
 }
 
+/** ảnh 3D thật (nếu manifest có) đặt vừa khổ sprite */
+function fromImage(img: HTMLImageElement): HTMLCanvasElement {
+  const [canvas, g] = blank();
+  const k = (SPRITE_PX * 0.94) / Math.max(img.naturalWidth, img.naturalHeight);
+  g.drawImage(img, (SPRITE_PX - img.naturalWidth * k) / 2, (SPRITE_PX - img.naturalHeight * k) / 2, img.naturalWidth * k, img.naturalHeight * k);
+  return canvas;
+}
+
+function render(id: string): HTMLCanvasElement {
+  const img = assetImage('items', id);
+  if (img) return fromImage(img);
+  const [cat, variant] = id.split('-') as [CategoryId, string];
+  const [canvas, g] = blank();
+  const k = (SPRITE_PX / 100) * 0.86;
+  g.translate((SPRITE_PX - 100 * k) / 2, (SPRITE_PX - 100 * k) / 2);
+  g.scale(k, k);
+  drawShapes(g, ART[cat][Number(variant)].filter(essential), materialOf(id));
+  // khối chung cho cả món: ửng nắng trên-trái, tối dịu dưới-phải
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.globalCompositeOperation = 'source-atop';
+  const light = g.createLinearGradient(SPRITE_PX * 0.2, SPRITE_PX * 0.08, SPRITE_PX * 0.82, SPRITE_PX * 0.96);
+  light.addColorStop(0, 'rgba(255,248,224,0.12)');
+  light.addColorStop(0.48, 'rgba(255,248,224,0)');
+  light.addColorStop(1, 'rgba(74,32,58,0.2)');
+  g.fillStyle = light;
+  g.fillRect(0, 0, SPRITE_PX, SPRITE_PX);
+  return balance(canvas);
+}
+
 export function sprite(id: string): HTMLCanvasElement {
   let cv = cache.get(id);
-  if (cv) return cv;
-  const [cat, variant] = id.split('-') as [CategoryId, string];
-  const [canvas, ctx] = blank();
-  const k = (SPRITE_PX / 100) * 0.86;
-  ctx.translate((SPRITE_PX - 100 * k) / 2, (SPRITE_PX - 100 * k) / 2);
-  ctx.scale(k, k);
-  const shapes = ART[cat][Number(variant)].filter(essential);
-  drawShapes(ctx, shapes);
-  gloss(ctx, shapes);
-  cv = canvas;
-  cache.set(id, cv);
+  if (!cv) cache.set(id, (cv = render(id)));
   return cv;
 }
 
-const flats = new Map<string, HTMLCanvasElement>();
 /** hình bóng một màu của sprite, dùng làm bóng tiếp đất và viền trắng khi nhấc món */
 export function flatSprite(id: string, color: string): HTMLCanvasElement {
-  const key = `${id}:${color}`;
+  const key = `${id}|${color}`;
   let cv = flats.get(key);
   if (cv) return cv;
   const [canvas, ctx] = blank();
@@ -331,60 +442,19 @@ export function spriteUrl(id: string): string {
   return u;
 }
 
-/** màu viền của một mảng: cùng tông, tối hơn khoảng 30% */
-const rim = (hex: string) => {
-  const n = parseInt(hex.slice(1), 16);
-  return `rgb(${((n >> 16) * 0.68) | 0},${(((n >> 8) & 255) * 0.62) | 0},${((n & 255) * 0.6) | 0})`;
-};
-
-const rooms = new Map<string, HTMLCanvasElement>();
-/**
- * Bản 2.5D mềm cho món đang nằm trong phòng: viền mảnh cùng tông, sáng dần về phía cửa sổ.
- * `light` = -1 cửa sổ bên trái, 1 bên phải; `covered` tối nhẹ.
- */
-export function roomSprite(id: string, light: -1 | 1, covered = false): HTMLCanvasElement {
-  const key = `${id}:${light}:${covered ? 1 : 0}`;
-  let cv = rooms.get(key);
+const shaded = new Map<string, HTMLCanvasElement>();
+/** món đang nằm trong tiệm; `covered` tối nhẹ */
+export function roomSprite(id: string, covered = false): HTMLCanvasElement {
+  if (!covered) return sprite(id);
+  let cv = shaded.get(id);
   if (cv) return cv;
-  const [cat, variant] = id.split('-') as [CategoryId, string];
   const [canvas, g] = blank();
-  const k = (SPRITE_PX / 100) * 0.86;
-  g.translate((SPRITE_PX - 100 * k) / 2, (SPRITE_PX - 100 * k) / 2);
-  g.scale(k, k);
-  const shapes = ART[cat][Number(variant)].filter(essential);
-  const paths = shapes.map((s) => new Path2D(s[1]));
-  g.lineJoin = 'round';
-  g.lineCap = 'round';
-  shapes.forEach((s, i) => {
-    g.strokeStyle = rim(s[0]);
-    g.lineWidth = 2.6 + (s[2] ?? 0);
-    g.stroke(paths[i]);
-  });
-  shapes.forEach((s, i) => {
-    if (s[2] === undefined) celFill(g, paths[i], s[0], 7);
-    else {
-      g.strokeStyle = s[0];
-      g.lineWidth = s[2];
-      g.stroke(paths[i]);
-    }
-  });
-  gloss(g, shapes);
-  // khối mềm theo hướng nắng: một phía ửng sáng, phía kia tối dần
-  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.drawImage(sprite(id), 0, 0);
   g.globalCompositeOperation = 'source-atop';
-  const hi = light < 0 ? SPRITE_PX * 0.22 : SPRITE_PX * 0.78;
-  const shade = g.createLinearGradient(hi, SPRITE_PX * 0.12, SPRITE_PX - hi, SPRITE_PX * 0.95);
-  shade.addColorStop(0, 'rgba(255,248,220,0.38)');
-  shade.addColorStop(0.45, 'rgba(255,248,220,0)');
-  shade.addColorStop(1, 'rgba(70,35,60,0.24)');
-  g.fillStyle = shade;
+  g.fillStyle = 'rgba(73,40,40,0.17)';
   g.fillRect(0, 0, SPRITE_PX, SPRITE_PX);
-  if (covered) {
-    g.fillStyle = 'rgba(73,40,40,0.17)';
-    g.fillRect(0, 0, SPRITE_PX, SPRITE_PX);
-  }
-  cv = balance(canvas);
-  rooms.set(key, cv);
+  cv = canvas;
+  shaded.set(id, cv);
   return cv;
 }
 
@@ -412,18 +482,23 @@ function balance(src: HTMLCanvasElement): HTMLCanvasElement {
   return out;
 }
 
-const masks = new Map<string, Uint8ClampedArray>();
-/** tại điểm (u, v) ∈ 0..1 của sprite trong phòng có hình hay không, để chạm đúng món đang thấy */
-export function opaqueAt(id: string, light: -1 | 1, u: number, v: number): boolean {
+/** tại điểm (u, v) ∈ 0..1 của sprite có hình hay không, để chạm đúng món đang thấy */
+export function opaqueAt(id: string, u: number, v: number): boolean {
   if (u < 0 || u >= 1 || v < 0 || v >= 1) return false;
-  const key = `${id}:${light}`;
-  let data = masks.get(key);
+  let data = masks.get(id);
   if (!data) {
-    data = roomSprite(id, light).getContext('2d')!.getImageData(0, 0, SPRITE_PX, SPRITE_PX).data;
-    masks.set(key, data);
+    data = sprite(id).getContext('2d')!.getImageData(0, 0, SPRITE_PX, SPRITE_PX).data;
+    masks.set(id, data);
   }
   return data[(Math.floor(v * SPRITE_PX) * SPRITE_PX + Math.floor(u * SPRITE_PX)) * 4 + 3] > 60;
 }
+
+// ảnh 3D vừa tải xong thì bỏ mọi bản vẽ cũ của món đó
+onAsset((kind, id) => {
+  if (kind !== 'items') return;
+  for (const map of [cache, urlCache, masks, shaded, stickers]) map.delete(id);
+  for (const key of flats.keys()) if (key.startsWith(`${id}|`)) flats.delete(key);
+});
 
 const stickers = new Map<string, string>();
 /** sticker viền trắng dày cho intro và nền desktop */

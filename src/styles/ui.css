@@ -524,3 +524,12 @@
   .wait-warn::after { opacity: 1; }
   .rain { display: none; }
 }
+
+/* ---------- phiếu đơn của mascot: mái hiên sọc pastel phía trên khay ---------- */
+.tray, .preview-tray { --awning: #f5a67e; padding-top: 9px; }
+.tray:nth-child(2) { --awning: #8fc4a0; }
+.tray:nth-child(3) { --awning: #8ebbe0; }
+.tray::before, .preview-tray::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 9px; border-radius: calc(var(--r-m) - 2px) calc(var(--r-m) - 2px) 0 0; background: repeating-linear-gradient(90deg, var(--awning) 0 11px, #fff6e6 11px 22px); -webkit-mask: linear-gradient(#000 0 0) top / 100% 5px no-repeat, radial-gradient(5.5px 4px at 50% 0, #000 96%, transparent) bottom left / 11px 4px repeat-x; mask: linear-gradient(#000 0 0) top / 100% 5px no-repeat, radial-gradient(5.5px 4px at 50% 0, #000 96%, transparent) bottom left / 11px 4px repeat-x; pointer-events: none; }
+.preview-tray { position: relative; }
+.tray .mascot { z-index: 1; }
+.tray .badge { z-index: 1; }

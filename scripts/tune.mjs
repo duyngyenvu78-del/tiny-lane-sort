@@ -12,7 +12,7 @@ const m = await import(pathToFileURL(out).href);
 
 const only = process.argv[2] ? process.argv[2].split(',').map((n) => Number(n) - 1) : m.BANDS.map((_, i) => i);
 /** dải "món 3 khay đầu lộ ngay" của từng màn */
-const OPEN = [[0.65, 0.75], [0.45, 0.55], [0.42, 0.55], [0.3, 0.42], [0.28, 0.4], [0.27, 0.4], [0.2, 0.3], [0.18, 0.3], [0.17, 0.3]];
+const OPEN = [[0.65, 0.75], [0.45, 0.55], [0.45, 0.55], [0.3, 0.4], [0.3, 0.4], [0.3, 0.4], [0.2, 0.3], [0.2, 0.3], [0.2, 0.3]];
 // Ưu tiên lần sinh mà ngay cả SmartBot cũng phải dùng nhiều ô chờ; ngang nhau thì chọn cái khó "thấy khớp thì bấm" hơn.
 for (const i of only) {
   const [lo, hi] = m.BANDS[i];
@@ -31,7 +31,8 @@ for (const i of only) {
     const quick = m.blindPlay(level, 50);
     if (quick.stuck || quick.winRate < lo || quick.winRate > hi) return void why.blind++;
     const smart = m.smartPlay(level);
-    if (!smart.win || !m.countsDivisible(level)) return void why.smart++;
+    // từ màn 4, ngay lời giải giỏi cũng phải dùng ít nhất 4 ô chờ
+    if (!smart.win || !m.countsDivisible(level) || (i >= 3 && smart.peak < 4)) return void why.smart++;
     const long = m.blindPlay(level, 300, 7).winRate;
     if (long < lo || long > hi) return;
     const match = m.matchPlay(level, 60);
@@ -41,8 +42,8 @@ for (const i of only) {
   };
   // quét mức ép khay chờ, độ lộ và số đợt quanh tham số của tầng
   const variants = [];
-  for (const squeeze of new Set([spec.squeeze, Math.max(0, spec.squeeze - 2), 1, 0])) {
-    for (const open of [spec.open, spec.open + 0.05]) {
+  for (const squeeze of new Set([spec.squeeze, Math.max(0, spec.squeeze - 2), 1, 0, ...(i === 0 ? [2, 3] : [])])) {
+    for (const open of [spec.open, spec.open + 0.05, spec.open - 0.04]) {
       for (const batches of new Set([spec.batches, Math.max(spec.cats, spec.batches - 1), i === 0 ? 6 : spec.batches + 1])) {
         const v = { squeeze, open: +open.toFixed(2), batches, traps: squeeze < 2 ? Math.min(spec.traps, 3) : spec.traps };
         variants.push(v);

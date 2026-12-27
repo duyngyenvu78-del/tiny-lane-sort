@@ -7,6 +7,7 @@ import { drawLock, drawRibbon, keySprite, wrapSprite } from './gadgets';
 import { layoutFor, type Layout } from '../game/roomLayout';
 import { FOOT, spread } from '../game/scatter';
 import { drawIsoRoom, drawStash } from './isoRoom';
+import { assetRevision } from './spriteLoader';
 import { drawMotes, drawRoomMood, ROOM_RECT, roomFor, type RoomDef } from './roomThemes';
 import { drawShapes, flatSprite, INK, opaqueAt, roomSprite, sprite } from './spriteAtlas';
 
@@ -41,8 +42,6 @@ export class Scene {
   private layout: Layout;
   /** độ giãn ngang của phòng theo khung */
   private sx = 1;
-  /** hướng nắng: -1 cửa sổ bên trái, 1 bên phải */
-  private light: -1 | 1;
   /** toạ độ x gốc của món và vật chứa, trước khi giãn theo khung */
   private homeItems: number[];
   private homeBoxes: number[];
@@ -70,7 +69,6 @@ export class Scene {
     this.cleanShown = cleanliness(state);
     this.room = roomFor(state.level);
     this.layout = layoutFor(state.level.index, state.level.seed);
-    this.light = this.layout.window === 'left' ? -1 : 1;
     this.homeItems = state.level.items.map((it) => it.x);
     this.homeBoxes = state.level.containers.map((c) => c.x);
     this.ro = new ResizeObserver(() => this.resize());
@@ -324,7 +322,7 @@ export class Scene {
         const v = (dy * cos - dx * sin) / size + 0.5;
         // chìa khóa và gói giấy có hình riêng: tính theo ô vuông
         if (it.keyFor || isWrapped(this.state, it.uid)) return Math.abs(u - 0.5) < 0.4 && Math.abs(v - 0.5) < 0.4;
-        return opaqueAt(it.itemId, this.light, u, v);
+        return opaqueAt(it.itemId, u, v);
       })
       .sort((a, b) => b.layer - a.layer || b.y - a.y);
     if (seen.length) return { type: 'item', uid: seen[0].uid };
@@ -344,7 +342,7 @@ export class Scene {
 
   /** nền phòng vẽ một lần theo (phòng, cỡ khung, dpr), mỗi frame chỉ blit */
   private background(): HTMLCanvasElement {
-    const key = `${this.room.id}:${this.layout.window}:${this.W}x${this.H}@${this.dpr}`;
+    const key = `${this.room.id}:${this.layout.window}:${this.W}x${this.H}@${this.dpr}:${assetRevision()}`;
     if (key !== this.bgKey || !this.roomBgCanvas) {
       const cv = this.roomBgCanvas ?? document.createElement('canvas');
       cv.width = this.canvas.width;
@@ -470,19 +468,23 @@ export class Scene {
         const size = it.size * DRAW_SCALE * grow * (lifted ? 1.14 : 1);
         const covered = this.covered.has(it.uid);
         const special = it.keyFor ? keySprite() : isWrapped(s, it.uid) ? wrapSprite() : null;
-        const img = special ?? roomSprite(it.itemId, this.light, covered);
+        const img = special ?? roomSprite(it.itemId, covered);
         const x = it.x + dx;
         const y = it.y - (lifted ? 5 : 0);
-        // bóng tiếp xúc ngay dưới đáy, đổ ra xa cửa sổ
-        g.fillStyle = 'rgba(62,32,28,0.2)';
+        // bóng tiếp xúc: quầng rộng nhạt và lõi đậm ngay dưới đáy, ngả về dưới-phải (nắng trên-trái)
+        g.fillStyle = 'rgba(66,32,30,0.12)';
         g.beginPath();
-        g.ellipse(x - this.light * 3, it.y + size * FOOT, size * 0.34, size * 0.12, 0, 0, Math.PI * 2);
+        g.ellipse(x + 3, it.y + size * FOOT + 1, size * 0.4, size * 0.16, 0, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = 'rgba(66,32,30,0.2)';
+        g.beginPath();
+        g.ellipse(x + 1.5, it.y + size * FOOT, size * 0.27, size * 0.09, 0, 0, Math.PI * 2);
         g.fill();
         // món nằm trên còn đổ bóng theo hình xuống món dưới
         if (!special && layer > 0) {
           g.save();
-          g.globalAlpha = 0.18;
-          g.translate(x - this.light * (2 + layer), it.y + 3 + layer * 1.2);
+          g.globalAlpha = 0.17;
+          g.translate(x + 2 + layer, it.y + 3 + layer * 1.2);
           g.rotate(it.rot);
           g.drawImage(flatSprite(it.itemId, '#3a1f22'), -size / 2, -size / 2, size, size);
           g.restore();
@@ -558,7 +560,7 @@ export class Scene {
       g.stroke();
       g.save();
       g.translate(it.x + bob * 0.5, it.y + bob);
-      drawShapes(g, [['#f6d3a8', 'M0 2q6-6 10 2l8 16q6-6 10 1q8-3 10 5q8-1 8 8l-3 18q-4 12-18 12H14Q4 60 -4 44l-6-12q2-9 12-2l4 6L-1 8q-2-3 1-6Z']], false);
+      drawShapes(g, [['#f6d3a8', 'M0 2q6-6 10 2l8 16q6-6 10 1q8-3 10 5q8-1 8 8l-3 18q-4 12-18 12H14Q4 60 -4 44l-6-12q2-9 12-2l4 6L-1 8q-2-3 1-6Z']]);
       g.restore();
     }
     if (this.loupe) this.drawLoupe(this.loupe.x, this.loupe.y);
@@ -573,7 +575,7 @@ export class Scene {
       const left = -this.ox / this.scale;
       const top = -this.oy / this.scale;
       const x = i ? this.W / this.scale + left - 18 : left + 18;
-      const y = i ? this.H / this.scale + top - 130 : top + 30;
+      const y = i ? this.H / this.scale + top - 130 : top + 42;
       const spot = { x, y };
       if (s.completed.length > i) this.lit[i] ??= now;
       const glow = this.lit[i] === undefined ? 0 : Math.min(1, (now - this.lit[i]) / 700);

@@ -1,15 +1,28 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#f2b949"/>
-  <circle cx="392" cy="112" r="52" fill="#fff8ea"/>
-  <g stroke="#593822" stroke-width="14" stroke-linejoin="round" stroke-linecap="round">
-    <path d="M96 420V232L256 108L416 232V420Z" fill="#fbf4e4"/>
-    <path d="M70 246L256 96L442 246" fill="none" stroke-width="30" stroke="#6e472b"/>
-    <path d="M118 250H394V300Q360 336 325 300Q291 336 256 300Q221 336 187 300Q152 336 118 300Z" fill="#d9734a"/>
-    <path d="M210 420V350Q210 322 256 322Q302 322 302 350V420Z" fill="#a86f43"/>
-    <rect x="128" y="340" width="56" height="50" rx="8" fill="#86b6c9"/>
-    <rect x="328" y="340" width="56" height="50" rx="8" fill="#86b6c9"/>
-    <path d="M64 420H448" fill="none"/>
-    <circle cx="256" cy="196" r="30" fill="#6f9c74"/>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe59a"/><stop offset="1" stop-color="#ffbc4a"/></linearGradient>
+    <radialGradient id="fur" cx=".36" cy=".3" r=".8"><stop offset="0" stop-color="#fffaf0"/><stop offset=".6" stop-color="#ffdfb0"/><stop offset="1" stop-color="#eda866"/></radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <!-- mặt mèo chủ tiệm -->
+  <g fill="url(#fur)" stroke="#b9743f" stroke-width="8" stroke-linejoin="round">
+    <path d="M132 290L126 180Q128 160 146 168L222 214Z"/>
+    <path d="M380 290L386 180Q384 160 366 168L290 214Z"/>
+    <ellipse cx="256" cy="322" rx="146" ry="124"/>
   </g>
-  <circle cx="284" cy="374" r="8" fill="#f2b949"/>
+  <g fill="none" stroke="#5b3523" stroke-width="14" stroke-linecap="round">
+    <path d="M180 312q22-28 44 0M288 312q22-28 44 0"/>
+  </g>
+  <path d="M208 362Q256 428 304 362Z" fill="#8f3f3a" stroke="#5b3523" stroke-width="9" stroke-linejoin="round"/>
+  <path d="M232 392q24-18 48 0q-24 22-48 0Z" fill="#ff8f94"/>
+  <ellipse cx="256" cy="345" rx="14" ry="10" fill="#e9707a"/>
+  <g fill="#ff9d8f" opacity=".75"><ellipse cx="160" cy="358" rx="26" ry="16"/><ellipse cx="352" cy="358" rx="26" ry="16"/></g>
+  <g stroke="#b9743f" stroke-width="7" stroke-linecap="round"><path d="M128 340l-42-8M130 372l-40 8M384 340l42-8M382 372l40 8"/></g>
+  <!-- mái hiên tiệm sọc -->
+  <path d="M72 74H440Q456 74 460 88L478 164H34L52 88Q56 74 72 74Z" fill="#fff6e6"/>
+  <path d="M108 74H180L172 164H82ZM252 74H324L338 164H246ZM396 74H440Q456 74 460 88L478 164H420Z" fill="#f4875f"/>
+  <path d="M34 164H108.0q0 46-37 46t-37-46Z" fill="#f4875f"/>
+  <path d="M108 164H182q0 46-37 46t-37-46ZM256 164H330q0 46-37 46t-37-46ZM404 164H478q0 46-37 46t-37-46Z" fill="#fff6e6"/>
+  <path d="M182 164H256q0 46-37 46t-37-46ZM330 164H404q0 46-37 46t-37-46Z" fill="#f4875f"/>
+  <rect x="50" y="60" width="412" height="26" rx="13" fill="#c9824a"/>
 </svg>

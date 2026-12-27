@@ -53,8 +53,10 @@ try {
     // mỗi món đáy cụm phải tì lên một mặt phẳng của phòng
     const surfaces = m.layoutFor(c.index, level.seed).surfaces;
     const off = floor.filter((i) => i.layer === 0 && !surfaces.some((s) => m.rests(i, s))).length;
-    totals.stacked += stacked; totals.buried += buried; totals.stray += stray; totals.off += off;
-    const ok = !stacked && !buried && !stray && !off && smart.win && m.countsDivisible(level) && blind.stuck === 0 && blind.winRate >= lo && blind.winRate <= hi;
+    // món tầng trên phải gối lên một món dưới hoặc tự đứng được trên mặt phẳng (không lơ lửng trên tường)
+    const loose = floor.filter((i) => i.layer > 0 && !floor.some((o) => o.layer < i.layer && m.overlap(i, o) > 0) && !surfaces.some((s) => m.rests(i, s))).length;
+    totals.stacked += stacked; totals.buried += buried; totals.stray += stray; totals.off += off + loose;
+    const ok = !stacked && !buried && !stray && !off && !loose && smart.win && m.countsDivisible(level) && blind.stuck === 0 && blind.winRate >= lo && blind.winRate <= hi;
     if (!ok) failed++;
     const cell = (v, n) => String(v).padStart(n);
     console.log(

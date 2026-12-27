@@ -38,10 +38,10 @@ export const wrapSprite = () =>
     g.beginPath();
     g.arc(50, 58, 17, 0, Math.PI * 2);
     g.fill();
-    g.strokeStyle = INK;
-    g.lineWidth = 3;
+    g.strokeStyle = '#a9713f';
+    g.lineWidth = 2;
     g.stroke();
-    g.fillStyle = INK;
+    g.fillStyle = '#7a4a2a';
     g.font = "800 27px 'Baloo 2', system-ui, sans-serif";
     g.textAlign = 'center';
     g.textBaseline = 'middle';

@@ -92,6 +92,21 @@ function star(g: CanvasRenderingContext2D, x: number, y: number, r: number, colo
   g.fill();
 }
 
+/** mái hiên sọc pastel: phiếu đơn của mascot và mép trên quầy tiệm */
+function canopy(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, color: string) {
+  const n = Math.round(w / 24);
+  const step = w / n;
+  for (let i = 0; i < n; i++) {
+    g.fillStyle = i % 2 ? '#fff6e6' : color;
+    g.beginPath();
+    g.moveTo(x + i * step, y);
+    g.lineTo(x + (i + 1) * step, y);
+    g.lineTo(x + (i + 1) * step, y + h);
+    g.quadraticCurveTo(x + (i + 0.5) * step, y + h + step * 0.55, x + i * step, y + h);
+    g.fill();
+  }
+}
+
 /** pháo giấy: age tính theo giây */
 function burst(g: CanvasRenderingContext2D, x: number, y: number, age: number) {
   if (age < 0 || age > 1.2) return;
@@ -299,7 +314,7 @@ export function DrawerArt({ active }: { active: boolean }) {
     const count = 4 + flights.filter((f) => f.f >= 1).length;
     const full = count === 6;
 
-    // góc phòng ngủ thu nhỏ: cùng cách dựng với sân chơi thật
+    // góc quầy tiệm thu nhỏ: cùng cách dựng với sân chơi thật
     g.save();
     drawRoomCard(g, ROOMS[2], layoutFor(2, 0), vw, vh, { x: 70, y: -10, w: 220, h: 250 }, false);
     g.restore();
@@ -307,6 +322,7 @@ export function DrawerArt({ active }: { active: boolean }) {
     // khay mascot
     const bump = flights.some((f) => f.f > 0.96 && f.f < 1) ? 4 : 0;
     box(g, cx - 108, tray - bump, 216, 100, full ? '#d4f7c9' : '#fffaf0', 22);
+    canopy(g, cx - 92, tray - bump + 2, 184, 9, '#f5a67e');
     const jump = full ? Math.abs(Math.sin(time / 130)) * 16 : 0;
     drawMascot(g, 'bear', full ? 'cheer' : 'happy', cx - 52, tray + 48 - jump, 96, time);
     g.drawImage(sprite('bakery-0'), cx + 14, tray + 16, 68, 68);
@@ -454,7 +470,7 @@ function plant(g: CanvasRenderingContext2D, x: number, y: number, k: number, pot
     ['#8ede4e', 'M0 8Q-22-24 0-52Q22-24 0 8Z'],
     [pot, 'M-20 4H20L14 34Q0 40-14 34Z'],
     ['#fff0c4', 'M-23-1H23V10H-23Z'],
-  ], false);
+  ]);
   g.restore();
 }
 
@@ -477,8 +493,9 @@ export function ShineArt({ active }: { active: boolean }) {
     const bloom = 0.45 + clean * 0.55;
     g.drawImage(sprite('plants-2'), 52 - 48 * bloom, 222 - 90 * bloom, 96 * bloom, 96 * bloom);
     drawMascot(g, 'duck', clean > 0.8 ? 'cheer' : 'idle', 306, 180, 88, time);
-    drawMotes(g, 'grocery', time, 14);
+    drawMotes(g, '255,232,150', time, 14);
     g.restore();
+    canopy(g, 0, 0, vw, 18, '#f5a67e');
   };
   return <Art active={active} still={5200 * 0.7} draw={draw} />;
 }

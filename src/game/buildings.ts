@@ -48,7 +48,7 @@ export const DIFFICULTY = [1, 1, 2, 2, 2, 2, 3, 3, 3];
 /** dải tỉ lệ thắng mong muốn của BlindBot (bấm bừa) cho 9 màn; màn vô hạn giữ ≤ 10% */
 export const BANDS: [number, number][] = [
   [0.75, 0.85], [0.5, 0.65], [0.3, 0.45],
-  [0.18, 0.3], [0.14, 0.25], [0.1, 0.2],
+  [0.1, 0.3], [0.1, 0.3], [0.1, 0.3],
   [0.02, 0.1], [0, 0.1], [0, 0.08],
 ];
 
@@ -56,25 +56,25 @@ export const BUILDINGS: { id: number; floors: FloorSpec[] }[] = [
   {
     id: 0,
     floors: [
-      { theme: 'bakery', cats: 4, batches: 6, boxes: [['drawer', null]], hidden: 2, maxHeight: 3, pile: 3, open: 0.7, traps: 2, squeeze: 1, wrapped: 0, pairs: 0, dim: 0, peak: 5, seed: 101, attempt: 4 },
-      { theme: 'grocery', cats: 4, batches: 6, boxes: [['drawer', null]], hidden: 3, maxHeight: 3, pile: 4, open: 0.52, traps: 3, squeeze: 1, wrapped: 0, pairs: 0, dim: 0, peak: 5, seed: 202, attempt: 12 },
-      { theme: 'attic', cats: 5, batches: 5, boxes: [['drawer', 'key'], ['box', null]], hidden: 3, maxHeight: 3, pile: 4, open: 0.53, traps: 3, squeeze: 2, wrapped: 0, pairs: 0, dim: 0, peak: 5, seed: 303, attempt: 390 },
+      { theme: 'bakery', cats: 4, batches: 6, boxes: [['drawer', null]], hidden: 2, maxHeight: 3, pile: 3, open: 0.66, traps: 2, squeeze: 0, wrapped: 0, pairs: 0, dim: 0, peak: 5, seed: 101, attempt: 802 },
+      { theme: 'grocery', cats: 4, batches: 6, boxes: [['drawer', null]], hidden: 3, maxHeight: 3, pile: 4, open: 0.46, traps: 3, squeeze: 1, wrapped: 0, pairs: 0, dim: 0, peak: 5, seed: 202, attempt: 312 },
+      { theme: 'attic', cats: 5, batches: 5, boxes: [['drawer', 'key'], ['box', null]], hidden: 3, maxHeight: 3, pile: 4, open: 0.6, traps: 3, squeeze: 1, wrapped: 0, pairs: 0, dim: 0, peak: 5, seed: 303, attempt: 2732 },
     ],
   },
   {
     id: 1,
     floors: [
-      { theme: 'drinkbar', cats: 5, batches: 5, boxes: [['curtain', null], ['drawer', null]], hidden: 3, maxHeight: 4, pile: 4, open: 0.42, traps: 4, squeeze: 3, wrapped: 2, pairs: 0, dim: 0, peak: 6, seed: 404, attempt: 309 },
-      { theme: 'snacks', cats: 5, batches: 5, boxes: [['drawer', null], ['box', 'cat']], hidden: 3, maxHeight: 4, pile: 4, open: 0.39, traps: 4, squeeze: 4, wrapped: 2, pairs: 0, dim: 2, peak: 6, seed: 505, attempt: 1228 },
-      { theme: 'rooftop', cats: 6, batches: 6, boxes: [['box', 'cat'], ['drawer', 'key'], ['curtain', null]], hidden: 3, maxHeight: 4, pile: 4, open: 0.37, traps: 3, squeeze: 1, wrapped: 4, pairs: 0, dim: 0, peak: 6, seed: 606, attempt: 424 },
+      { theme: 'drinkbar', cats: 5, batches: 5, boxes: [['curtain', null], ['drawer', null]], hidden: 3, maxHeight: 4, pile: 4, open: 0.32, traps: 4, squeeze: 3, wrapped: 2, pairs: 0, dim: 0, peak: 6, seed: 404, attempt: 1059 },
+      { theme: 'snacks', cats: 5, batches: 5, boxes: [['drawer', null], ['box', 'cat']], hidden: 3, maxHeight: 4, pile: 4, open: 0.35, traps: 4, squeeze: 2, wrapped: 2, pairs: 0, dim: 2, peak: 6, seed: 505, attempt: 1230 },
+      { theme: 'rooftop', cats: 5, batches: 5, boxes: [['box', 'cat'], ['drawer', 'key'], ['curtain', null]], hidden: 3, maxHeight: 4, pile: 4, open: 0.34, traps: 3, squeeze: 1, wrapped: 4, pairs: 0, dim: 0, peak: 6, seed: 606, attempt: 2509 },
     ],
   },
   {
     id: 2,
     floors: [
-      { theme: 'beach', cats: 6, batches: 6, boxes: [['box', null], ['curtain', 'cat'], ['drawer', 'key']], hidden: 3, maxHeight: 4, pile: 4, open: 0.27, traps: 5, squeeze: 5, wrapped: 4, pairs: 2, dim: 0, peak: 6, seed: 707, attempt: 409 },
-      { theme: 'workshop', cats: 8, batches: 8, boxes: [['drawer', 'cat'], ['drawer', 'key'], ['box', 'cat'], ['curtain', null]], hidden: 3, maxHeight: 4, pile: 4, open: 0.24, traps: 5, squeeze: 5, wrapped: 5, pairs: 3, dim: 0, peak: 6, seed: 808, attempt: 48 },
-      { theme: 'keepsake', cats: 9, batches: 9, boxes: [['drawer', 'key'], ['curtain', 'cat'], ['box', 'cat'], ['drawer', null]], hidden: 3, maxHeight: 4, pile: 4, open: 0.22, traps: 5, squeeze: 3, wrapped: 6, pairs: 4, dim: 0, peak: 6, seed: 909, attempt: 52 },
+      { theme: 'beach', cats: 5, batches: 5, boxes: [['box', null], ['curtain', 'cat'], ['drawer', 'key']], hidden: 3, maxHeight: 4, pile: 4, open: 0.32, traps: 5, squeeze: 5, wrapped: 4, pairs: 2, dim: 0, peak: 6, seed: 707, attempt: 1300 },
+      { theme: 'workshop', cats: 8, batches: 8, boxes: [['drawer', 'cat'], ['drawer', 'key'], ['box', 'cat'], ['curtain', null]], hidden: 3, maxHeight: 4, pile: 4, open: 0.26, traps: 5, squeeze: 5, wrapped: 5, pairs: 3, dim: 0, peak: 6, seed: 808, attempt: 96 },
+      { theme: 'keepsake', cats: 9, batches: 9, boxes: [['drawer', 'key'], ['curtain', 'cat'], ['box', 'cat'], ['drawer', null]], hidden: 3, maxHeight: 4, pile: 4, open: 0.25, traps: 3, squeeze: 1, wrapped: 6, pairs: 4, dim: 0, peak: 6, seed: 909, attempt: 112 },
     ],
   },
 ];

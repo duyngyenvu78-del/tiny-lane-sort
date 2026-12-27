@@ -10,8 +10,9 @@ export type Pt = [number, number];
 /** chiếu (u, v, z) ra toạ độ thế giới; `sx` giãn ngang cả phòng trên màn rộng */
 export const project = (u: number, v: number, z = 0, sx = 1): Pt => [CORNER.x + (u - v) * CA * sx, CORNER.y + (u + v) * SA - z];
 
-export type SideKind = 'chest' | 'counter' | 'shelf' | 'bookshelf' | 'bench';
-export type CenterKind = 'bed' | 'daybed' | 'roundTable' | 'lowTable' | 'desk';
+/** đồ quầy tiệm: tủ ngăn kéo, quầy, tủ kính, kệ, bàn dài, quầy bậc */
+export type SideKind = 'chest' | 'counter' | 'case' | 'shelf' | 'bookshelf' | 'bench' | 'steps';
+export type CenterKind = 'roundTable' | 'lowTable' | 'desk' | 'cloth' | 'wheel';
 
 export interface Piece {
   kind: SideKind | CenterKind;
@@ -56,6 +57,16 @@ const center = (kind: CenterKind, su: number, sv: number, h: number): Piece => (
 });
 
 export const isRound = (p: Piece) => p.kind === 'roundTable';
+
+/** bậc trên của quầy bậc lùi vào chừng này so với mặt tiền */
+export const STEP = 14;
+
+/** phần mặt trên thật sự đặt được đồ (quầy bậc chỉ có bậc trên) */
+export const topOf = (p: Piece): Piece =>
+  p.kind !== 'steps' ? p : p.side === 'left' ? { ...p, u1: p.u1 - STEP } : { ...p, v1: p.v1 - STEP };
+
+/** chậu cây nép ở góc tường sau quầy: chỗ cấm đặt đồ */
+export const PLANT: Piece = { kind: 'lowTable', side: 'center', u0: 14, u1: 46, v0: 14, v1: 46, h: 44 };
 
 /** viền mặt (ở độ cao z) của một món nội thất */
 export function footprint(p: Piece, z: number, sx = 1): Pt[] {
@@ -105,50 +116,54 @@ const FLOOR_END = 486;
 function surfacesOf(pieces: Piece[]): Surface[] {
   const floor: Pt[] = [[12, wallBase(12) + 12], [180, CORNER.y + 12], [348, wallBase(348) + 12], [348, FLOOR_END], [12, FLOOR_END]];
   const tops = pieces.map((p, i): Surface => {
-    const poly = footprint(p, p.h);
+    const poly = footprint(topOf(p), p.h);
     const xs = poly.map((q) => q[0]);
     const ys = poly.map((q) => q[1]);
     const area = ((Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys))) / (isRound(p) ? 1.3 : 2);
     return { id: `${p.side}-${p.kind}-${i}`, poly, holes: [], quota: Math.max(1, Math.round(area / 4400)), tilt: 0.55 };
   });
-  return [...tops, { id: 'floor', poly: floor, holes: pieces.map((p) => hull([...footprint(p, 0), ...footprint(p, p.h)])), quota: 0, tilt: 1 }];
+  const holes = [...pieces, PLANT].map((p) => hull([...footprint(p, 0), ...footprint(p, p.h)]));
+  return [...tops, { id: 'floor', poly: floor, holes, quota: 0, tilt: 1 }];
 }
 
 type Plan = { window: 'left' | 'right'; pieces: Piece[] };
 
-/** 9 phòng thiết kế */
+/** quầy sát tường: từ mép góc (60) ra ngoài, sâu 60 để đủ đặt một cụm đồ */
+const L = (kind: SideKind, h: number, to = 170, depth = 60) => side('left', kind, 60, to, depth, h);
+const R = (kind: SideKind, h: number, to = 170, depth = 60) => side('right', kind, 60, to, depth, h);
+
+/** 9 quầy tiệm thiết kế */
 const PLANS: Plan[] = [
-  // tiệm bánh: quầy gỗ, kệ bánh thấp, bàn tròn
-  { window: 'right', pieces: [side('left', 'counter', 56, 152, 56, 42), side('right', 'shelf', 56, 150, 48, 30), center('roundTable', 134, 134, 34)] },
-  // trà & sách: tủ sách, tủ chén, bàn trà thấp
-  { window: 'right', pieces: [side('left', 'bookshelf', 56, 138, 46, 54), side('right', 'chest', 56, 148, 52, 38), center('lowTable', 138, 108, 22)] },
-  // phòng ngủ: tủ ngăn kéo, kệ sách, giường
-  { window: 'right', pieces: [side('left', 'chest', 56, 150, 56, 42), side('right', 'bookshelf', 56, 130, 44, 54), center('bed', 148, 112, 28)] },
-  // cà phê mưa: quầy pha chế, tủ kéo, bàn tròn
-  { window: 'left', pieces: [side('left', 'chest', 56, 148, 50, 36), side('right', 'counter', 56, 154, 56, 46), center('roundTable', 130, 130, 36)] },
-  // bếp đèn lồng: tủ bếp, kệ gia vị, bàn ăn
-  { window: 'right', pieces: [side('left', 'counter', 56, 162, 56, 42), side('right', 'shelf', 56, 136, 46, 46), center('desk', 126, 108, 34)] },
-  // studio gốm: kệ gỗ, tủ dụng cụ, bàn làm việc rộng
-  { window: 'left', pieces: [side('left', 'shelf', 56, 140, 48, 50), side('right', 'chest', 56, 156, 52, 38), center('desk', 160, 112, 34)] },
-  // phòng học ven biển: bàn học dài, tủ kéo, daybed
-  { window: 'right', pieces: [side('left', 'bench', 56, 168, 52, 38), side('right', 'chest', 56, 140, 52, 34), center('daybed', 160, 104, 26)] },
-  // tiệm vỏ ốc: rương cổ, kệ góc, bàn trưng bày thấp
-  { window: 'left', pieces: [side('left', 'chest', 56, 146, 54, 44), side('right', 'shelf', 56, 146, 48, 30), center('roundTable', 144, 144, 24)] },
-  // nhà kính: bàn làm vườn, tủ hạt giống, bục cây
-  { window: 'right', pieces: [side('left', 'bench', 56, 160, 52, 40), side('right', 'chest', 56, 140, 48, 46), center('roundTable', 140, 140, 28)] },
+  // Tiệm Bánh Sớm: quầy bánh, tủ kính nhỏ, bàn tròn
+  { window: 'right', pieces: [L('counter', 40), R('case', 30), center('roundTable', 146, 146, 32)] },
+  // Góc Trà & Sách: quầy pha trà, kệ trà, bàn trà thấp
+  { window: 'right', pieces: [L('counter', 42), R('bookshelf', 50, 166), center('lowTable', 150, 118, 22)] },
+  // Sạp Hoa & Gốm: quầy bậc ngoài hiên, kệ đất nung, bàn gói hoa
+  { window: 'right', pieces: [L('steps', 40, 170, 66), R('shelf', 34), center('desk', 150, 118, 30)] },
+  // Quán Cà Phê Mưa: tủ kéo cà phê, quầy pha chế, bàn tròn
+  { window: 'left', pieces: [L('chest', 36), R('counter', 44), center('roundTable', 142, 142, 34)] },
+  // Quầy Bếp & Đèn Lồng: tủ bếp, kệ gia vị, bàn phủ khăn
+  { window: 'right', pieces: [L('chest', 40), R('shelf', 44, 160), center('cloth', 140, 120, 32)] },
+  // Xưởng Gốm: kệ gốm, tủ dụng cụ, bàn làm gốm rộng
+  { window: 'left', pieces: [L('shelf', 46, 160), R('chest', 38), center('wheel', 162, 122, 32)] },
+  // Quầy Kem & Bưu Thiếp: tủ kem thấp, quầy gỗ tẩy trắng, bàn tròn thấp
+  { window: 'right', pieces: [L('case', 34), R('counter', 36), center('roundTable', 148, 148, 24)] },
+  // Sạp Vỏ Ốc: rương cổ, kệ góc, bàn trưng bày thấp
+  { window: 'left', pieces: [L('chest', 42), R('shelf', 30), center('lowTable', 154, 126, 22)] },
+  // Quầy Hạt Giống: bàn ươm cây, tủ hạt giống, bàn mây
+  { window: 'right', pieces: [L('bench', 40), R('chest', 42, 166), center('roundTable', 146, 146, 28)] },
 ];
 
-/** màn vô tận: seed kề nhau lệch 31 (≡ 1 mod 5) nên đồ giữa phòng luôn đổi */
+/** màn vô tận: seed kề nhau lệch 31 (≡ 1 mod 5) nên đồ giữa tiệm luôn đổi */
 function procedural(seed: number): Plan {
   const s = Math.abs(Math.floor(seed));
-  const sides: SideKind[] = ['chest', 'counter', 'shelf', 'bookshelf', 'bench'];
-  const kind = (['bed', 'roundTable', 'lowTable', 'desk', 'daybed'] as const)[s % 5];
-  const mid =
-    kind === 'bed' ? center(kind, 148, 112, 28) : kind === 'roundTable' ? center(kind, 136, 136, 32) : kind === 'lowTable' ? center(kind, 140, 108, 22) : kind === 'desk' ? center(kind, 148, 112, 34) : center(kind, 158, 104, 26);
-  const L = sides[(s >> 2) % 5];
-  const R = sides[((s >> 2) + 2 + (s % 3)) % 5];
-  const high = (k: SideKind) => (k === 'bookshelf' ? 54 : k === 'shelf' ? 34 : 42);
-  return { window: (s >> 1) % 2 ? 'left' : 'right', pieces: [side('left', L, 56, 148, 52, high(L)), side('right', R, 56, 148, 50, high(R)), mid] };
+  const sides: SideKind[] = ['chest', 'counter', 'case', 'shelf', 'bench'];
+  const kind = (['roundTable', 'lowTable', 'desk', 'cloth', 'wheel'] as const)[s % 5];
+  const mid = kind === 'roundTable' ? center(kind, 142, 142, 32) : kind === 'lowTable' ? center(kind, 150, 118, 22) : center(kind, 150, 118, 32);
+  const left = sides[(s >> 2) % 5];
+  const right = sides[((s >> 2) + 2 + (s % 3)) % 5];
+  const high = (k: SideKind) => (k === 'case' || k === 'shelf' ? 34 : 42);
+  return { window: (s >> 1) % 2 ? 'left' : 'right', pieces: [L(left, high(left)), R(right, high(right)), mid] };
 }
 
 const cache = new Map<string, Layout>();

@@ -118,7 +118,8 @@ export function scatter(count: number, heap: Heap, surfaces: Surface[], boxes: B
       if (q.layer === it.layer) return overlap(q, it) > 0.18 || overlap(it, q) > 0.18;
       const [low, high] = q.layer < it.layer ? [q, it] : [it, q];
       const o = overlap(low, high);
-      return o > 0.48 || (o > 0 && covered(low, all) > 0.6);
+      // cỡ hai món lệch nhau nên phải xét cả chiều ngược lại, kẻo thành cặp gần khít
+      return o > 0.48 || overlap(high, low) > 0.58 || (o > 0 && covered(low, all) > 0.6);
     });
     return bad ? null : it;
   };
@@ -151,8 +152,9 @@ export function scatter(count: number, heap: Heap, surfaces: Surface[], boxes: B
     return heapItems.length === n && deep >= Math.min(heap.layers - 1, n - 2) ? heapItems : null;
   };
 
-  // mỗi mặt tủ/quầy nhận một cụm, bàn hoặc giường giữa phòng (đứng cuối danh sách mặt) nhận hai
-  const tops = surfaces.slice(0, floor).flatMap((_, i) => (i === floor - 1 ? [i, i] : [i]));
+  // quầy trái, quầy phải, rồi bàn giữa (đứng cuối danh sách mặt) hai lượt; còn món thì quầy được thêm một cụm
+  const sides = Array.from({ length: Math.max(0, floor - 1) }, (_, i) => i);
+  const tops = floor ? [...sides, floor - 1, floor - 1, ...sides] : [];
   const heapOf = new Map<Spot, number>();
   const commit = (made: Spot[]) => {
     const id = out.length;
