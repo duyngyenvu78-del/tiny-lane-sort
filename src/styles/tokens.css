@@ -1,6 +1,12 @@
 /* Sunny Toybox Pop */
 :root {
-  --ink: #492818;
+  --ink: #46291a;
+  /* gốm 2.5D: viền tóc, thành khối, bóng tiếp đất */
+  --edge: rgba(140, 98, 58, 0.18);
+  --side: #d9bd94;
+  --gloss: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --lift: var(--gloss), 0 4px 0 var(--side), 0 8px 16px rgba(90, 52, 20, 0.18);
+  --lift-sm: var(--gloss), 0 3px 0 var(--side), 0 5px 10px rgba(90, 52, 20, 0.16);
   --paper: #fffaf0;
   --paper-2: #ffedc4;
   --mango: #ffc83d;
@@ -33,6 +39,6 @@
 }
 
 /* không khí ánh sáng theo tòa tiệm */
-[data-building='0'] { --sky-1: #7fe0ff; --sky-2: #ffd257; --ray: rgba(255, 255, 255, 0.28); --hud-1: #ffd768; --hud-2: #ffe9a8; }
-[data-building='1'] { --sky-1: #5b54c9; --sky-2: #2a2370; --ray: rgba(255, 190, 80, 0.16); --hud-1: #7b6dff; --hud-2: #b3a9ff; }
-[data-building='2'] { --sky-1: #6fe0ee; --sky-2: #2fbf98; --ray: rgba(255, 255, 255, 0.26); --hud-1: #63dcc0; --hud-2: #b8f3e0; }
+[data-building='0'] { --sky-1: #7fe0ff; --sky-2: #ffd257; --hud-1: #ffd768; --hud-2: #ffe9a8; }
+[data-building='1'] { --sky-1: #5b54c9; --sky-2: #2a2370; --hud-1: #7b6dff; --hud-2: #b3a9ff; }
+[data-building='2'] { --sky-1: #6fe0ee; --sky-2: #2fbf98; --hud-1: #63dcc0; --hud-2: #b8f3e0; }

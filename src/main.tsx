@@ -7,6 +7,7 @@ import { loadSprites } from './render/spriteLoader';
 import './styles/tokens.css';
 import './styles/base.css';
 import './styles/ui.css';
+import './styles/ceramic.css';
 
 watchLayout();
 initI18n();

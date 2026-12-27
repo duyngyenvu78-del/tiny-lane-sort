@@ -46,9 +46,6 @@ export function SplashScreen({ onDone }: { onDone(): void }) {
 
   return (
     <div className={`splash screen ${leaving ? 'leaving' : ''}`} onClick={() => setLeaving(true)}>
-      <div className="sunburst" />
-      <i className="cloud" style={{ left: '-6%', top: '12%' }} />
-      <i className="cloud" style={{ right: '-4%', top: '66%' }} />
       {['8% 30%', '86% 20%', '16% 70%', '80% 52%', '52% 9%'].map((p, i) => (
         <i key={p} className="star" style={{ left: p.split(' ')[0], top: p.split(' ')[1], animationDelay: `${-i * 0.4}s` }} />
       ))}

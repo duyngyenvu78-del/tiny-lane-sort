@@ -338,6 +338,23 @@ const zhTW: TranslationSchema = {
   'item.wing-2': '雙蝶',
   'item.wing-3': '蝶群',
   'item.wing-4': '蝶王',
+  'cell.crate': '木箱',
+  'cell.glass': '玻璃罩',
+  'cell.conv': '加工機',
+  'order.hot': '熱門訂單',
+  'stars.title': '效率星級',
+  'stars.par': '已用⚡{used} / 3★目標{par}',
+  'receipt.starBonus': '星級獎勵',
+  'sel.crate': '在旁邊合成打開 · 還需{n}次',
+  'sel.glass': '旁邊合成或放入相同物品 · {n}層',
+  'sel.scrap': '灑出的麵粉：點擊清理',
+  'conv.need': '等待中：拖入{name}',
+  'conv.ready': '出爐啦：還可點擊{n}次',
+  'conv.spent': '本班次次數已用完',
+  'toast.fed': '已投料！點擊領取特製品',
+  'toast.hot': '🔥熱門訂單：小費與連擊加成',
+  'toast.heat': '♨️過熱：稀有更多，小心麵粉飛濺',
+  'toast.scrap': '麵粉灑了！點擊清理',
 };
 
 export default zhTW;

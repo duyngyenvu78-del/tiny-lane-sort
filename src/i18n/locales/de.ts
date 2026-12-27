@@ -338,6 +338,23 @@ const de: TranslationSchema = {
   'item.wing-2': 'Falterpaar',
   'item.wing-3': 'Falterschwarm',
   'item.wing-4': 'Königsfalter',
+  'cell.crate': 'Holzkiste',
+  'cell.glass': 'Glasglocke',
+  'cell.conv': 'Verarbeiter',
+  'order.hot': 'Eilauftrag',
+  'stars.title': 'Effizienzsterne',
+  'stars.par': '⚡ verbraucht {used} / 3★-Ziel {par}',
+  'receipt.starBonus': 'Sternebonus',
+  'sel.crate': 'Daneben verbinden zum Öffnen · noch {n}',
+  'sel.glass': 'Daneben verbinden oder Gleiches ablegen · {n}',
+  'sel.scrap': 'Mehlrest: tippen zum Wegräumen',
+  'conv.need': 'Wartet: {name} hineinziehen',
+  'conv.ready': 'Ladung fertig: noch {n}× tippen',
+  'conv.spent': 'Keine Ladungen mehr in dieser Schicht',
+  'toast.fed': 'Befüllt! Für Extraware antippen',
+  'toast.hot': '🔥 Eilauftrag zuerst: mehr Trinkgeld und Feuer',
+  'toast.heat': '♨️ Überhitzt: mehr Seltenes, aber Mehl kann spritzen',
+  'toast.scrap': 'Mehl verschüttet! Antippen',
 };
 
 export default de;

@@ -29,6 +29,8 @@ export interface GenCell {
   g: GenId;
   uses: number;
   until: number;
+  /** mốc các cú chạm gần đây, cho Lò Quá Nhiệt */
+  taps?: number[];
 }
 /** ô bọc giấy kraft, lộ bóng mờ món `id` bên dưới */
 export interface WrapCell {
@@ -41,7 +43,30 @@ export interface BubbleCell {
   id: ItemKey;
   left: number;
 }
-export type Cell = ItemCell | GenCell | WrapCell | BubbleCell | null;
+/** thùng gỗ đóng nắp: ghép ở ô liền kề `hp` lần thì bung */
+export interface CrateCell {
+  t: 'crate';
+  id: ItemKey;
+  hp: number;
+}
+/** chụp kính 2 lớp: ghép sát cạnh làm nứt rồi vỡ; thả món trùng vào là phá ngay */
+export interface GlassCell {
+  t: 'glass';
+  id: ItemKey;
+  hp: number;
+}
+/** Máy Chế Biến của tiệm `home`: nạp một món cấp 3 được một mẻ `left` lượt nhả, mỗi ca `batches` mẻ */
+export interface ConvCell {
+  t: 'conv';
+  home: number;
+  left: number;
+  batches: number;
+}
+/** bột thừa văng ra khi lò quá nhiệt: chạm hoặc ghép sát cạnh để dọn */
+export interface ScrapCell {
+  t: 'scrap';
+}
+export type Cell = ItemCell | GenCell | WrapCell | BubbleCell | CrateCell | GlassCell | ConvCell | ScrapCell | null;
 
 /** hệ số năng lượng mỗi lần chạm Máy Sinh Đồ */
 export type Boost = 1 | 2 | 4;
@@ -113,6 +138,12 @@ export interface ShopState {
   feverUps?: number;
   /** Phố Đêm: đêm thứ mấy (quyết định Máy Sinh Đồ và đơn) */
   night?: number;
+  /** năng lượng đã dùng trong ca (chấm Sao Hiệu Suất) */
+  spent?: number;
+  /** số thứ tự của Đơn Nóng */
+  hot?: number;
+  /** phiên bản bố cục bàn */
+  v?: number;
 }
 
 export interface Energy {

@@ -338,6 +338,23 @@ const es: TranslationSchema = {
   'item.wing-2': 'Par de mariposas',
   'item.wing-3': 'Bandada de mariposas',
   'item.wing-4': 'Mariposa reina',
+  'cell.crate': 'Caja de madera',
+  'cell.glass': 'Campana de cristal',
+  'cell.conv': 'Procesadora',
+  'order.hot': 'Pedido urgente',
+  'stars.title': 'Estrellas de eficiencia',
+  'stars.par': '⚡ usados {used} / meta 3★ {par}',
+  'receipt.starBonus': 'Bono de estrellas',
+  'sel.crate': 'Fusiona al lado para abrir · faltan {n}',
+  'sel.glass': 'Fusiona al lado o suelta uno igual · {n}',
+  'sel.scrap': 'Harina sobrante: toca para limpiar',
+  'conv.need': 'Esperando: arrastra {name}',
+  'conv.ready': 'Hornada lista: toca {n} veces',
+  'conv.spent': 'Sin hornadas en este turno',
+  'toast.fed': '¡Cargada! Tócala para la hornada',
+  'toast.hot': '🔥 Pedido urgente: más propina y racha',
+  'toast.heat': '♨️ Sobrecalentado: más rarezas, pero salpica',
+  'toast.scrap': '¡Harina derramada! Toca para limpiar',
 };
 
 export default es;

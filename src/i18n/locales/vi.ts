@@ -336,6 +336,23 @@ const vi = {
   'item.wing-2': 'Đôi bướm',
   'item.wing-3': 'Đàn bướm',
   'item.wing-4': 'Bướm chúa',
+  'cell.crate': 'Thùng gỗ',
+  'cell.glass': 'Chụp kính',
+  'cell.conv': 'Máy chế biến',
+  'order.hot': 'Đơn nóng',
+  'stars.title': 'Sao hiệu suất',
+  'stars.par': '⚡ đã dùng {used} / mục tiêu 3★ {par}',
+  'receipt.starBonus': 'Thưởng sao',
+  'sel.crate': 'Ghép ở ô kề bên để bung · còn {n}',
+  'sel.glass': 'Ghép kề bên, hoặc thả món trùng vào · {n} lớp',
+  'sel.scrap': 'Bột thừa: chạm để dọn',
+  'conv.need': 'Đang chờ: kéo {name} vào',
+  'conv.ready': 'Mẻ đang nóng: chạm lấy {n} lượt',
+  'conv.spent': 'Hết mẻ trong ca này',
+  'toast.fed': 'Đã nạp! Chạm máy lấy mẻ đặc biệt',
+  'toast.hot': '🔥 Chốt đúng Đơn Nóng: thêm bo, thêm lửa',
+  'toast.heat': '♨️ Lò quá nhiệt: đồ hiếm nhiều hơn, coi chừng văng bột',
+  'toast.scrap': 'Văng bột thừa! Chạm để dọn',
 };
 
 export type TranslationSchema = typeof vi;

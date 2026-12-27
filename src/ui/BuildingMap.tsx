@@ -112,7 +112,7 @@ export function BuildingMap({ save, onBack, onPick, onShop }: Props) {
                       </span>
                     )}
                   </span>
-                  <span className="floor-stars">{!open ? <IconLock /> : cleared ? '✨' : <IconCoin />}</span>
+                  <span className="floor-stars">{!open ? <IconLock /> : save.stars[`shop${shop.id}`] ? <b>{'★'.repeat(save.stars[`shop${shop.id}`])}</b> : cleared ? '✨' : <IconCoin />}</span>
                 </span>
               </button>
             );

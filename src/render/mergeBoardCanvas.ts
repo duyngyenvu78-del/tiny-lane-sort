@@ -1,12 +1,12 @@
-// Bàn lưới 7×8 nhìn thẳng từ trên: thẻ nổi bo tròn kiểu đồ chơi, kéo-thả và chạm-chạm.
+// Khay 7×8 kiểu 2.5D: nền khay và từng loại ô được dựng sẵn vào canvas phụ, mỗi khung hình chỉ ghép lại.
 // Chỉ vẽ và nhận cử chỉ; mọi luật nằm ở game/mergeEngine.
-import { parseItem } from '../game/mergeChains';
-import { canMerge } from '../game/mergeEngine';
-import { RULES } from '../game/mergeChains';
-import { COLS, ROWS, type BubbleCell, type Cell, type ShopState } from '../game/mergeTypes';
+import { parseItem, RULES, SHOPS } from '../game/mergeChains';
+import { accepts, convNeed, genHeat } from '../game/mergeEngine';
+import { COLS, ROWS, type BubbleCell, type Cell, type ConvCell, type GenCell, type ItemKey, type ShopState } from '../game/mergeTypes';
 import type { BoardSkin } from '../game/types';
 import { dprCap, lowPower } from './device';
 import { itemIcon } from './itemArt';
+import { assetRevision } from './spriteLoader';
 
 export interface BoardView {
   state: ShopState;
@@ -22,12 +22,13 @@ export interface BoardView {
   targets: number[];
 }
 
-/** nền bàn và hai màu ô theo tòa: phố nắng, đêm đèn lồng, biển & nhà kính */
+/** khung khay, mặt khay và hai sắc ô theo tòa: phố nắng, đêm đèn lồng, biển & nhà kính */
 const ZONES = [
-  { table: '#f3dfc0', cell: '255,252,242', tint: 'rgba(255,190,90,0)' },
-  { table: '#e7bd86', cell: '255,244,214', tint: 'rgba(255,150,40,0.20)' },
-  { table: '#bfe3df', cell: '244,253,252', tint: 'rgba(80,200,200,0.22)' },
+  { frame: ['#e9bd7c', '#c58f4f', '#9c6a34'], face: '#f1d9ac', tint: 'rgba(255,190,90,0)' },
+  { frame: ['#d99a68', '#ad6c42', '#7f4a2b'], face: '#ebc591', tint: 'rgba(255,150,40,0.20)' },
+  { frame: ['#8fd0c6', '#56a69e', '#35766f'], face: '#cdeae4', tint: 'rgba(80,200,200,0.22)' },
 ];
+const SKINS = { terrazzo: { frame: ['#efe6d8', '#cdbfa9', '#9d8d75'], face: '#e9dfd0' }, marble: { frame: ['#f4f5f9', '#c9ccd9', '#989cae'], face: '#dfe2ea' } };
 
 export interface BoardEvents {
   onTap(cell: number): void;
@@ -37,15 +38,16 @@ export interface BoardEvents {
   onDragStart(from: number): void;
 }
 
-/** nền thẻ và viền theo cấp: kem, mint, trời, tím, cam đào, vàng kim */
+/** mặt đế và thành đế theo cấp: kem ngà, xanh ngọc, xanh trời, oải hương, san hô đào, hổ phách ánh kim */
 export const TIERS: [string, string][] = [
-  ['#fff4d9', '#e6cfa0'],
-  ['#cdf3dd', '#62c99a'],
-  ['#cbe8ff', '#58aee8'],
-  ['#e6d8ff', '#a586ee'],
-  ['#ffd9bd', '#ff9460'],
-  ['#ffe58a', '#e3a500'],
+  ['#fff1d2', '#d5b57c'],
+  ['#d3f3e1', '#6fbd98'],
+  ['#d2ebff', '#6faedf'],
+  ['#e8ddff', '#9d88da'],
+  ['#ffdac4', '#e28d66'],
+  ['#ffe08a', '#c98d12'],
 ];
+const FONT = "'Baloo 2', Nunito, system-ui, sans-serif";
 
 const HIT_STOP = 40;
 
@@ -88,6 +90,307 @@ const round = (g: CanvasRenderingContext2D, x: number, y: number, w: number, h: 
 
 const back = (t: number) => 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2;
 
+type G = CanvasRenderingContext2D;
+
+/** khối đùn: thành đế tối ở dưới, mặt sáng từ trên-trái, mép trên có viền sáng */
+function block(g: G, x: number, y: number, w: number, h: number, r: number, depth: number, face: string, side: string, shadow = true) {
+  g.save();
+  if (shadow) {
+    g.shadowColor = 'rgba(78,44,18,0.34)';
+    g.shadowBlur = depth * 2.2;
+    g.shadowOffsetY = depth * 1.2;
+  }
+  round(g, x, y + depth, w, h - depth, r);
+  g.fillStyle = side;
+  g.fill();
+  g.restore();
+  round(g, x, y, w, h - depth, r);
+  const grad = g.createLinearGradient(x, y, x + w * 0.5, y + h);
+  grad.addColorStop(0, '#ffffff');
+  grad.addColorStop(0.45, face);
+  grad.addColorStop(1, face);
+  g.fillStyle = grad;
+  g.fill();
+  round(g, x + 0.75, y + 0.75, w - 1.5, h - depth - 1.5, r - 0.75);
+  const rim = g.createLinearGradient(x, y, x, y + h - depth);
+  rim.addColorStop(0, 'rgba(255,255,255,0.95)');
+  rim.addColorStop(0.5, 'rgba(255,255,255,0.1)');
+  rim.addColorStop(1, 'rgba(255,255,255,0.3)');
+  g.strokeStyle = rim;
+  g.lineWidth = 1.5;
+  g.stroke();
+}
+
+/** vệt phản quang cong ở góc trên-trái */
+function shine(g: G, x: number, y: number, s: number, alpha = 0.85) {
+  g.strokeStyle = `rgba(255,255,255,${alpha})`;
+  g.lineWidth = Math.max(1.5, s * 0.045);
+  g.lineCap = 'round';
+  g.beginPath();
+  g.arc(x + s * 0.34, y + s * 0.34, s * 0.2, Math.PI * 1.05, Math.PI * 1.45);
+  g.stroke();
+  g.lineCap = 'butt';
+}
+
+/** hình món có bóng thể tích ngay dưới chân */
+function icon(g: G, id: Parameters<typeof itemIcon>[0], x: number, y: number, size: number, alpha = 1) {
+  g.save();
+  g.globalAlpha = alpha;
+  g.shadowColor = 'rgba(70,38,16,0.35)';
+  g.shadowBlur = size * 0.12;
+  g.shadowOffsetY = size * 0.09;
+  g.drawImage(itemIcon(id), x, y, size, size);
+  g.restore();
+}
+
+function pips(g: G, s: number, level: number) {
+  const r = s * 0.13;
+  const cx = s - r - s * 0.1;
+  const cy = s - r - s * 0.17;
+  g.fillStyle = TIERS[level - 1][1];
+  g.beginPath();
+  g.arc(cx, cy, r, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = '#fff';
+  g.font = `800 ${Math.round(r * 1.55)}px ${FONT}`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(String(level), cx, cy + r * 0.08);
+}
+
+function itemTile(g: G, s: number, id: ItemKey) {
+  const { level } = parseItem(id);
+  const [face, side] = TIERS[level - 1];
+  const pad = s * 0.05;
+  block(g, pad, pad, s - pad * 2, s - pad * 2, s * 0.25, s * 0.085, face, side);
+  if (level === 6) {
+    g.save();
+    round(g, pad, pad, s - pad * 2, s - pad * 2 - s * 0.085, s * 0.25);
+    g.clip();
+    const gold = g.createLinearGradient(0, 0, s, s);
+    gold.addColorStop(0.3, 'rgba(255,255,255,0)');
+    gold.addColorStop(0.45, 'rgba(255,255,255,0.75)');
+    gold.addColorStop(0.6, 'rgba(255,255,255,0)');
+    g.fillStyle = gold;
+    g.fillRect(0, 0, s, s);
+    g.restore();
+  }
+  shine(g, pad, pad, s - pad * 2);
+  icon(g, id, s * 0.11, s * 0.07, s * 0.78);
+  pips(g, s, level);
+}
+
+/** túi giấy kraft gấp mép, nơ mềm, cửa sổ mờ hé món bên trong */
+function paperTile(g: G, s: number, id: ItemKey) {
+  const pad = s * 0.06;
+  const w = s - pad * 2;
+  block(g, pad, pad, w, w, s * 0.17, s * 0.085, '#c9955a', '#855628');
+  // mép gấp
+  g.fillStyle = '#ad7a42';
+  g.beginPath();
+  g.moveTo(pad + s * 0.04, pad);
+  g.lineTo(pad + w - s * 0.04, pad);
+  g.lineTo(pad + w - s * 0.02, pad + s * 0.19);
+  for (let i = 5; i >= 0; i--) g.lineTo(pad + (w * i) / 6, pad + s * (i % 2 ? 0.14 : 0.19));
+  g.closePath();
+  g.fill();
+  // cửa sổ
+  const wx = s * 0.2;
+  const wy = s * 0.28;
+  round(g, wx, wy, s * 0.6, s * 0.52, s * 0.14);
+  g.fillStyle = '#ffedca';
+  g.fill();
+  g.globalAlpha = 0.8;
+  g.drawImage(itemIcon(id), s * 0.25, s * 0.29, s * 0.5, s * 0.5);
+  g.globalAlpha = 1;
+  g.fillStyle = 'rgba(255,236,200,0.12)';
+  g.fill();
+  g.strokeStyle = 'rgba(105,66,26,0.75)';
+  g.lineWidth = 1.5;
+  g.stroke();
+  // nơ
+  g.fillStyle = '#e0705c';
+  for (const side of [-1, 1]) {
+    g.beginPath();
+    g.moveTo(s / 2, s * 0.2);
+    g.quadraticCurveTo(s / 2 + side * s * 0.24, s * 0.06, s / 2 + side * s * 0.19, s * 0.25);
+    g.closePath();
+    g.fill();
+  }
+  g.fillStyle = '#c4533f';
+  g.beginPath();
+  g.arc(s / 2, s * 0.2, s * 0.045, 0, Math.PI * 2);
+  g.fill();
+}
+
+/** thùng gỗ đóng thanh ngang, đinh đồng, vạch đếm số lần còn phải tác động */
+function crateTile(g: G, s: number, id: ItemKey, hp: number) {
+  const pad = s * 0.05;
+  const w = s - pad * 2;
+  block(g, pad, pad, w, w, s * 0.11, s * 0.1, '#c28a4f', '#7b4f2a');
+  // lòng thùng hé thấy món
+  round(g, s * 0.17, s * 0.17, s * 0.66, s * 0.6, s * 0.08);
+  g.fillStyle = '#6d4526';
+  g.fill();
+  g.globalAlpha = 0.85;
+  g.drawImage(itemIcon(id), s * 0.25, s * 0.22, s * 0.5, s * 0.5);
+  g.globalAlpha = 1;
+  const plank = (y: number, h: number) => {
+    block(g, s * 0.08, y, s * 0.84, h, s * 0.04, s * 0.035, '#dca868', '#8d5c31', false);
+    g.fillStyle = '#ffd97a';
+    for (const x of [s * 0.16, s * 0.84]) {
+      g.beginPath();
+      g.arc(x, y + (h - s * 0.035) / 2, s * 0.028, 0, Math.PI * 2);
+      g.fill();
+    }
+  };
+  plank(s * 0.13, s * 0.17);
+  if (hp > 1) plank(s * 0.4, s * 0.16);
+  plank(s * 0.66, s * 0.18);
+  for (let i = 0; i < hp; i++) {
+    round(g, s / 2 - (hp * s * 0.16) / 2 + i * s * 0.16 + s * 0.015, s * 0.705, s * 0.13, s * 0.065, s * 0.03);
+    g.fillStyle = '#fff3c4';
+    g.fill();
+  }
+}
+
+/** chụp kính vòm trên đế gỗ; còn 1 lớp thì đã nứt */
+function glassTile(g: G, s: number, id: ItemKey, hp: number) {
+  const pad = s * 0.05;
+  block(g, pad, s * 0.62, s - pad * 2, s * 0.34, s * 0.15, s * 0.09, '#b98355', '#7d5332');
+  icon(g, id, s * 0.22, s * 0.2, s * 0.56, 0.92);
+  const dome = () => {
+    g.beginPath();
+    g.moveTo(s * 0.12, s * 0.74);
+    g.lineTo(s * 0.12, s * 0.45);
+    g.bezierCurveTo(s * 0.12, s * 0.02, s * 0.88, s * 0.02, s * 0.88, s * 0.45);
+    g.lineTo(s * 0.88, s * 0.74);
+    g.quadraticCurveTo(s * 0.5, s * 0.86, s * 0.12, s * 0.74);
+    g.closePath();
+  };
+  dome();
+  const glass = g.createLinearGradient(s * 0.1, s * 0.05, s * 0.9, s * 0.85);
+  glass.addColorStop(0, 'rgba(235,250,255,0.72)');
+  glass.addColorStop(0.35, 'rgba(190,228,244,0.26)');
+  glass.addColorStop(1, 'rgba(140,196,222,0.5)');
+  g.fillStyle = glass;
+  g.fill();
+  g.strokeStyle = 'rgba(92,160,190,0.9)';
+  g.lineWidth = Math.max(1.2, s * 0.03);
+  g.stroke();
+  g.save();
+  dome();
+  g.clip();
+  g.strokeStyle = 'rgba(255,255,255,0.8)';
+  g.lineWidth = s * 0.075;
+  g.beginPath();
+  g.moveTo(s * 0.2, s * 0.5);
+  g.lineTo(s * 0.46, s * 0.12);
+  g.stroke();
+  g.lineWidth = s * 0.03;
+  g.beginPath();
+  g.moveTo(s * 0.3, s * 0.56);
+  g.lineTo(s * 0.52, s * 0.24);
+  g.stroke();
+  g.restore();
+  g.fillStyle = '#e9b95c';
+  g.beginPath();
+  g.arc(s / 2, s * 0.11, s * 0.065, 0, Math.PI * 2);
+  g.fill();
+  if (hp > 1) return;
+  const crack = (color: string, dx: number) => {
+    g.strokeStyle = color;
+    g.lineWidth = Math.max(1, s * 0.022);
+    g.beginPath();
+    g.moveTo(s * 0.66 + dx, s * 0.14);
+    for (const [x, y] of [[0.56, 0.32], [0.68, 0.42], [0.52, 0.55], [0.6, 0.74]]) g.lineTo(s * x + dx, s * y);
+    g.moveTo(s * 0.56 + dx, s * 0.32);
+    g.lineTo(s * 0.38 + dx, s * 0.4);
+    g.moveTo(s * 0.68 + dx, s * 0.42);
+    g.lineTo(s * 0.84 + dx, s * 0.5);
+    g.stroke();
+  };
+  crack('rgba(40,95,125,0.85)', 0);
+  crack('rgba(255,255,255,0.95)', 1.4);
+}
+
+/** Máy Chế Biến: lò men xanh có cửa sổ, chờ nạp thì mờ bóng món cần, đang chạy thì rực lửa */
+function convTile(g: G, s: number, c: ConvCell) {
+  const pad = s * 0.035;
+  const w = s - pad * 2;
+  const spent = !c.left && !c.batches;
+  block(g, pad, pad, w, w, s * 0.2, s * 0.12, spent ? '#cfd3d8' : '#8fd8cf', spent ? '#8c929c' : '#3f8f89');
+  // phễu nạp
+  block(g, s * 0.3, s * 0.02, s * 0.4, s * 0.19, s * 0.06, s * 0.05, '#ffdd93', '#c88a2e', false);
+  round(g, s * 0.17, s * 0.25, s * 0.66, s * 0.54, s * 0.16);
+  const hole = g.createRadialGradient(s * 0.5, s * 0.6, s * 0.05, s * 0.5, s * 0.52, s * 0.42);
+  hole.addColorStop(0, c.left ? '#ffd45e' : '#4a7773');
+  hole.addColorStop(1, c.left ? '#e2632b' : '#264946');
+  g.fillStyle = hole;
+  g.fill();
+  if (c.left) icon(g, `${SHOPS[c.home].main}-4`, s * 0.26, s * 0.27, s * 0.48);
+  else if (!spent) icon(g, convNeed(c), s * 0.26, s * 0.27, s * 0.48, 0.55);
+  g.strokeStyle = 'rgba(255,255,255,0.65)';
+  g.lineWidth = s * 0.035;
+  g.beginPath();
+  g.moveTo(s * 0.24, s * 0.46);
+  g.lineTo(s * 0.4, s * 0.31);
+  g.stroke();
+  const dots = c.left || c.batches;
+  for (let i = 0; i < dots; i++) {
+    g.fillStyle = c.left ? '#fff3c4' : '#ffc94d';
+    g.beginPath();
+    g.arc(s / 2 + (i - (dots - 1) / 2) * s * 0.13, s * 0.84, s * 0.04, 0, Math.PI * 2);
+    g.fill();
+  }
+}
+
+function genTile(g: G, s: number, id: `gen-${string}`, resting: boolean) {
+  const pad = s * 0.025;
+  const w = s - pad * 2;
+  block(g, pad, pad, w, w, s * 0.27, s * 0.13, resting ? '#e4e2ea' : '#fff6dc', resting ? '#a7a3b6' : '#dc9b35');
+  shine(g, pad, pad, w);
+  icon(g, id as Parameters<typeof itemIcon>[0], s * 0.09, s * 0.04, s * 0.82, resting ? 0.45 : 1);
+}
+
+/** nút sét pha lê ở góc Máy Sinh */
+function bolt(g: G, s: number) {
+  const x = s * 0.8;
+  const y = s * 0.19;
+  const r = s * 0.17;
+  const gem = g.createRadialGradient(x - r * 0.4, y - r * 0.5, r * 0.1, x, y, r);
+  gem.addColorStop(0, '#fffbe0');
+  gem.addColorStop(0.45, '#ffd23e');
+  gem.addColorStop(1, '#f09a0c');
+  g.fillStyle = gem;
+  g.beginPath();
+  g.arc(x, y, r, 0, Math.PI * 2);
+  g.fill();
+  g.save();
+  g.translate(x, y);
+  g.scale(s / 100, s / 100);
+  g.fillStyle = '#fff';
+  g.fill(new Path2D('M3-12L-8 2h7L-3 12L8-2H1Z'));
+  g.restore();
+}
+
+/** nhúm bột thừa */
+function scrapTile(g: G, s: number) {
+  g.fillStyle = 'rgba(78,44,18,0.22)';
+  g.beginPath();
+  g.ellipse(s * 0.5, s * 0.74, s * 0.34, s * 0.12, 0, 0, Math.PI * 2);
+  g.fill();
+  for (const [x, y, r, c] of [[0.34, 0.62, 0.17, '#e3c79a'], [0.64, 0.64, 0.15, '#d6b581'], [0.5, 0.5, 0.2, '#f0dab2'], [0.24, 0.73, 0.07, '#cfae78'], [0.78, 0.74, 0.06, '#e3c79a'], [0.52, 0.72, 0.1, '#e9d0a4']] as const) {
+    const grad = g.createRadialGradient(s * (x - r * 0.4), s * (y - r * 0.4), 0, s * x, s * y, s * r);
+    grad.addColorStop(0, '#fff6e0');
+    grad.addColorStop(1, c);
+    g.fillStyle = grad;
+    g.beginPath();
+    g.arc(s * x, s * y, s * r, 0, Math.PI * 2);
+    g.fill();
+  }
+}
+
 export class MergeBoard {
   private g: CanvasRenderingContext2D;
   private raf = 0;
@@ -101,7 +404,13 @@ export class MergeBoard {
   private cell = 40;
   private ox = 0;
   private oy = 0;
+  private edge = 12;
   private still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** ô và khay đã dựng sẵn; đổi cỡ, DPR hoặc ảnh sprite thì dựng lại */
+  private sprites = new Map<string, HTMLCanvasElement>();
+  private stamp = '';
+  private tray: { key: string; canvas: HTMLCanvasElement } | null = null;
+  private dpr = 1;
 
   constructor(private canvas: HTMLCanvasElement, private view: () => BoardView, private events: BoardEvents) {
     this.g = canvas.getContext('2d')!;
@@ -124,9 +433,10 @@ export class MergeBoard {
   private layout() {
     const w = this.canvas.clientWidth;
     const h = this.canvas.clientHeight;
-    this.cell = Math.max(1, Math.floor(Math.min((w - 8) / COLS, (h - 8) / ROWS)));
+    this.edge = Math.max(10, Math.min(14, Math.round(w * 0.03)));
+    this.cell = Math.max(1, Math.floor(Math.min((w - this.edge * 2) / COLS, (h - this.edge * 2 - 8) / ROWS)));
     this.ox = Math.round((w - this.cell * COLS) / 2);
-    this.oy = Math.round((h - this.cell * ROWS) / 2);
+    this.oy = Math.round((h - 6 - this.cell * ROWS) / 2);
   }
 
   private origin(i: number) {
@@ -140,29 +450,97 @@ export class MergeBoard {
     return { x: b.left + o.x + this.cell / 2, y: b.top + o.y + this.cell / 2, size: this.cell * 0.82 };
   }
 
-  /** ô nằm dưới một toạ độ client (thả đạo cụ từ thanh đáy) */
+  /** ô nằm dưới một toạ độ client (thả đạo cụ, kéo món từ kệ kho) */
   cellAtClient(x: number, y: number) {
     const b = this.canvas.getBoundingClientRect();
     return this.cellAt(x - b.left, y - b.top);
   }
 
-  /** vân mặt bàn: gỗ sồi, terrazzo hoặc đá cẩm thạch, phủ tông của tòa */
-  private surface(skin: BoardSkin, zone: number) {
-    const g = this.g;
-    const x = this.ox - 4;
-    const y = this.oy - 4;
-    const w = this.cell * COLS + 8;
-    const h = this.cell * ROWS + 8;
-    round(g, x, y, w, h, this.cell * 0.3);
-    g.fillStyle = skin === 'oak' ? ZONES[zone].table : skin === 'terrazzo' ? '#eee4d8' : '#e7e9f0';
+  /** khay gỗ dày, mặt khay và 56 ô lõm: chỉ vẽ lại khi đổi cỡ hoặc đổi mặt bàn */
+  private surface(skin: BoardSkin, zone: number, w: number, h: number) {
+    const key = `${w}x${h}@${this.dpr}:${this.cell}:${skin}:${zone}`;
+    if (this.tray?.key === key) return this.tray.canvas;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(w * this.dpr);
+    canvas.height = Math.round(h * this.dpr);
+    const g = canvas.getContext('2d')!;
+    g.scale(this.dpr, this.dpr);
+    const look = skin === 'oak' ? ZONES[zone] : SKINS[skin];
+    const [light, mid, dark] = look.frame;
+    const e = this.edge;
+    const bw = this.cell * COLS;
+    const bh = this.cell * ROWS;
+    const x = this.ox - e;
+    const y = this.oy - e;
+    const r = this.cell * 0.36;
+    // bóng đổ và thành khay
+    g.save();
+    g.shadowColor = 'rgba(70,40,15,0.38)';
+    g.shadowBlur = 16 * this.dpr;
+    g.shadowOffsetY = 8 * this.dpr;
+    round(g, x, y + 6, bw + e * 2, bh + e * 2, r);
+    g.fillStyle = dark;
+    g.fill();
+    g.restore();
+    round(g, x, y, bw + e * 2, bh + e * 2, r);
+    const rim = g.createLinearGradient(x, y, x + bw * 0.4, y + bh);
+    rim.addColorStop(0, light);
+    rim.addColorStop(1, mid);
+    g.fillStyle = rim;
+    g.fill();
+    g.strokeStyle = 'rgba(255,255,255,0.7)';
+    g.lineWidth = 1.5;
+    round(g, x + 1, y + 1, bw + e * 2 - 2, bh + e * 2 - 2, r - 1);
+    g.stroke();
+    // mặt khay lõm xuống, có vân theo skin
+    const ix = this.ox - 3;
+    const iy = this.oy - 3;
+    round(g, ix, iy, bw + 6, bh + 6, this.cell * 0.22);
+    g.fillStyle = look.face;
     g.fill();
     g.save();
     g.clip();
+    this.grain(g, skin, ix, iy, bw + 6, bh + 6);
+    if (skin !== 'oak') {
+      g.fillStyle = ZONES[zone].tint;
+      g.fillRect(ix, iy, bw + 6, bh + 6);
+    }
+    const depth = g.createLinearGradient(0, iy, 0, iy + 12);
+    depth.addColorStop(0, 'rgba(90,52,20,0.3)');
+    depth.addColorStop(1, 'rgba(90,52,20,0)');
+    g.fillStyle = depth;
+    g.fillRect(ix, iy, bw + 6, 12);
+    g.restore();
+    const s = this.cell;
+    for (let i = 0; i < COLS * ROWS; i++) {
+      const o = this.origin(i);
+      const wx = o.x + s * 0.055;
+      const wy = o.y + s * 0.055;
+      const ww = s * 0.89;
+      round(g, wx, wy, ww, ww, s * 0.22);
+      const tone = ((i % COLS) + Math.floor(i / COLS)) % 2;
+      g.fillStyle = tone ? 'rgba(255,252,243,0.62)' : 'rgba(255,248,232,0.42)';
+      g.fill();
+      // lõm: bóng cạnh trên, viền sáng cạnh dưới
+      const well = g.createLinearGradient(0, wy, 0, wy + ww);
+      well.addColorStop(0, 'rgba(110,66,26,0.26)');
+      well.addColorStop(0.2, 'rgba(110,66,26,0)');
+      well.addColorStop(0.82, 'rgba(255,255,255,0)');
+      well.addColorStop(1, 'rgba(255,255,255,0.9)');
+      g.strokeStyle = well;
+      g.lineWidth = 1.6;
+      g.stroke();
+    }
+    this.tray = { key, canvas };
+    return canvas;
+  }
+
+  private grain(g: G, skin: BoardSkin, x: number, y: number, w: number, h: number) {
     if (skin === 'oak') {
-      g.strokeStyle = 'rgba(150,100,55,0.16)';
+      g.strokeStyle = 'rgba(150,100,55,0.15)';
       g.lineWidth = 2;
-      for (let k = 0; k < 14; k++) {
-        const yy = y + ((k + 0.5) * h) / 14;
+      for (let k = 0; k < 16; k++) {
+        const yy = y + ((k + 0.5) * h) / 16;
         g.beginPath();
         g.moveTo(x, yy);
         g.bezierCurveTo(x + w * 0.3, yy - 7 + (k % 3) * 5, x + w * 0.65, yy + 8 - (k % 4) * 4, x + w, yy);
@@ -170,16 +548,13 @@ export class MergeBoard {
       }
     } else if (skin === 'terrazzo') {
       const colors = ['#e0795a', '#7fbfae', '#8a7bff', '#d9a53a', '#8d8499'];
-      for (let k = 0; k < 150; k++) {
-        const px = x + ((k * 97.3) % w);
-        const py = y + ((k * 61.7 + (k % 7) * 13) % h);
+      for (let k = 0; k < 170; k++) {
         g.fillStyle = colors[k % colors.length];
         g.beginPath();
-        g.ellipse(px, py, 3 + (k % 4), 2 + (k % 3), k, 0, Math.PI * 2);
+        g.ellipse(x + ((k * 97.3) % w), y + ((k * 61.7 + (k % 7) * 13) % h), 3 + (k % 4), 2 + (k % 3), k, 0, Math.PI * 2);
         g.fill();
       }
     } else {
-      g.lineCap = 'round';
       for (let k = 0; k < 7; k++) {
         g.strokeStyle = k % 2 ? 'rgba(120,130,170,0.35)' : 'rgba(205,160,90,0.3)';
         g.lineWidth = 1.5 + (k % 3);
@@ -189,14 +564,30 @@ export class MergeBoard {
         g.bezierCurveTo(sx + 60, y + h * 0.3, sx - 80, y + h * 0.65, sx + 30, y + h);
         g.stroke();
       }
-      g.lineCap = 'butt';
     }
-    if (skin !== 'oak') {
-      g.fillStyle = ZONES[zone].tint;
-      g.fillRect(x, y, w, h);
-    }
-    g.restore();
-    round(g, x, y, w, h, this.cell * 0.3);
+  }
+
+  /** ô đã dựng sẵn, chừa lề cho bóng đổ */
+  private sprite(key: string, draw: (g: G, s: number) => void) {
+    let c = this.sprites.get(key);
+    if (c) return c;
+    const s = this.cell;
+    const m = s * 0.2;
+    c = document.createElement('canvas');
+    c.width = c.height = Math.ceil((s + m * 2) * this.dpr);
+    const g = c.getContext('2d')!;
+    g.scale(this.dpr, this.dpr);
+    g.translate(m, m);
+    g.lineJoin = 'round';
+    draw(g, s);
+    this.sprites.set(key, c);
+    return c;
+  }
+
+  private stampOn(key: string, x: number, y: number, size: number, draw: (g: G, s: number) => void) {
+    const k = size / this.cell;
+    const m = this.cell * 0.2 * k;
+    this.g.drawImage(this.sprite(key, draw), x - m, y - m, size + m * 2, size + m * 2);
   }
 
   private cellAt(x: number, y: number): number | null {
@@ -225,7 +616,7 @@ export class MergeBoard {
     if (!d || d.id !== e.pointerId) return;
     Object.assign(d, this.local(e));
     const c = this.view().state.board[d.from];
-    if (!d.moving && c && c.t !== 'wrap' && Math.hypot(d.x - d.x0, d.y - d.y0) > 9) {
+    if (!d.moving && c && c.t !== 'wrap' && c.t !== 'crate' && c.t !== 'glass' && Math.hypot(d.x - d.x0, d.y - d.y0) > 9) {
       d.moving = true;
       this.events.onDragStart(d.from);
     }
@@ -254,174 +645,90 @@ export class MergeBoard {
   shake(cell: number) {
     this.fx.push({ kind: 'shake', cell, t: this.clock });
   }
+  private burst(cell: number, n: number, colors: string[], power = 1) {
+    if (this.still) return;
+    const o = this.origin(cell);
+    for (let i = 0; i < n * (lowPower() ? 0.6 : 1); i++) {
+      const a = Math.random() * Math.PI * 2;
+      const v = (40 + Math.random() * 90) * power;
+      this.sparks.push({ x: o.x + this.cell / 2, y: o.y + this.cell / 2, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.35 + Math.random() * 0.35, color: colors[i % colors.length] });
+    }
+  }
   merged(cell: number, level: number, tore: boolean) {
     this.fx.push({ kind: 'pop', cell, t: this.clock });
     if (tore) this.fx.push({ kind: 'tear', cell, t: this.clock });
     if (level >= 4 && !this.still) this.frozen = HIT_STOP;
-    const o = this.origin(cell);
-    const n = this.still ? 0 : (level >= 4 ? 18 : tore ? 10 : 6) * (lowPower() ? 0.6 : 1);
-    for (let i = 0; i < n; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const v = (40 + Math.random() * 90) * (level >= 4 ? 1.5 : 1);
-      this.sparks.push({
-        x: o.x + this.cell / 2,
-        y: o.y + this.cell / 2,
-        vx: Math.cos(a) * v,
-        vy: Math.sin(a) * v,
-        life: 0.35 + Math.random() * 0.35,
-        color: tore && level < 4 ? '#c99b62' : ['#ffffff', '#ffd23e', TIERS[level - 1][1]][i % 3],
-      });
-    }
+    this.burst(cell, level >= 4 ? 18 : tore ? 10 : 6, tore && level < 4 ? ['#c99b62'] : ['#ffffff', '#ffd23e', TIERS[level - 1][1]], level >= 4 ? 1.5 : 1);
+  }
+  /** thùng bung nắp, kính nứt/vỡ, bột được dọn */
+  hit(cell: number, kind: 'crate' | 'glass' | 'scrap', open: boolean) {
+    this.fx.push({ kind: open ? 'pop' : 'shake', cell, t: this.clock });
+    this.burst(cell, open ? 14 : 6, kind === 'crate' ? ['#c28a4f', '#dca868', '#ffd97a'] : kind === 'glass' ? ['#ffffff', '#bfe6f5'] : ['#e3c79a', '#f0dab2']);
   }
 
   // ---------- vẽ ----------
-  private tile(x: number, y: number, s: number, level: number, time: number) {
-    const g = this.g;
-    const [fill, edge] = TIERS[level - 1];
-    const pad = s * 0.045;
-    const w = s - pad * 2;
-    const r = s * 0.22;
-    // bóng ngắn mềm và thành thẻ
-    round(g, x + pad, y + pad + s * 0.06, w, w, r);
-    g.fillStyle = 'rgba(120,80,50,0.18)';
-    g.fill();
-    round(g, x + pad, y + pad + s * 0.025, w, w, r);
-    g.fillStyle = edge;
-    g.fill();
-    round(g, x + pad, y + pad - s * 0.02, w, w, r);
-    const grad = g.createLinearGradient(x, y, x, y + s);
-    grad.addColorStop(0, '#ffffff');
-    grad.addColorStop(0.55, fill);
-    g.fillStyle = grad;
-    g.fill();
-    if (level === 6) {
-      g.save();
-      g.clip();
-      g.translate(x + s / 2, y + s / 2);
-      g.rotate(this.still ? 0 : time / 2600);
-      g.fillStyle = 'rgba(255,255,255,0.55)';
-      for (let i = 0; i < 8; i++) {
-        g.rotate(Math.PI / 4);
-        g.beginPath();
-        g.moveTo(0, 0);
-        g.lineTo(s, -s * 0.13);
-        g.lineTo(s, s * 0.13);
-        g.fill();
-      }
-      g.restore();
-      round(g, x + pad, y + pad - s * 0.02, w, w, r);
-    }
-    g.strokeStyle = edge;
-    g.lineWidth = Math.max(1.5, s * 0.045);
-    g.stroke();
-  }
-
-  private pips(x: number, y: number, s: number, level: number) {
-    const g = this.g;
-    const r = s * 0.15;
-    const cx = x + s - r - s * 0.06;
-    const cy = y + s - r - s * 0.08;
-    g.fillStyle = TIERS[level - 1][1];
-    g.beginPath();
-    g.arc(cx, cy, r, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = level === 1 ? '#6b4a2a' : '#fff';
-    g.font = `800 ${Math.round(r * 1.5)}px 'Baloo 2', Nunito, system-ui, sans-serif`;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText(String(level), cx, cy + r * 0.08);
-  }
-
   private content(c: Exclude<Cell, null>, x: number, y: number, s: number, time: number) {
     const g = this.g;
-    if (c.t === 'item') {
-      const { level } = parseItem(c.id);
-      this.tile(x, y, s, level, time);
-      g.drawImage(itemIcon(c.id), x + s * 0.1, y + s * 0.07, s * 0.8, s * 0.8);
-      this.pips(x, y, s, level);
-      return;
-    }
-    if (c.t === 'wrap') {
-      const pad = s * 0.04;
-      round(g, x + pad, y + pad, s - pad * 2, s - pad * 2, s * 0.16);
-      const kraft = g.createLinearGradient(x, y, x + s, y + s);
-      kraft.addColorStop(0, '#e6c591');
-      kraft.addColorStop(1, '#cda26a');
-      g.fillStyle = kraft;
-      g.fill();
-      g.save();
-      g.clip();
-      // nếp giấy
-      g.strokeStyle = 'rgba(255,245,220,0.55)';
-      g.lineWidth = 1.5;
-      g.beginPath();
-      g.moveTo(x, y + s * 0.32);
-      g.lineTo(x + s * 0.4, y);
-      g.moveTo(x + s * 0.55, y + s);
-      g.lineTo(x + s, y + s * 0.6);
-      g.stroke();
-      g.globalAlpha = 0.42;
-      g.drawImage(itemIcon(c.id), x + s * 0.15, y + s * 0.18, s * 0.7, s * 0.7);
-      g.globalAlpha = 1;
-      // bụi mờ
-      g.fillStyle = 'rgba(255,248,232,0.22)';
-      g.fill();
-      g.restore();
-      // nơ buộc giấy
-      g.fillStyle = '#d96c55';
-      const bx = x + s / 2;
-      const by = y + s * 0.17;
-      for (const side of [-1, 1]) {
-        g.beginPath();
-        g.moveTo(bx, by);
-        g.quadraticCurveTo(bx + side * s * 0.22, by - s * 0.15, bx + side * s * 0.17, by + s * 0.05);
-        g.closePath();
-        g.fill();
+    switch (c.t) {
+      case 'item':
+        return this.stampOn(`i:${c.id}`, x, y, s, (g2, n) => itemTile(g2, n, c.id));
+      case 'wrap':
+        return this.stampOn(`p:${c.id}`, x, y, s, (g2, n) => paperTile(g2, n, c.id));
+      case 'crate':
+        return this.stampOn(`c:${c.id}:${c.hp}`, x, y, s, (g2, n) => crateTile(g2, n, c.id, c.hp));
+      case 'glass':
+        return this.stampOn(`g:${c.id}:${c.hp}`, x, y, s, (g2, n) => glassTile(g2, n, c.id, c.hp));
+      case 'scrap':
+        return this.stampOn('scrap', x, y, s, scrapTile);
+      case 'bubble':
+        return this.bubble(c, x, y, s, time);
+      case 'conv': {
+        // sẵn sàng nhận hoặc đang chạy: viền hổ phách nhún nhẹ
+        const awake = c.left > 0 || c.batches > 0;
+        const lift = awake && !this.still ? Math.max(0, Math.sin(time / 260)) * s * 0.035 : 0;
+        if (awake) this.halo(x + s / 2, y + s / 2, s * 0.68, '255,178,40', this.still ? 0.6 : 0.45 + 0.3 * Math.sin(time / 260));
+        return this.stampOn(`v:${c.home}:${c.left}:${c.batches}`, x, y - lift, s, (g2, n) => convTile(g2, n, c));
       }
-      g.beginPath();
-      g.arc(bx, by, s * 0.04, 0, Math.PI * 2);
-      g.fill();
-      return;
+      case 'gen':
+        return this.gen(c, x, y, s, time, g);
     }
-    if (c.t === 'bubble') return this.bubble(c, x, y, s, time);
-    // Máy Sinh Đồ: viền ánh vàng + tia sét
-    const resting = c.until > Date.now();
-    const pad = s * 0.04;
-    const glow = resting || this.still ? 0.5 : 0.65 + 0.35 * Math.sin(time / 320 + c.g.length);
-    round(g, x + pad, y + pad + s * 0.05, s - pad * 2, s - pad * 2, s * 0.24);
-    g.fillStyle = 'rgba(120,80,50,0.2)';
-    g.fill();
-    round(g, x + pad, y + pad - s * 0.01, s - pad * 2, s - pad * 2, s * 0.24);
-    g.fillStyle = '#fffaf0';
-    g.fill();
-    g.strokeStyle = resting ? '#b9b3c4' : `rgba(255,190,20,${glow})`;
-    g.lineWidth = s * 0.085;
-    g.stroke();
-    g.globalAlpha = resting ? 0.45 : 1;
-    g.drawImage(itemIcon(`gen-${c.g}`), x + s * 0.09, y + s * 0.07, s * 0.82, s * 0.82);
-    g.globalAlpha = 1;
+  }
+
+  private gen(c: GenCell, x: number, y: number, s: number, time: number, g: G) {
+    const now = Date.now();
+    const resting = c.until > now;
+    if (!resting) this.halo(x + s / 2, y + s / 2, s * 0.64, '255,196,45', this.still ? 0.35 : 0.3 + 0.18 * Math.sin(time / 340 + c.g.length));
+    this.stampOn(`n:${c.g}:${resting}`, x, y, s, (g2, n) => genTile(g2, n, `gen-${c.g}`, resting));
     if (resting) {
-      const left = Math.ceil((c.until - Date.now()) / 1000);
-      round(g, x + s * 0.16, y + s * 0.62, s * 0.68, s * 0.3, s * 0.15);
-      g.fillStyle = '#5b5270';
+      round(g, x + s * 0.17, y + s * 0.58, s * 0.66, s * 0.28, s * 0.14);
+      g.fillStyle = 'rgba(70,60,100,0.92)';
       g.fill();
       g.fillStyle = '#fff';
-      g.font = `800 ${Math.round(s * 0.23)}px 'Baloo 2', Nunito, system-ui, sans-serif`;
+      g.font = `800 ${Math.round(s * 0.22)}px ${FONT}`;
       g.textAlign = 'center';
       g.textBaseline = 'middle';
-      g.fillText(`${left}s`, x + s / 2, y + s * 0.78);
+      g.fillText(`${Math.ceil((c.until - now) / 1000)}s`, x + s / 2, y + s * 0.73);
       return;
     }
-    g.save();
-    g.translate(x + s * 0.8, y + s * 0.2);
-    g.fillStyle = '#ffc41f';
-    g.beginPath();
-    g.arc(0, 0, s * 0.16, 0, Math.PI * 2);
+    this.stampOn('bolt', x, y, s, bolt);
+    const heat = genHeat(c, now);
+    if (!heat) return;
+    const part = Math.min(1, heat / RULES.heatRed);
+    round(g, x + s * 0.14, y + s * 0.77, s * 0.72, s * 0.11, s * 0.055);
+    g.fillStyle = 'rgba(80,45,20,0.4)';
     g.fill();
-    g.fillStyle = '#fff';
-    g.scale(s / 100, s / 100);
-    g.fill(new Path2D('M3-12L-8 2h7L-3 12L8-2H1Z'));
-    g.restore();
+    round(g, x + s * 0.155, y + s * 0.785, s * 0.69 * part, s * 0.08, s * 0.04);
+    g.fillStyle = part >= 1 ? '#ff4133' : part > 0.55 ? '#ffa02e' : '#5fd07a';
+    g.fill();
+  }
+
+  private halo(cx: number, cy: number, r: number, rgb: string, alpha: number) {
+    const g = this.g;
+    const grad = g.createRadialGradient(cx, cy, r * 0.45, cx, cy, r);
+    grad.addColorStop(0, `rgba(${rgb},${alpha})`);
+    grad.addColorStop(1, `rgba(${rgb},0)`);
+    g.fillStyle = grad;
+    g.fillRect(cx - r, cy - r, r * 2, r * 2);
   }
 
   /** bản sao lấp lửng trong bong bóng, vòng mảnh đếm giờ bao quanh */
@@ -480,7 +787,7 @@ export class MergeBoard {
     const t = this.clock;
 
     this.layout();
-    const dpr = dprCap();
+    const dpr = (this.dpr = dprCap());
     const w = this.canvas.clientWidth;
     const h = this.canvas.clientHeight;
     if (this.canvas.width !== Math.round(w * dpr) || this.canvas.height !== Math.round(h * dpr)) {
@@ -492,29 +799,35 @@ export class MergeBoard {
     g.clearRect(0, 0, w, h);
     const s = this.cell;
     const { state, selected, flash, rush, zone, skin, targets } = this.view();
+    const stamp = `${s}@${dpr}:${assetRevision()}`;
+    if (stamp !== this.stamp) {
+      this.stamp = stamp;
+      this.sprites.clear();
+      this.tray = null;
+    }
 
-    // mặt bàn
-    this.surface(skin, zone);
+    g.drawImage(this.surface(skin, zone, w, h), 0, 0, w, h);
     if (rush) {
       g.save();
       g.shadowColor = '#ffb100';
       g.shadowBlur = (this.still ? 16 : 16 + 8 * Math.sin(now / 380)) * dpr;
+      round(g, this.ox - this.edge, this.oy - this.edge, s * COLS + this.edge * 2, s * ROWS + this.edge * 2, s * 0.36);
       g.strokeStyle = '#ffc733';
-      g.lineWidth = 3.5;
+      g.lineWidth = 3;
       g.stroke();
       g.restore();
     }
-    for (let i = 0; i < state.board.length; i++) {
-      const o = this.origin(i);
-      round(g, o.x + s * 0.07, o.y + s * 0.07, s * 0.86, s * 0.86, s * 0.2);
-      const alpha = skin === 'oak' ? [0.55, 0.75] : [0.42, 0.62];
-      g.fillStyle = `rgba(${ZONES[zone].cell},${alpha[((i % COLS) + Math.floor(i / COLS)) % 2]})`;
-      g.fill();
-    }
-
     this.fx = this.fx.filter((f) => t - f.t < DUR[f.kind]);
     const drag = this.drag?.moving ? this.drag : null;
     const active = drag ? drag.from : selected;
+
+    // hào quang xanh ngọc dưới các ô ghép hoặc nạp được với món đang chọn
+    const partners = active !== null && state.board[active] ? state.board.flatMap((_, i) => (i !== active && accepts(state, active, i) ? [i] : [])) : [];
+    const pulse = this.still ? 0.75 : 0.6 + 0.3 * Math.sin(t / 190);
+    for (const i of partners) {
+      const o = this.origin(i);
+      this.halo(o.x + s / 2, o.y + s / 2, s * 0.74, '16,190,165', pulse);
+    }
 
     state.board.forEach((c, i) => {
       if (!c || (drag && drag.from === i)) return;
@@ -532,17 +845,20 @@ export class MergeBoard {
         } else if (f.kind === 'pop') k = 0.6 + 0.4 * back(p);
         else if (f.kind === 'shake') x += Math.sin(p * Math.PI * 7) * s * 0.09 * (1 - p);
       }
+      // đang chọn: nhấc bổng, bóng tách xa mặt khay
+      if (i === selected && !drag && (c.t === 'item' || c.t === 'gen' || c.t === 'conv')) {
+        this.halo(x + s / 2, y + s / 2, s * 0.8, '16,190,165', 0.85);
+        g.fillStyle = 'rgba(70,38,14,0.24)';
+        g.beginPath();
+        g.ellipse(x + s / 2, y + s * 0.92, s * 0.38, s * 0.11, 0, 0, Math.PI * 2);
+        g.fill();
+        k *= 1.06;
+        y -= s * 0.09;
+      }
       this.content(c, x + (s * (1 - k)) / 2, y + (s * (1 - k)) / 2, s * k, t);
     });
 
-    // viền xanh: mọi món ghép được với món đang chọn
-    if (active !== null && state.board[active]) {
-      const pulse = this.still ? 1 : 0.7 + 0.3 * Math.sin(t / 180);
-      state.board.forEach((_, i) => {
-        if (i !== active && canMerge(state, active, i)) this.rim(i, `rgba(38,150,255,${pulse})`, s * 0.07, 'rgba(90,180,255,0.14)');
-      });
-      if (!drag) this.rim(active, '#1f7ae0', s * 0.08);
-    }
+    for (const i of partners) this.rim(i, `rgba(12,160,140,${pulse})`, 2.5);
     for (const i of targets) this.rim(i, '#1f9d55', s * 0.07, 'rgba(70,200,110,0.18)');
     if (flash.until > Date.now()) {
       const a = 0.5 + 0.5 * Math.sin(t / 120);
@@ -573,11 +889,11 @@ export class MergeBoard {
         let x = drag.x;
         let y = drag.y - s * 0.3;
         const over = this.cellAt(drag.x, drag.y);
-        if (over !== null && canMerge(state, drag.from, over)) {
+        if (over !== null && accepts(state, drag.from, over)) {
           const o = this.origin(over);
           x += (o.x + s / 2 - x) * 0.45;
           y += (o.y + s / 2 - y) * 0.45;
-          this.rim(over, '#1f7ae0', s * 0.09, 'rgba(90,180,255,0.3)');
+          this.rim(over, '#0ca08c', s * 0.07, 'rgba(60,220,195,0.28)');
         }
         g.fillStyle = 'rgba(90,55,30,0.22)';
         g.beginPath();

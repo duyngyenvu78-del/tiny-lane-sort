@@ -50,7 +50,7 @@ const FIRST: Record<number, OrderSpec[]> = {
     { items: ['coffee-5'] },
     { items: ['coffee-4', 'cookie-2'] },
     { items: ['coffee-5', 'cookie-3'], vip: true },
-    { items: ['coffee-4', 'coffee-3'] },
+    { items: ['coffee-4', 'cookie-2'] },
     { items: ['coffee-6'], vip: true },
   ],
   // Quầy Bếp Đèn Lồng — nhiều đơn đôi
@@ -59,11 +59,11 @@ const FIRST: Record<number, OrderSpec[]> = {
     { items: ['feast-3', 'lamp-2'] },
     { items: ['feast-4', 'feast-3'] },
     { items: ['feast-4', 'lamp-2'] },
-    { items: ['feast-5'] },
+    { items: ['lamp-3', 'feast-3'] },
     { items: ['feast-4', 'feast-4'] },
     { items: ['feast-5', 'lamp-3'], vip: true },
     { items: ['feast-4', 'lamp-2'] },
-    { items: ['feast-5', 'feast-3'], vip: true },
+    { items: ['feast-5', 'lamp-2'], vip: true },
   ],
   // Xưởng Gốm Sứ
   5: [
@@ -71,10 +71,10 @@ const FIRST: Record<number, OrderSpec[]> = {
     { items: ['clay-3', 'brush-2'] },
     { items: ['clay-5'] },
     { items: ['clay-4', 'brush-2'] },
-    { items: ['clay-5'] },
+    { items: ['clay-4', 'brush-3'] },
     { items: ['brush-3', 'clay-4'] },
     { items: ['clay-6'], vip: true },
-    { items: ['clay-4', 'clay-3'] },
+    { items: ['clay-4', 'brush-2'] },
     { items: ['clay-5', 'brush-3'], vip: true },
   ],
   // Quầy Kem Biển
@@ -83,10 +83,10 @@ const FIRST: Record<number, OrderSpec[]> = {
     { items: ['ice-3', 'card-2'] },
     { items: ['ice-5'] },
     { items: ['ice-4', 'card-2'] },
-    { items: ['ice-5', 'ice-3'] },
+    { items: ['ice-4', 'card-3'] },
     { items: ['ice-4', 'card-3'] },
     { items: ['ice-6'], vip: true },
-    { items: ['ice-5'] },
+    { items: ['ice-5', 'card-2'] },
     { items: ['ice-5', 'card-3'], vip: true },
   ],
   // Sạp Vỏ Ốc
@@ -94,12 +94,12 @@ const FIRST: Record<number, OrderSpec[]> = {
     { items: ['shell-4'] },
     { items: ['shell-3', 'pearl-3'] },
     { items: ['shell-5'] },
-    { items: ['shell-3', 'shell-3'] },
+    { items: ['shell-3', 'pearl-2'] },
     { items: ['shell-4', 'pearl-3'] },
-    { items: ['shell-5'] },
+    { items: ['shell-4', 'pearl-3'] },
     { items: ['shell-6'], vip: true },
     { items: ['shell-4', 'pearl-3'] },
-    { items: ['shell-5', 'shell-3'], vip: true },
+    { items: ['shell-5', 'pearl-3'], vip: true },
   ],
   // Nhà Kính Mây
   8: [
@@ -107,11 +107,11 @@ const FIRST: Record<number, OrderSpec[]> = {
     { items: ['cloud-3', 'wing-2'] },
     { items: ['cloud-5'] },
     { items: ['cloud-4', 'wing-3'] },
-    { items: ['cloud-5', 'cloud-3'] },
+    { items: ['cloud-4', 'wing-2'] },
     { items: ['cloud-6'], vip: true },
     { items: ['cloud-4', 'wing-2'] },
     { items: ['cloud-5', 'wing-3'], vip: true },
-    { items: ['cloud-5'] },
+    { items: ['cloud-4', 'wing-3'] },
     { items: ['cloud-6'], vip: true },
   ],
 };
@@ -124,7 +124,7 @@ function nightOrders(night: number): OrderSpec[] {
   const mains = nightShops(night).map((s) => s.main);
   const pick = (k: number, level: number): ItemKey => `${mains[(k + night) % 3]}-${level}`;
   return [
-    [pick(0, 4)], [pick(1, 3), pick(2, 4)], [pick(2, 5)], [pick(0, 4)], [pick(1, 3), pick(0, 3)], [pick(1, 5)],
+    [pick(0, 4)], [pick(1, 3), pick(2, 3)], [pick(2, 4)], [pick(0, 4)], [pick(1, 3), pick(0, 3)], [pick(2, 5)],
   ].slice(0, NIGHT_ORDERS).map((items, i) => ({ items: i % 2 && r() < 0.5 ? [...items].reverse() : items, vip: true }));
 }
 

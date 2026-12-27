@@ -1,5 +1,5 @@
 import { isItemKey, RULES, SHOPS } from './mergeChains';
-import { discover, ownedIds, validShop } from './mergeEngine';
+import { discover, ownedIds, upgradeShop, validShop } from './mergeEngine';
 import { shopOrderItems } from './mergeOrders';
 import type { Album, Daily, EventState, ItemKey, MergeSave, ShopId, Streak, Tools } from './mergeTypes';
 import { BOOSTER_PRICE } from './prices';
@@ -59,7 +59,7 @@ function readMerge(raw: unknown): MergeSave {
   const m = (raw ?? {}) as Partial<MergeSave>;
   const ids: ShopId[] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
   const shops: MergeSave['shops'] = {};
-  for (const id of ids) if (validShop(m.shops?.[id], id)) shops[id] = m.shops![id];
+  for (const id of ids) if (validShop(m.shops?.[id], id)) shops[id] = upgradeShop(m.shops![id]!);
   const cleared = Array.isArray(m.cleared) ? ids.filter((id) => m.cleared!.includes(id)) : [];
   let shop = ids.includes(m.shop as ShopId) ? m.shop! : 0;
   // bản Đợt 1–2 đã xong hết Tòa 1 thì đứng ở Tiệm 3: đưa sang tiệm mới vừa mở

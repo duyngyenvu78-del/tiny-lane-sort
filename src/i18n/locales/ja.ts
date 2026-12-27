@@ -338,6 +338,23 @@ const ja: TranslationSchema = {
   'item.wing-2': 'つがいのちょう',
   'item.wing-3': 'ちょうの群れ',
   'item.wing-4': '女王のちょう',
+  'cell.crate': '木箱',
+  'cell.glass': 'ガラスドーム',
+  'cell.conv': '加工マシン',
+  'order.hot': '急ぎの注文',
+  'stars.title': '効率スター',
+  'stars.par': '使用⚡{used}／3★目標{par}',
+  'receipt.starBonus': 'スターボーナス',
+  'sel.crate': '隣でまとめて開ける・あと{n}',
+  'sel.glass': '隣でまとめるか同じ品を重ねる・{n}層',
+  'sel.scrap': 'こぼれた粉：タップで掃除',
+  'conv.need': '待機中：{name}を入れてね',
+  'conv.ready': 'できたて：あと{n}回タップ',
+  'conv.spent': 'このシフトの分は終了',
+  'toast.fed': '投入完了！タップで特製品',
+  'toast.hot': '🔥急ぎの注文達成：チップと炎アップ',
+  'toast.heat': '♨️過熱中：レア増加、粉こぼれ注意',
+  'toast.scrap': '粉がこぼれた！タップで掃除',
 };
 
 export default ja;

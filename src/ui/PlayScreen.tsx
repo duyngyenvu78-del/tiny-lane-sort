@@ -5,7 +5,7 @@ import { IconBag, IconBolt, IconBook, IconGear, IconHome, IconMap, IconShop } fr
 import { AD_RULES } from '../game/adConfig';
 import { ads, type Placement } from '../game/ads';
 import { audio } from '../game/audio';
-import { albumReward, buildingOf, ENDLESS, NIGHT_BONUS, nextItem, parseItem, RULES, sellValue, shopKey, SHOPS } from '../game/mergeChains';
+import { albumReward, buildingOf, ENDLESS, NIGHT_BONUS, nextItem, PAR, parseItem, RULES, sellValue, shiftStars, shopKey, SHOPS, starBonus } from '../game/mergeChains';
 import * as engine from '../game/mergeEngine';
 import { CELLS, type Boost, type Energy, type ItemKey, type Order, type ShopId, type ShopState, type ToolId } from '../game/mergeTypes';
 import { addEventPoints, bumpQuest, chestReward, dailyNow, dayKey, eventNow, questsDone, type Reward } from '../game/progress';
@@ -77,7 +77,7 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
     const s = clone(saved);
     if (s.claimed && id === ENDLESS) {
       // đêm mới: bàn mới, kho tạm mang theo
-      const next = engine.createShop(id, Date.now(), (s.night ?? 0) + 1);
+      const next = engine.createShop(id, (s.night ?? 0) + 1);
       next.bag = s.bag;
       return next;
     }
@@ -99,10 +99,11 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
   const [bubble, setBubble] = useState<number | null>(null);
   const [quests, setQuests] = useState(false);
   const [armed, setArmed] = useState<ToolId | null>(null);
-  const [ghost, setGhost] = useState<{ tool: ToolId; x: number; y: number } | null>(null);
+  const [ghost, setGhost] = useState<{ tool?: ToolId; slot?: number; x: number; y: number } | null>(null);
   const holding = useRef<ToolId | null>(null);
   holding.current = ghost?.tool ?? armed;
   const press = useRef<{ x: number; y: number; dragged: boolean } | null>(null);
+  const warned = useRef(0);
   const streak = useRef(save.streak);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fxRef = useRef<HTMLCanvasElement>(null);
@@ -152,7 +153,7 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
   const busy = () => receipt || menu || bag || album || refill || quests || bubble !== null || ads.isShowingAd();
 
   /** ghép một cú: nuôi cùng lúc Thanh Sự Kiện và Nhiệm Vụ Ngày */
-  const feed = (level: number, unwrapped: boolean) => {
+  const feed = (level: number, opened: number) => {
     const hot = streak.current.level === 3;
     const now = Date.now();
     for (const r of addEventPoints(saveRef.current.event, level, hot, now).rewards) {
@@ -162,7 +163,7 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
     return (s: SaveData): Partial<SaveData> => {
       const { event, rewards } = addEventPoints(s.event, level, hot, now);
       let daily = bumpQuest(dailyNow(s.daily, wrapsOn(st), now), 'merge');
-      if (unwrapped) daily = bumpQuest(daily, 'unwrap');
+      if (opened) daily = bumpQuest(daily, 'unwrap', opened);
       return rewards.reduce<Partial<SaveData>>((patch, r) => ({ ...patch, ...give({ ...s, ...patch }, r, now) }), { event, daily });
     };
   };
@@ -182,12 +183,13 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
     if (!saveRef.current.tutorialDone) update({ tutorialDone: true });
   };
 
-  const dropCells = (from: number, to: number) => {
-    const kind = engine.drop(st, from, to);
-    if (!kind) {
+  /** âm thanh, tia sáng, sự kiện và nhiệm vụ sau một cú thả đã được engine xử lý */
+  const landed = (from: number, to: number, done: ReturnType<typeof engine.drop>) => {
+    if (!done) {
       board.current?.shake(from);
       return audio.knock();
     }
+    const { kind, hits } = done;
     let extra: ((s: SaveData) => Partial<SaveData>) | undefined;
     if (kind === 'merge' || kind === 'unwrap') {
       const level = parseItem((st.board[to] as { id: ItemKey }).id).level;
@@ -196,6 +198,9 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
       audio.mergePop(chain.current.step);
       if (kind === 'unwrap') audio.tear();
       board.current?.merged(to, level, kind === 'unwrap');
+      for (const h of hits) board.current?.hit(h.at, h.kind, h.open);
+      if (hits.some((h) => h.open)) audio.tear();
+      else if (hits.length) audio.knock();
       const copy = engine.makeBubble(st, to);
       if (copy !== null) {
         board.current?.spawn(to, copy);
@@ -207,12 +212,19 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
         const spot = board.current?.spotOf(to);
         if (spot) fx.current?.ripple(spot.x, spot.y);
       } else buzz(12);
-      extra = feed(level, kind === 'unwrap');
+      extra = feed(level, (kind === 'unwrap' ? 1 : 0) + hits.filter((h) => h.open && h.kind !== 'scrap').length);
+    } else if (kind === 'feed') {
+      audio.lid();
+      audio.sparkle();
+      buzz(30);
+      board.current?.merged(to, 3, false);
+      say('toast.fed');
     } else audio.click();
     flash.current.until = 0;
     setSelected(to);
     commit(extra);
   };
+  const dropCells = (from: number, to: number) => landed(from, to, engine.drop(st, from, to));
 
   const tapGen = (at: number) => {
     setSelected(at);
@@ -241,6 +253,13 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
         buzz([20, 40, 30]);
         board.current?.merged(res.at, level, false);
         say('toast.jackpot');
+      } else if (res.scrapAt !== null) {
+        board.current?.spawn(at, res.scrapAt);
+        audio.knock();
+        say('toast.scrap');
+      } else if (res.hot && Date.now() - warned.current > RULES.heatMs) {
+        warned.current = Date.now();
+        say('toast.heat');
       } else if (mult !== boost) say('boost.lowered');
       else if (res.tired) say('toast.rest');
       commit((s) => ({ energy: res.energy, daily: quest(s, 'spawn') }));
@@ -289,17 +308,44 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
     });
   };
 
+  const tapConv = (at: number) => {
+    setSelected(at);
+    const out = engine.eject(st, at);
+    if (out === null) {
+      const c = st.board[at];
+      if (c?.t === 'conv') say(c.batches ? 'conv.need' : 'conv.spent', { name: t(`item.${engine.convNeed(c)}` as TKey) });
+      return audio.click();
+    }
+    if (out === 'full') {
+      board.current?.shake(at);
+      audio.knock();
+      return say('toast.noRoom');
+    }
+    board.current?.spawn(at, out.at);
+    audio.pop(parseItem(out.id).level - 1);
+    buzz(10);
+    commit();
+  };
+
   const tap = (at: number) => {
     if (busy()) return;
     if (armed) return useTool(armed, at);
     const cell = st.board[at];
     const from = selectedRef.current;
+    if (from !== null && from !== at && engine.accepts(st, from, at)) return dropCells(from, at);
     if (cell?.t === 'gen') return tapGen(at);
+    if (cell?.t === 'conv') return tapConv(at);
+    if (cell?.t === 'scrap') {
+      engine.clearScrap(st, at);
+      board.current?.hit(at, 'scrap', true);
+      audio.tear();
+      setSelected(null);
+      return commit();
+    }
     if (cell?.t === 'bubble') {
       setSelected(null);
       return setBubble(at);
     }
-    if (cell && from !== null && from !== at && engine.canMerge(st, from, at)) return dropCells(from, at);
     setSelected(cell && from !== at ? at : null);
     if (cell) audio.click();
   };
@@ -328,7 +374,7 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
       onTap: (i) => handlers.current.tap(i),
       onDrop: (a, z) => handlers.current.drop(a, z),
       onDropOutside: (from, x, y) => {
-        if (document.elementFromPoint(x, y)?.closest('[data-bag]')) handlers.current.store(from);
+        if (document.elementFromPoint(x, y)?.closest('[data-bag],[data-shelf]')) handlers.current.store(from);
       },
       onDragStart: (i) => handlers.current.start(i),
     });
@@ -430,7 +476,7 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
     const result = engine.deliver(st, order.n);
     if (!result) return;
     result.from.forEach((src, i) => {
-      const from = src.cell !== undefined ? board.current?.spotOf(src.cell) : elementSpot('[data-bag]');
+      const from = src.cell !== undefined ? board.current?.spotOf(src.cell) : elementSpot(document.documentElement.dataset.layout === 'wide' ? `[data-shelf="${src.bag}"]` : '[data-bag]');
       if (from && to) fx.current?.fly(itemIcon(order.items[i]), from, to, i * 90);
     });
     setLeaving((l) => [...l, result.order]);
@@ -445,6 +491,11 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
     tutorialDone();
     const before = streak.current.level;
     streak.current = engine.feverDeliver(streak.current, result.tip > 0);
+    // chốt trúng Đơn Nóng: lửa lên thêm một nấc
+    if (result.hot) {
+      streak.current = engine.feverDeliver(streak.current, true);
+      say('toast.hot');
+    }
     st.bestStreak = Math.max(st.bestStreak ?? 1, streak.current.level);
     if (streak.current.level === 3) {
       audio.win();
@@ -479,8 +530,8 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
     commit();
   };
 
-  const takeOut = (slot: number) => {
-    const at = engine.fromBag(st, slot);
+  const takeOut = (slot: number, target?: number) => {
+    const at = engine.fromBag(st, slot, target);
     if (at === null) return say('toast.noRoom');
     board.current?.spawn(at, at);
     setSelected(at);
@@ -543,18 +594,21 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
   const firstClear = st.shop !== ENDLESS && !save.merge.cleared.includes(st.shop);
   const nextShop = firstClear ? ((st.shop + 1) as ShopId) : null;
   const bonus = st.shop === ENDLESS ? NIGHT_BONUS : firstClear ? SHOPS[st.shop].bonus : 0;
+  const stars = shiftStars(st.shop, st.spent ?? 0);
+  const starCoins = starBonus(st.shop, stars);
   const claim = async (double: boolean) => {
     if (claiming.current) return;
     claiming.current = true;
     if (double && !(await onRewarded('doubleCoins'))) return void (claiming.current = false);
     st.claimed = true;
     audio.coin();
-    const extra = bonus + (double ? st.goods + st.tips + bonus : 0);
+    const extra = bonus + starCoins + (double ? st.goods + st.tips + bonus + starCoins : 0);
     const time = Date.now();
     commit((s) => {
       const e = engine.energyNow(s.energy, time);
       return {
         coins: s.coins + extra,
+        stars: { ...s.stars, [`shop${st.shop}`]: Math.max(stars, s.stars[`shop${st.shop}`] ?? 0) },
         energy: nextShop === null ? e : { value: Math.max(e.value, Math.min(RULES.energyMax, e.value + RULES.openEnergy)), at: e.at },
       };
     });
@@ -636,7 +690,60 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
         </>
       );
     }
+    if (cell?.t === 'crate' || cell?.t === 'glass') {
+      return (
+        <>
+          <img src={itemUrl(cell.id)} alt="" className="ghost" />
+          <span className="strip-name">
+            <b>{t(`cell.${cell.t}`)}</b>
+            <small>{t(`sel.${cell.t}`, { n: cell.hp })}</small>
+          </span>
+        </>
+      );
+    }
+    if (cell?.t === 'conv') {
+      const need = engine.convNeed(cell);
+      return (
+        <>
+          <img src={itemUrl(need)} alt="" className={cell.left ? '' : 'ghost'} />
+          <span className="strip-name">
+            <b>{t('cell.conv')}</b>
+            <small>{cell.left ? t('conv.ready', { n: cell.left }) : cell.batches ? t('conv.need', { name: name(need) }) : t('conv.spent')}</small>
+          </span>
+        </>
+      );
+    }
+    if (cell?.t === 'scrap') return <span className="strip-hint">{t('sel.scrap')}</span>;
     return <span className="strip-hint">{t(tutorial ?? 'sel.hint')}</span>;
+  };
+
+  const par = PAR[st.shop][0];
+  const parMeter = () => (
+    <small className="par" data-stars={stars} aria-label={t('stars.par', { used: st.spent ?? 0, par })}>
+      <i>{'★'.repeat(stars)}<u>{'★'.repeat(3 - stars)}</u></i> ⚡{formatNumber(st.spent ?? 0)}/{formatNumber(par)}
+    </small>
+  );
+  /** kéo món từ Kệ Kho lên bàn (iPad / màn rộng) */
+  const shelfDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    press.current = { x: e.clientX, y: e.clientY, dragged: false };
+  };
+  const shelfMove = (slot: number) => (e: React.PointerEvent) => {
+    const p = press.current;
+    if (!p || (!p.dragged && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 9)) return;
+    p.dragged = true;
+    setGhost({ slot, x: e.clientX, y: e.clientY });
+  };
+  const shelfUp = (slot: number) => (e: React.PointerEvent) => {
+    if (!press.current?.dragged) return;
+    setGhost(null);
+    const at = board.current?.cellAtClient(e.clientX, e.clientY);
+    if (busy() || at === null || at === undefined) return;
+    if (st.board[at]) {
+      const done = engine.bagDrop(st, slot, at);
+      if (done) return landed(at, at, done);
+    }
+    takeOut(slot, at);
   };
 
   return (
@@ -656,17 +763,27 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
           </span>
         </span>
         <CoinPill coins={save.coins} onClick={() => onShop()} />
-        <span className="chip shift">
-          {t('hud.shift', { n: st.served, max: engine.orderCount(st.shop) })}
+        <span className="chip shift" title={t('stars.title')}>
+          <b>{t('hud.shift', { n: st.served, max: engine.orderCount(st.shop) })}</b>
+          {parMeter()}
         </span>
         <button className="btn-round open-settings" onClick={() => setMenu(true)} aria-label={t('settings.title')}>
           <IconGear />
         </button>
       </header>
 
+      <div className="shift-card">
+        <b>{place}</b>
+        <span>{t('hud.shift', { n: st.served, max: engine.orderCount(st.shop) })}</span>
+        <i className="shift-bar">
+          <i style={{ width: `${(st.served / engine.orderCount(st.shop)) * 100}%` }} />
+        </i>
+        {parMeter()}
+      </div>
+
       <ProgressRow event={save.event} daily={save.daily} fire={fire} onQuests={() => setQuests(true)} />
 
-      <section className="orders" aria-label={place}>
+      <section className="orders" aria-label={place} style={{ '--n': Math.max(1, shown.length) } as React.CSSProperties}>
         {shown.map((o) => (
           <OrderCard
             key={o.n}
@@ -674,6 +791,7 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
             have={have}
             ready={!!engine.orderSources(st, o)}
             served={leaving.some((l) => l.n === o.n)}
+            hot={st.hot === o.n}
             accessory={save.equippedAccessory}
             frame={save.equippedFrame}
             onServe={() => serve(o)}
@@ -690,6 +808,32 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
           </div>
         )}
       </main>
+
+      <div className="shelf" aria-label={t('bag.title', { n: engine.bagCount(st), max: bagSize })}>
+        <span className="shelf-name">{t('bag.title', { n: engine.bagCount(st), max: bagSize })}</span>
+        <div className="shelf-slots" style={{ '--n': bagSize } as React.CSSProperties}>
+          {st.bag.map((id, i) => (
+            <button
+              key={i}
+              className={`shelf-slot ${id ? 'full' : ''}`}
+              data-shelf={i}
+              aria-label={id ? name(id) : undefined}
+              onPointerDown={id ? shelfDown : undefined}
+              onPointerMove={id ? shelfMove(i) : undefined}
+              onPointerUp={id ? shelfUp(i) : undefined}
+              onPointerCancel={() => setGhost(null)}
+              onClick={() => {
+                if (press.current?.dragged) return void (press.current = null);
+                if (id) takeOut(i);
+                else if (selected !== null) store(selected);
+              }}
+            >
+              {id && <img src={itemUrl(id)} alt="" />}
+              {id && <small>{parseItem(id).level}</small>}
+            </button>
+          ))}
+        </div>
+      </div>
 
       <footer className="dock">
         <div className={`strip ${tutorial && !cell ? 'strip-tutorial' : ''}`}>
@@ -758,7 +902,7 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
       <canvas ref={fxRef} className="fx" />
       {ghost && (
         <span className="tool-ghost" style={{ left: ghost.x, top: ghost.y }} aria-hidden="true">
-          {TOOL_ICON[ghost.tool]}
+          {ghost.tool ? TOOL_ICON[ghost.tool] : st.bag[ghost.slot!] && <img src={itemUrl(st.bag[ghost.slot!]!)} alt="" />}
         </span>
       )}
 
@@ -814,6 +958,10 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
           goods={st.goods}
           tips={st.tips}
           bonus={bonus}
+          stars={stars}
+          starBonus={starCoins}
+          spent={st.spent ?? 0}
+          par={PAR[st.shop][0]}
           energy={nextShop === null ? 0 : RULES.openEnergy}
           hearts={save.hearts}
           streak={st.bestStreak ?? 1}

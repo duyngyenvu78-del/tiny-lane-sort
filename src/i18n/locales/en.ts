@@ -338,6 +338,23 @@ const en: TranslationSchema = {
   'item.wing-2': 'Butterfly Pair',
   'item.wing-3': 'Butterfly Swarm',
   'item.wing-4': 'Monarch Glow',
+  'cell.crate': 'Wooden crate',
+  'cell.glass': 'Glass dome',
+  'cell.conv': 'Processor',
+  'order.hot': 'Hot order',
+  'stars.title': 'Efficiency stars',
+  'stars.par': '⚡ used {used} / 3★ goal {par}',
+  'receipt.starBonus': 'Star bonus',
+  'sel.crate': 'Merge next to it to open · {n} left',
+  'sel.glass': 'Merge beside it or drop a match · {n} layers',
+  'sel.scrap': 'Spilled flour: tap to clean',
+  'conv.need': 'Waiting: drag {name} in',
+  'conv.ready': 'Batch ready: tap {n} more times',
+  'conv.spent': 'No batches left this shift',
+  'toast.fed': 'Loaded! Tap it for a special batch',
+  'toast.hot': '🔥 Hot order first: bigger tip, more fire',
+  'toast.heat': '♨️ Overheating: rarer drops, but flour may spill',
+  'toast.scrap': 'Flour spilled! Tap to clean',
 };
 
 export default en;

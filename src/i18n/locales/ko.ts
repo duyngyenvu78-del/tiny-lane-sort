@@ -338,6 +338,23 @@ const ko: TranslationSchema = {
   'item.wing-2': '나비 한 쌍',
   'item.wing-3': '나비 떼',
   'item.wing-4': '여왕나비',
+  'cell.crate': '나무 상자',
+  'cell.glass': '유리 덮개',
+  'cell.conv': '가공기',
+  'order.hot': '급한 주문',
+  'stars.title': '효율 별',
+  'stars.par': '사용 ⚡{used} / 3★ 목표 {par}',
+  'receipt.starBonus': '별 보너스',
+  'sel.crate': '옆에서 합치면 열려요 · {n}번',
+  'sel.glass': '옆에서 합치거나 같은 걸 올려요 · {n}겹',
+  'sel.scrap': '흘린 가루: 눌러서 치워요',
+  'conv.need': '대기 중: {name}을(를) 넣어요',
+  'conv.ready': '갓 구웠어요: {n}번 더 눌러요',
+  'conv.spent': '이번 근무는 끝났어요',
+  'toast.fed': '넣었어요! 눌러서 특별 생산',
+  'toast.hot': '🔥 급한 주문 성공: 팁과 불꽃 추가',
+  'toast.heat': '♨️ 과열: 희귀품 증가, 가루 주의',
+  'toast.scrap': '가루가 튀었어요! 눌러 치워요',
 };
 
 export default ko;

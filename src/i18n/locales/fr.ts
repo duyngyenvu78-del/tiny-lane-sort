@@ -338,6 +338,23 @@ const fr: TranslationSchema = {
   'item.wing-2': 'Paire de papillons',
   'item.wing-3': 'Nuée de papillons',
   'item.wing-4': 'Papillon royal',
+  'cell.crate': 'Caisse en bois',
+  'cell.glass': 'Cloche de verre',
+  'cell.conv': 'Transformateur',
+  'order.hot': 'Commande chaude',
+  'stars.title': 'Étoiles d’efficacité',
+  'stars.par': '⚡ utilisés {used} / objectif 3★ {par}',
+  'receipt.starBonus': 'Bonus d’étoiles',
+  'sel.crate': 'Fusionne à côté pour ouvrir · reste {n}',
+  'sel.glass': 'Fusionne à côté ou dépose le même · {n}',
+  'sel.scrap': 'Farine renversée : touche pour nettoyer',
+  'conv.need': 'En attente : glisse {name}',
+  'conv.ready': 'Fournée prête : touche {n} fois',
+  'conv.spent': 'Plus de fournées ce service',
+  'toast.fed': 'Chargé ! Touche pour la fournée',
+  'toast.hot': '🔥 Commande chaude : plus de pourboire',
+  'toast.heat': '♨️ Surchauffe : plus de rares, gare à la farine',
+  'toast.scrap': 'Farine renversée ! Touche pour nettoyer',
 };
 
 export default fr;

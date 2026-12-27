@@ -338,6 +338,23 @@ const zhCN: TranslationSchema = {
   'item.wing-2': '双蝶',
   'item.wing-3': '蝶群',
   'item.wing-4': '蝶王',
+  'cell.crate': '木箱',
+  'cell.glass': '玻璃罩',
+  'cell.conv': '加工机',
+  'order.hot': '热门订单',
+  'stars.title': '效率星级',
+  'stars.par': '已用⚡{used} / 3★目标{par}',
+  'receipt.starBonus': '星级奖励',
+  'sel.crate': '在旁边合成打开 · 还需{n}次',
+  'sel.glass': '旁边合成或放入相同物品 · {n}层',
+  'sel.scrap': '洒出的面粉：点击清理',
+  'conv.need': '等待中：拖入{name}',
+  'conv.ready': '出炉啦：还可点击{n}次',
+  'conv.spent': '本班次次数已用完',
+  'toast.fed': '已投料！点击领取特制品',
+  'toast.hot': '🔥热门订单：小费与连击加成',
+  'toast.heat': '♨️过热：稀有更多，小心面粉飞溅',
+  'toast.scrap': '面粉洒了！点击清理',
 };
 
 export default zhCN;

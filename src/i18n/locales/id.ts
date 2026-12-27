@@ -338,6 +338,23 @@ const id: TranslationSchema = {
   'item.wing-2': 'Sepasang Kupu',
   'item.wing-3': 'Kawanan Kupu',
   'item.wing-4': 'Ratu Kupu',
+  'cell.crate': 'Peti kayu',
+  'cell.glass': 'Kubah kaca',
+  'cell.conv': 'Mesin olah',
+  'order.hot': 'Pesanan panas',
+  'stars.title': 'Bintang efisiensi',
+  'stars.par': '⚡ dipakai {used} / target 3★ {par}',
+  'receipt.starBonus': 'Bonus bintang',
+  'sel.crate': 'Gabung di sebelahnya · sisa {n}',
+  'sel.glass': 'Gabung di sebelah atau taruh yang sama · {n}',
+  'sel.scrap': 'Tepung tumpah: ketuk untuk bersihkan',
+  'conv.need': 'Menunggu: seret {name}',
+  'conv.ready': 'Adonan siap: ketuk {n} kali',
+  'conv.spent': 'Adonan habis di sif ini',
+  'toast.fed': 'Terisi! Ketuk untuk hasil spesial',
+  'toast.hot': '🔥 Pesanan panas: tip dan api bertambah',
+  'toast.heat': '♨️ Kepanasan: barang langka naik, awas tepung',
+  'toast.scrap': 'Tepung tumpah! Ketuk untuk bersihkan',
 };
 
 export default id;

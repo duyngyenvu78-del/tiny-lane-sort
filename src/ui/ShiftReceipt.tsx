@@ -13,15 +13,28 @@ interface Props {
   /** chuỗi lửa cao nhất trong ca và số món được nâng cấp miễn phí nhờ nó */
   streak: number;
   feverUps: number;
+  /** sao hiệu suất của ca, túi vàng kèm theo, ⚡ đã dùng và mốc 3★ */
+  stars: number;
+  starBonus: number;
+  spent: number;
+  par: number;
   canAd: boolean;
   onClaim(double: boolean): void;
 }
 
-export function ShiftReceipt({ place, goods, tips, bonus, energy, hearts, streak, feverUps, canAd, onClaim }: Props) {
+export function ShiftReceipt({ place, goods, tips, bonus, energy, hearts, streak, feverUps, stars, starBonus, spent, par, canAd, onClaim }: Props) {
   const { t, formatNumber } = useI18n();
-  const total = goods + tips + bonus;
+  const total = goods + tips + bonus + starBonus;
   return (
     <Modal title={t('receipt.title')}>
+      <div className="star-row" role="img" aria-label={`${t('stars.title')}: ${stars}/3`}>
+        {[1, 2, 3].map((n) => (
+          <i key={n} className={n <= stars ? 'on' : ''}>
+            ★
+          </i>
+        ))}
+        <small>{t('stars.par', { used: spent, par })}</small>
+      </div>
       <div className="receipt">
         <p className="receipt-place">{place}</p>
         <dl>
@@ -33,6 +46,12 @@ export function ShiftReceipt({ place, goods, tips, bonus, energy, hearts, streak
             <>
               <dt>{t('receipt.bonus')}</dt>
               <dd>{formatNumber(bonus)}</dd>
+            </>
+          )}
+          {starBonus > 0 && (
+            <>
+              <dt>{t('receipt.starBonus')}</dt>
+              <dd>{formatNumber(starBonus)}</dd>
             </>
           )}
           {energy > 0 && (

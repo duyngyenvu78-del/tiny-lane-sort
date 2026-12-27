@@ -78,7 +78,6 @@ export function IntroScreen({ paused, onLanguage, onDone }: Props) {
       {[0, 1, 2].map((i) => (
         <div key={i} className={`intro-bg bg-${i + 1} ${i === page ? 'on' : ''}`} />
       ))}
-      <div className="sunburst" />
       <div className="intro-top">
         <button className="btn-round lang-btn" onClick={onLanguage} aria-label={t('lang.title')}>
           <IconGlobe />

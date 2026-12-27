@@ -36,10 +36,13 @@ await run(OUT, async ({ base, send, evaluate, waitFor, tap, click, shot, step, r
   /** thẻ khách, nút, bàn đều nằm trọn trong khung, ô đủ to để chạm */
   const layout = async () => {
     const out = await evaluate(`(()=>{const out=[];const f=document.querySelector('.frame').getBoundingClientRect();
-      for(const el of document.querySelectorAll('.topbar>:not(.fever),.progress-row>*,.order,.strip,.navrow button,.boardwrap')){const b=el.getBoundingClientRect();
+      for(const el of [...document.querySelectorAll('.topbar>:not(.fever),.progress-row>*,.order,.shelf-slot,.strip,.navrow button,.boardwrap')].filter(e=>e.offsetWidth)){const b=el.getBoundingClientRect();
         if(b.left<f.left-1||b.right>f.right+1||b.top<-1||b.bottom>innerHeight+1)out.push('lọt ngoài '+el.className);
+        if(el.matches('.order')){const kids=[...el.querySelectorAll('.order-items,.tipbar,.serve,.order-pay')].map(e=>e.getBoundingClientRect());
+          for(const k of kids)if(k.bottom>b.bottom+1||k.right>b.right+1)out.push('phiếu tràn nội dung');
+          for(let i=0;i<kids.length;i++)for(let j=i+1;j<kids.length;j++){const A=kids[i],B=kids[j];if(Math.min(A.right,B.right)-Math.max(A.left,B.left)>1&&Math.min(A.bottom,B.bottom)-Math.max(A.top,B.top)>2)out.push('phiếu đè nhau')}}
         if(!el.matches('.boardwrap,.topbar>*')&&el.scrollWidth>el.clientWidth+2)out.push('tràn ngang '+el.className+' '+el.textContent)}
-      const bar=[...document.querySelectorAll('.topbar>:not(.fever)')].map(e=>e.getBoundingClientRect());
+      const bar=[...document.querySelectorAll('.topbar>:not(.fever)')].filter(e=>e.offsetWidth).map(e=>e.getBoundingClientRect());
       for(let i=1;i<bar.length;i++)if(bar[i-1].right>bar[i].left+0.5)out.push('thanh trên chồng nhau');
       for(const [a,b] of [['.topbar','.progress-row'],['.progress-row','.orders'],['.topbar','.orders'],['.orders','.boardwrap'],['.boardwrap','.dock']]){const A=document.querySelector(a).getBoundingClientRect(),B=document.querySelector(b).getBoundingClientRect();
         if(Math.min(A.right,B.right)-Math.max(A.left,B.left)>1&&Math.min(A.bottom,B.bottom)-Math.max(A.top,B.top)>1)out.push('chồng lấn '+a+'/'+b)}
@@ -70,7 +73,7 @@ await run(OUT, async ({ base, send, evaluate, waitFor, tap, click, shot, step, r
     const mascot = await evaluate(`Math.min(...[...document.querySelectorAll('.order .mascot')].map(e=>e.getBoundingClientRect().height))`);
     assert(mascot >= 44, `mascot nhỏ ${mascot}px`);
     const wraps = (await cells(`c?.t==='wrap'`)).length;
-    assert(wraps === 21, `ô giấy ${wraps}`);
+    assert(wraps === 17, `ô giấy ${wraps}`);
     return `${await layout()}, ${wraps}/56 ô giấy`;
   });
   await step('chạm Máy Sinh Đồ trừ 1⚡', async () => {
@@ -170,7 +173,7 @@ await run(OUT, async ({ base, send, evaluate, waitFor, tap, click, shot, step, r
     await waitFor(`window.__tls.state.shop === 1`);
     await sleep(900);
     const s = await saved();
-    assert(s.coins === coins + 80 && s.merge.cleared.includes(0) && s.merge.shop === 1, JSON.stringify([s.coins - coins, s.merge.cleared]));
+    assert(s.coins === coins + 80 + 40 && s.stars.shop0 === 3 && s.merge.cleared.includes(0) && s.merge.shop === 1, JSON.stringify([s.coins - coins, s.merge.cleared]));
     assert(!(await evaluate(`!!document.querySelector('.ad-overlay')`)), 'interstitial ở ca 1');
     await shot('390-shop2');
     return await layout();
@@ -501,6 +504,112 @@ await run(OUT, async ({ base, send, evaluate, waitFor, tap, click, shot, step, r
     await shot('375-shop4');
     return await layout();
   });
+  // ---------- Đợt 4 ----------
+  const info = (i) => evaluate(`__tls.state.board[${i}]`);
+  await step('bàn mở màn Tiệm 1: domino, không lặp Bột', async () => {
+    await open(fresh);
+    await play();
+    await sleep(600);
+    const flour = (await cells(`c?.t==='item'&&c.id==='bake-2'`)).length;
+    const locked = (await cells(`c?.t==='wrap'`)).length;
+    assert(flour <= 3 && locked === 17, `bột mở ${flour}, khóa ${locked}`);
+    await shot('390-t1-open');
+  });
+  await step('thùng gỗ bung khi ghép sát cạnh, Đơn Nóng, Máy Chế Biến', async () => {
+    await open(at3(1));
+    await play();
+    const [crate] = await cells(`c?.t==='crate'`);
+    const [conv] = await cells(`c?.t==='conv'`);
+    assert(crate !== undefined && conv !== undefined && (await count('.order-hot')) === 1, 'thiếu thùng / máy / đơn nóng');
+    await sleep(600);
+    await shot('390-t2-open');
+    // ghép ngay cạnh một thùng
+    const [a, b] = await evaluate(`(()=>{const s=__tls.state,b=s.board;const near=[${crate}-7,${crate}+7,${crate}-1,${crate}+1].filter(i=>i>=0&&i<56);
+      const to=near.find(i=>!b[i]||b[i].t==='item');const from=b.findIndex((c,i)=>!c&&i!==to);b[to]={t:'item',id:'tea-1'};b[from]={t:'item',id:'tea-1'};return [from,to]})()`);
+    const hp = (await info(crate)).hp;
+    await tapCell(a);
+    await tapCell(b);
+    await sleep(400);
+    const after = await info(crate);
+    assert(hp > 1 ? after.hp === hp - 1 : after.t === 'item', 'thùng không bung ' + JSON.stringify(after));
+    // nạp Trà đá C3 vào máy rồi lấy mẻ
+    const [feed] = await put('tea-3');
+    await tapCell(feed);
+    await tapCell(conv);
+    await sleep(300);
+    const left = (await info(conv)).left;
+    assert(left >= 3, 'chưa nạp được ' + left);
+    await shot('390-t2-conv');
+    const items = (await cells(`c?.t==='item'`)).length;
+    await tapCell(conv);
+    await sleep(500);
+    assert((await info(conv)).left === left - 1 && (await cells(`c?.t==='item'`)).length === items + 1, 'mẻ không nhả');
+  });
+  await step('chụp kính nứt rồi vỡ, lò quá nhiệt văng bột, chạm để dọn', async () => {
+    await open(at3(4));
+    await play();
+    const [glass] = await cells(`c?.t==='glass'`);
+    assert(glass !== undefined, 'không có kính');
+    await evaluate(`__tls.state.board[${glass}].hp=1`);
+    const [gen] = await cells(`c?.t==='gen'`);
+    await evaluate(`window.__r=Math.random;Math.random=()=>0.05`);
+    for (let i = 0; i < 6; i++) await tapCell(gen);
+    await evaluate('Math.random=window.__r');
+    await sleep(500);
+    const scrap = await cells(`c?.t==='scrap'`);
+    assert(scrap.length > 0, 'không văng bột');
+    await shot('390-t5-heat');
+    await tapCell(scrap[0]);
+    assert((await info(scrap[0])) === null, 'không dọn được');
+    const [locked] = await cells(`c?.t==='glass'&&c.hp===2`);
+    const id = (await info(locked)).id;
+    const [match] = await put(id);
+    await tapCell(match);
+    await tapCell(locked);
+    assert((await info(locked)).t === 'item', 'thả món trùng không phá kính');
+  });
+  await step('Hóa Đơn Chốt Ca chấm 1–3★', async () => {
+    await open(at3(1));
+    await play();
+    await evaluate(`(()=>{const s=__tls.state;s.spent=38;s.orders=[s.orders[0]];s.called=7;s.served=6;const b=s.board;for(const id of s.orders[0].items){const e=b.findIndex(c=>!c);b[e]={t:'item',id}}})()`);
+    await waitFor(`document.querySelector('.order-ready')`);
+    await click('.order-ready');
+    await waitFor(`document.querySelector('.star-row')`);
+    await sleep(900);
+    assert((await count('.star-row i.on')) === 2, 'sai số sao');
+    await shot('390-receipt-stars');
+  });
+  await step('iPad: hai cột, Kệ Kho kéo thả hai chiều', async () => {
+    for (const [w, h] of [[768, 1024], [1024, 768]]) {
+      await open(at3(4, { bagSlots: 8 }), w, h);
+      await play();
+      assert((await count('.shelf-slot')) === 8 && (await evaluate(`document.querySelector('.shelf').offsetWidth`)) > 0, 'không có kệ kho');
+      const drag = async (a, z) => {
+        await mouse('mousePressed', a);
+        for (let i = 1; i <= 6; i++) await mouse('mouseMoved', { x: a.x + ((z.x - a.x) * i) / 6, y: a.y + ((z.y - a.y) * i) / 6 });
+        await mouse('mouseReleased', z);
+        await sleep(350);
+      };
+      const slot = () => evaluate(`(()=>{const b=document.querySelector('[data-shelf="0"]').getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}})()`);
+      const [from] = await put('feast-2');
+      await sleep(200);
+      await drag(await spot(from), await slot());
+      assert((await evaluate('__tls.state.bag[0]')) === 'feast-2' && (await info(from)) === null, 'không cất được');
+      await drag(await slot(), await spot(from));
+      assert((await evaluate('__tls.state.bag[0]')) === null && (await info(from))?.id === 'feast-2', 'không kéo ra được');
+      await put('feast-3');
+      await drag(await spot(from), await slot());
+      await produce();
+      await sleep(500);
+      await shot(`${w}-wide`);
+      await layout();
+    }
+    await open(at3(1), 1440, 900);
+    await play();
+    await shot('1440-wide');
+    return await layout();
+  });
+
   await step('sprite thật thay hình Canvas khi khai trong manifest', async () => {
     const dir = 'dist/assets/sprites';
     const manifest = readFileSync(`${dir}/manifest.json`, 'utf8');

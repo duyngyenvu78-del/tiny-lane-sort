@@ -3,7 +3,6 @@ import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react
 import { audio } from '../game/audio';
 import { dprCap } from '../render/device';
 import { drawMascot } from '../render/mascots';
-import { INK } from '../render/cel';
 import { itemIcon } from '../render/itemArt';
 import type { ItemKey } from '../game/mergeTypes';
 
@@ -69,12 +68,23 @@ const span = (p: number, a: number, b: number) => ease(clamp((p - a) / (b - a)))
 const spring = (v: number) => (v <= 0 ? 0 : v >= 1 ? 1 : 1 + 2.7 * (v - 1) ** 3 + 1.7 * (v - 1) ** 2);
 
 function box(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, fill: string, r = 12) {
+  const path = (dy: number) => {
+    g.beginPath();
+    g.roundRect ? g.roundRect(x, y + dy, w, h, r) : g.rect(x, y + dy, w, h);
+    g.fill();
+  };
+  // cùng ngôn ngữ gốm với bàn chơi: thành khối dưới đáy, mép sáng trên, không viền mực
+  g.fillStyle = 'rgba(90, 52, 20, 0.2)';
+  path(8);
+  g.fillStyle = '#d9b985';
+  path(5);
   g.fillStyle = fill;
-  g.strokeStyle = INK;
-  g.lineWidth = 3.5;
+  path(0);
+  g.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+  g.lineWidth = 1.5;
   g.beginPath();
-  g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h);
-  g.fill();
+  g.moveTo(x + r, y + 1.5);
+  g.lineTo(x + w - r, y + 1.5);
   g.stroke();
 }
 

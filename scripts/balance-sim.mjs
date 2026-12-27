@@ -22,11 +22,13 @@ const PACE = { tap: 1.3, merge: 2.4, deliver: 3, sell: 3, intro: 12, think: 1.15
 /** want = hệ số người chơi thích dùng; fire = có hưởng Chuỗi Lửa và bong bóng (video miễn phí) */
 function playShift(shop, seed, carry, want, fire, night = 0) {
   const r = m.rng(seed);
-  const s = m.createShop(shop, seed, night);
+  const s = m.createShop(shop, night);
+  const lockedCells = () => s.board.filter((c) => c && (c.t === 'wrap' || c.t === 'crate' || c.t === 'glass')).length;
+  const lockedStart = lockedCells();
   let now = 1_000_000;
   let energy = { value: carry, at: now };
   let streak = { level: 1, heat: 0, rush: 0 };
-  const st = { spent: 0, points: 0, taps: 0, full: 0, sells: 0, waitEnergy: 0, seconds: PACE.intro, stuck: false, ups: 0, bubbles: 0 };
+  const st = { fed: 0, scraps: 0, spent: 0, points: 0, taps: 0, full: 0, sells: 0, waitEnergy: 0, seconds: PACE.intro, stuck: false, ups: 0, bubbles: 0 };
   const act = (sec) => {
     const ms = sec * PACE.think * (0.8 + r() * 0.4) * 1000;
     now += ms;
@@ -40,8 +42,11 @@ function playShift(shop, seed, carry, want, fire, night = 0) {
   for (let step = 0; step < 6000 && !m.shiftDone(s); step++) {
     const ready = s.orders.find((o) => m.orderSources(s, o));
     if (ready) {
-      const d = m.deliver(s, ready.n);
+      // người chơi ưu tiên Đơn Nóng khi đủ món
+      const hot = s.orders.find((o) => o.n === s.hot && m.orderSources(s, o));
+      const d = m.deliver(s, (hot ?? ready).n);
       if (fire) streak = m.feverDeliver(streak, d.tip > 0);
+      if (fire && d.hot) streak = m.feverDeliver(streak, d.tip > 0);
       act(PACE.deliver);
       continue;
     }
@@ -52,7 +57,31 @@ function playShift(shop, seed, carry, want, fire, night = 0) {
       act(PACE.deliver);
       continue;
     }
+    const scrap = s.board.findIndex((c) => c?.t === 'scrap');
+    if (scrap >= 0) {
+      m.clearScrap(s, scrap);
+      st.scraps++;
+      act(PACE.tap);
+      continue;
+    }
+    const hotConv = s.board.findIndex((c) => c?.t === 'conv' && c.left > 0);
+    if (hotConv >= 0 && m.emptyCells(s).length) {
+      m.eject(s, hotConv, r);
+      act(PACE.tap);
+      continue;
+    }
     const need = needs();
+    const conv = s.board.findIndex((c) => c?.t === 'conv' && !c.left && c.batches > 0);
+    if (conv >= 0) {
+      const want3 = m.convNeed(s.board[conv]);
+      const spare = s.board.map((c, i) => [c, i]).filter(([c]) => c?.t === 'item' && c.id === want3);
+      if (spare.length > need.filter((id) => id === want3).length) {
+        m.drop(s, spare[0][1], conv, r);
+        st.fed++;
+        act(PACE.merge);
+        continue;
+      }
+    }
     const have = (id) => s.board.filter((c) => c?.t === 'item' && c.id === id).length + s.bag.filter((v) => v === id).length;
     const pairs = m.mergePairs(s).filter(([a]) => {
       const id = s.board[a].id;
@@ -62,8 +91,19 @@ function playShift(shop, seed, carry, want, fire, night = 0) {
     if (pairs.length) {
       const unwrap = pairs.filter(([, b]) => s.board[b].t === 'wrap');
       const pool = unwrap.length && r() < 0.7 ? unwrap : pairs;
-      const [a, b] = pool[Math.floor(r() * pool.length)];
-      m.drop(s, a, b);
+      // thích ghép cạnh thùng/kính; không có thì đôi khi dời món tới sát chướng ngại rồi mới ghép
+      const sealed = (i) => m.neighbors(i).some((n) => ['crate', 'glass'].includes(s.board[n]?.t));
+      const near = pool.filter(([, b]) => sealed(b));
+      let [a, b] = (near.length ? near : pool)[Math.floor(r() * (near.length || pool.length))];
+      if (!near.length && s.board[b].t === 'item' && r() < 0.6) {
+        const spot = m.emptyCells(s).find(sealed);
+        if (spot !== undefined) {
+          m.drop(s, b, spot);
+          b = spot;
+          act(PACE.merge);
+        }
+      }
+      m.drop(s, a, b, r);
       st.points += m.addEventPoints({ id: m.eventId(now), points: 0, claimed: 0 }, m.parseItem(s.board[b].id).level, streak.level === 3, now).event.points;
       if (fire) m.makeBubble(s, b, r);
       act(PACE.merge);
@@ -118,6 +158,8 @@ function playShift(shop, seed, carry, want, fire, night = 0) {
     }
   }
   st.done = m.shiftDone(s);
+  st.opened = lockedStart ? 1 - lockedCells() / lockedStart : 1;
+  st.stars = m.shiftStars(shop, st.spent);
   st.left = m.energyNow(energy, now).value;
   return st;
 }
@@ -145,6 +187,49 @@ function campaign(want, fire) {
   return runs;
 }
 
+// ---------- bố cục mở màn ----------
+const opening = [...m.SHOPS.map((d) => d.id), m.ENDLESS].map((shop) => {
+  const s = m.createShop(shop, 0);
+  const count = (pred) => s.board.filter((c) => c && pred(c)).length;
+  const locked = (c) => c.t === 'wrap' || c.t === 'crate' || c.t === 'glass';
+  const worst = (pred) => {
+    const by = {};
+    for (const c of s.board) if (c && pred(c)) by[c.id] = (by[c.id] ?? 0) + 1;
+    return Math.max(0, ...Object.values(by));
+  };
+  // ghép tham lam không tốn ⚡ ngay lúc mở màn (chuỗi domino)
+  const copy = m.createShop(shop, 0);
+  let domino = 0;
+  for (let pairs = m.mergePairs(copy); pairs.length; pairs = m.mergePairs(copy)) {
+    const next = pairs.find(([, b]) => copy.board[b].t !== 'item') ?? pairs[0];
+    m.drop(copy, next[0], next[1]);
+    domino++;
+  }
+  // ô khóa nào cũng phải có đường mở: túi giấy tự mở được, thùng/kính cần một ô kề trở thành chỗ trống
+  const space = s.board.map((c) => !c || c.t === 'item');
+  for (let changed = true; changed; ) {
+    changed = false;
+    s.board.forEach((c, i) => {
+      if (space[i] || !c || !locked(c)) return;
+      if (m.neighbors(i).some((n) => space[n])) changed = space[i] = true;
+    });
+  }
+  return {
+    'tiệm': shop === m.ENDLESS ? 'Đêm' : shop + 1,
+    'khóa %': Math.round((100 * count(locked)) / 56),
+    'giấy': count((c) => c.t === 'wrap'),
+    'thùng': count((c) => c.t === 'crate'),
+    'kính': count((c) => c.t === 'glass'),
+    'máy CB': count((c) => c.t === 'conv'),
+    'mở sẵn trùng nhiều nhất': worst((c) => c.t === 'item'),
+    'khóa trùng nhiều nhất': worst(locked),
+    'domino 0⚡': domino,
+    'kẹt': s.board.filter((c, i) => c && locked(c) && !space[i]).length,
+  };
+});
+console.log('Bàn mở màn');
+console.table(opening);
+
 const CASES = [
   ['×1, không lửa/bong bóng', 1, false],
   ['×1 + lửa + bong bóng', 1, true],
@@ -164,7 +249,12 @@ const row = (a, k) => {
     'đầy bàn': +avg(pick('full')).toFixed(2),
     'chờ ⚡ (s)': Math.round(avg(pick('waitEnergy'))),
     '% không chờ': Math.round((100 * a.filter((s) => !s.waitEnergy).length) / a.length),
-    'điểm sự kiện': Math.round(avg(pick('points'))),
+    'mở khóa %': Math.round(100 * avg(pick('opened'))),
+    'mẻ': +avg(pick('fed')).toFixed(1),
+    'bột thừa': +avg(pick('scraps')).toFixed(1),
+    'Par 3★/2★': m.PAR[Math.min(k, m.ENDLESS)].join('/'),
+    '3★ %': Math.round((100 * a.filter((s) => s.stars === 3).length) / a.length),
+    '≥2★ %': Math.round((100 * a.filter((s) => s.stars >= 2).length) / a.length),
   };
 };
 for (const c of [0, 1, 3]) {
@@ -176,6 +266,9 @@ const t1 = all[0].runs[0];
 const base = all[1].runs;
 const noWait = (a) => a.filter((s) => !s.waitEnergy).length / a.length;
 const checks = [
+  ['mở màn: mỗi loại mở sẵn ≤ 3 bản, khóa trùng ≤ 8; Tiệm 1 Bột (bake-2) mở ≤ 4', opening.every((o) => o['mở sẵn trùng nhiều nhất'] <= 3 && o['khóa trùng nhiều nhất'] <= 8) && m.createShop(0).board.filter((c) => c?.t === 'item' && c.id === 'bake-2').length <= 4 && m.createShop(0).board.filter((c) => c?.t === 'wrap' && c.id === 'bake-2').length <= 4],
+  ['mở màn: không ô khóa nào kẹt vĩnh viễn', opening.every((o) => !o['kẹt'])],
+  ['tỷ lệ khóa tăng dần: T1 ~30%, T2–3 35–38%, T4–6 40–44%, T7–9 44–48%', opening.slice(0, 9).every((o, i) => { const [lo, hi] = i === 0 ? [28, 32] : i < 3 ? [34, 39] : i < 6 ? [40, 45] : [44, 49]; return o['khóa %'] >= lo && o['khóa %'] <= hi; })],
   ['mọi cấu hình đều chốt được cả 9 tiệm và các đêm (không kẹt)', all.every(({ runs }) => runs.flat().every((s) => s.done && !s.stuck))],
   ['Tiệm 1 (×1, không lửa) trung bình 3–5 phút', avg(t1.map((s) => s.seconds)) >= 180 && avg(t1.map((s) => s.seconds)) <= 300],
   ['×1 có lửa: ca nào p90 cũng ≤ 120⚡', base.every((a) => q(a.map((s) => s.spent), 0.9) <= 120)],

@@ -75,7 +75,30 @@ export const RULES = {
   bubbleRate: 0.22,
   bubbleMs: 60_000,
   bubbleCoins: 2,
+  /** Đơn Nóng: tiền bo nhân thêm */
+  hotTip: 1.25,
+  /** Máy Chế Biến: số mẻ mỗi ca, số lượt mỗi mẻ (tối thiểu), cơ hội được thêm 1 lượt */
+  convBatches: 2,
+  convUses: 3,
+  convBonusRate: 0.35,
+  /** Lò Quá Nhiệt: ≥ `heatRed` cú chạm trong `heatMs` là vào vùng đỏ */
+  heatMs: 6_000,
+  heatRed: 5,
+  heatMax: 6,
+  heatSide: 0.15,
+  heatScrap: 0.2,
+  /** ngần này bản sao cấp thấp nằm không thì Máy Sinh đổi hướng */
+  glut: 4,
 };
+
+/** Máy Chế Biến từ Tiệm 2, Chụp Kính từ Tiệm 4, Lò Quá Nhiệt từ Tiệm 5 */
+export const hasHeat = (shop: ShopId) => shop >= 4;
+
+/** [3★, 2★]: tổng ⚡ tối đa mỗi ca; hiệu chỉnh bằng scripts/balance-sim.mjs */
+export const PAR: [number, number][] = [[28, 40], [30, 45], [36, 55], [38, 55], [42, 60], [48, 70], [50, 75], [48, 72], [60, 95], [30, 45]];
+export const shiftStars = (shop: ShopId, spent: number) => (spent <= PAR[shop][0] ? 3 : spent <= PAR[shop][1] ? 2 : 1);
+/** túi Vàng theo số sao */
+export const starBonus = (shop: ShopId, stars: number) => (stars === 3 ? 40 + shop * 10 : stars === 2 ? 20 + shop * 5 : 0);
 
 /** thưởng Sổ Tay theo cấp 1..6 */
 const ALBUM_COINS = [0, 5, 8, 12, 18, 28, 40];

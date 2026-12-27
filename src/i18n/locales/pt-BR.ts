@@ -338,6 +338,23 @@ const ptBR: TranslationSchema = {
   'item.wing-2': 'Par de borboletas',
   'item.wing-3': 'Revoada de borboletas',
   'item.wing-4': 'Borboleta rainha',
+  'cell.crate': 'Caixote',
+  'cell.glass': 'Redoma de vidro',
+  'cell.conv': 'Processadora',
+  'order.hot': 'Pedido quente',
+  'stars.title': 'Estrelas de eficiência',
+  'stars.par': '⚡ usados {used} / meta 3★ {par}',
+  'receipt.starBonus': 'Bônus de estrelas',
+  'sel.crate': 'Junte ao lado para abrir · faltam {n}',
+  'sel.glass': 'Junte ao lado ou solte um igual · {n}',
+  'sel.scrap': 'Farinha caída: toque para limpar',
+  'conv.need': 'Esperando: arraste {name}',
+  'conv.ready': 'Fornada pronta: toque {n} vezes',
+  'conv.spent': 'Sem fornadas neste turno',
+  'toast.fed': 'Carregada! Toque para a fornada',
+  'toast.hot': '🔥 Pedido quente: mais gorjeta e fogo',
+  'toast.heat': '♨️ Superaquecido: mais raros, cuidado com farinha',
+  'toast.scrap': 'Farinha caiu! Toque para limpar',
 };
 
 export default ptBR;
