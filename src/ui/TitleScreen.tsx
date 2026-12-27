@@ -1,16 +1,15 @@
 import { useEffect, useRef } from 'react';
 import { IconGear, IconBag, IconGlobe, IconHelp, IconMap, IconPlay, IconSound } from '../components/Icons';
 import { audio } from '../game/audio';
-import { makeLevel } from '../game/buildings';
-import type { GameMode, SaveData } from '../game/types';
+import { itemKey, SHOPS } from '../game/mergeChains';
+import type { ShopId } from '../game/mergeTypes';
+import type { SaveData } from '../game/types';
 import { giftState } from '../game/ads';
 import { useI18n } from '../i18n';
+import { INK } from '../render/cel';
 import { dprCap } from '../render/device';
+import { itemIcon } from '../render/itemArt';
 import { drawMascot } from '../render/mascots';
-import { layoutFor } from '../game/roomLayout';
-import { drawRoomCard } from '../render/isoRoom';
-import { drawMotes, roomFor } from '../render/roomThemes';
-import { INK, sprite } from '../render/spriteAtlas';
 import { CoinPill } from './CoinPill';
 import { Awning, Logo } from './Logo';
 import { Mascot } from './Mascot';
@@ -19,15 +18,13 @@ const VERSION = 'v1.0';
 const CREW = ['fox', 'cat', 'bunny'] as const;
 
 /** tiệm thu nhỏ: kệ bày đồ phía sau, quầy gỗ cho mascot đứng, nắng xiên */
-function Diorama({ levelIndex, accessory }: { levelIndex: number; accessory: SaveData['equippedAccessory'] }) {
+function Diorama({ shop, accessory }: { shop: ShopId; accessory: SaveData['equippedAccessory'] }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const cv = ref.current!;
     const g = cv.getContext('2d')!;
-    const level = makeLevel(levelIndex);
-    const goods = level.items.filter((i) => !i.hiddenInsideContainerId);
-    const room = roomFor(level);
-    const backdrop = document.createElement('canvas');
+    const { main, side } = SHOPS[shop];
+    const goods = [1, 2, 3, 4, 5, 6].map((n) => itemKey(main, n)).concat([1, 2, 3, 4].map((n) => itemKey(side, n)));
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     let raf = 0;
     const block = (x: number, y: number, w: number, h: number, fill: string, r = 9) => {
@@ -61,16 +58,11 @@ function Diorama({ levelIndex, accessory }: { levelIndex: number; accessory: Sav
       const counter = to - Math.min(34, (to - from) * 0.14);
       const shelf = counter - size * 1.12;
 
-      // nền là đúng phòng của tầng đang chơi tiếp, vẽ một lần rồi blit
-      if (backdrop.width !== cv.width || backdrop.height !== cv.height) {
-        backdrop.width = cv.width;
-        backdrop.height = cv.height;
-        const bg = backdrop.getContext('2d')!;
-        bg.setTransform(dpr, 0, 0, dpr, 0, 0);
-        // chỉ vỏ phòng (tường, cửa sổ, sàn), để logo và mascot không rối
-        drawRoomCard(bg, room, layoutFor(level.index, level.seed), w, h, { x: 0, y: -60, w: 360, h: 600 }, false);
-      }
-      g.drawImage(backdrop, 0, 0, w, h);
+      const wall = g.createLinearGradient(0, 0, 0, h);
+      wall.addColorStop(0, '#9fe4ff');
+      wall.addColorStop(0.55, '#fff0b8');
+      g.fillStyle = wall;
+      g.fillRect(0, 0, w, h);
       // kệ sau lưng bày sẵn đồ, đáy đồ chạm mặt kệ
       const span = Math.min(w - 24, 460);
       const left = (w - span) / 2;
@@ -81,7 +73,7 @@ function Diorama({ levelIndex, accessory }: { levelIndex: number; accessory: Sav
         if (y - small < from) break;
         for (let i = 0; i < 6; i++) {
           const it = goods[(row * 6 + i) % goods.length];
-          g.drawImage(sprite(it.itemId), left + (span / 6) * (i + 0.5) - small / 2, y - small * 0.92, small, small);
+          g.drawImage(itemIcon(it), left + (span / 6) * (i + 0.5) - small / 2, y - small * 0.92, small, small);
         }
         block(left, y, span, 11, '#e9a85c', 5);
       }
@@ -109,7 +101,7 @@ function Diorama({ levelIndex, accessory }: { levelIndex: number; accessory: Sav
       }
 
       // quầy gỗ kéo dài xuống sau cụm nút
-      block(-6, counter + 8, w + 12, h - counter, room.counter, 0);
+      block(-6, counter + 8, w + 12, h - counter, '#d9904e', 0);
       g.fillStyle = 'rgba(73,40,24,0.12)';
       for (let x = 26; x < w; x += 56) g.fillRect(x, counter + 20, 3, h - counter);
       block(-6, counter - 6, w + 12, 18, '#f6c584', 6);
@@ -123,23 +115,17 @@ function Diorama({ levelIndex, accessory }: { levelIndex: number; accessory: Sav
         g.fill();
         drawMascot(g, m, i === 1 ? 'cheer' : 'happy', x, counter - size * 0.42 - hop, size, t, accessory);
       });
-      g.save();
-      g.scale(w / 360, h / 470);
-      drawMotes(g, room.glow, t, 14);
-      g.restore();
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, [levelIndex, accessory]);
+  }, [shop, accessory]);
   return <canvas ref={ref} className="diorama" />;
 }
 
 interface Props {
   save: SaveData;
-  levelIndex: number;
   onPlay(): void;
   onMap(): void;
-  onMode(m: GameMode): void;
   onSound(): void;
   onShop(): void;
   onLanguage(): void;
@@ -147,13 +133,14 @@ interface Props {
   onIntro(): void;
 }
 
-export function TitleScreen({ save, levelIndex, onPlay, onMap, onMode, onSound, onShop, onLanguage, onSettings, onIntro }: Props) {
+export function TitleScreen({ save, onPlay, onMap, onSound, onShop, onLanguage, onSettings, onIntro }: Props) {
   const { t } = useI18n();
-  const started = Object.keys(save.stars).length > 0;
+  const started = Object.keys(save.merge.shops).length > 0;
+  const shop = save.merge.shop;
   const gift = giftState(save.adStats);
   return (
     <div className="title screen">
-      <Diorama levelIndex={levelIndex} accessory={save.equippedAccessory} />
+      <Diorama shop={shop} accessory={save.equippedAccessory} />
       <div className="title-top">
         <CoinPill coins={save.coins} onClick={onShop} />
         <span className="spacer" />
@@ -190,7 +177,7 @@ export function TitleScreen({ save, levelIndex, onPlay, onMap, onMode, onSound, 
             onPlay();
           }}
         >
-          <IconPlay /> {started ? t('title.continue', { n: levelIndex + 1 }) : t('title.play')}
+          <IconPlay /> {started ? t('title.continue', { name: t(`floor.${SHOPS[shop].key}`) }) : t('title.play')}
         </button>
         <div className="title-links">
           <button className="btn3d shop-btn" onClick={onShop}>
@@ -200,14 +187,6 @@ export function TitleScreen({ save, levelIndex, onPlay, onMap, onMode, onSound, 
           <button className="btn3d btn-sky title-map" onClick={onMap}>
             <IconMap /> {t('result.map')}
           </button>
-        </div>
-        <div className="modes candy-toggle" data-mode={save.mode}>
-          {(['chill', 'rush'] as const).map((m) => (
-            <button key={m} className={`btn3d ${save.mode === m ? 'btn-on' : ''}`} aria-pressed={save.mode === m} onClick={() => onMode(m)}>
-              <b>{t(`mode.${m}`)}</b>
-              <small>{t(`mode.${m}Desc`)}</small>
-            </button>
-          ))}
         </div>
         <span className="version">{VERSION}</span>
       </div>

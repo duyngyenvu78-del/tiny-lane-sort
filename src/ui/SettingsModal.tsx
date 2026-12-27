@@ -5,7 +5,6 @@ import { audio } from '../game/audio';
 import type { SaveData } from '../game/types';
 import { useI18n } from '../i18n';
 import { NATIVE_NAMES } from '../i18n/detectLocale';
-import { LeaveConfirm } from './LeaveConfirm';
 import { Modal } from './Modal';
 
 interface Props {
@@ -15,17 +14,14 @@ interface Props {
   onLanguage(): void;
   onReset(): void;
   /** chỉ có khi đang trong màn chơi */
-  onRestart?(): void;
   onMap?(): void;
   onHome?(): void;
   onIntro(): void;
-  /** đã thao tác trong màn: rời đi phải hỏi lại */
-  dirty?: boolean;
   /** tên tầng đang chơi */
   place?: string;
 }
 
-export function SettingsModal({ save, update, onClose, onLanguage, onReset, onRestart, onMap, onHome, onIntro, dirty, place }: Props) {
+export function SettingsModal({ save, update, onClose, onLanguage, onReset, onMap, onHome, onIntro, place }: Props) {
   const { t, lang } = useI18n();
   const [confirming, setConfirming] = useState(false);
   const [privacy, setPrivacy] = useState(false);
@@ -49,12 +45,6 @@ export function SettingsModal({ save, update, onClose, onLanguage, onReset, onRe
       onPointerUp={() => key === 'sfxVolume' && audio.combo(4)}
     />
   );
-  const [leaving, setLeaving] = useState<'home' | 'intro' | null>(null);
-  const leave = (to: 'home' | 'intro') => (to === 'home' ? onHome?.() : onIntro());
-  if (leaving) {
-    return <LeaveConfirm title={leaving === 'home' ? t('home.confirm') : t('intro.replay')} onStay={() => setLeaving(null)} onLeave={() => leave(leaving)} />;
-  }
-  const ask = (to: 'home' | 'intro') => (dirty ? setLeaving(to) : leave(to));
   return (
     <Modal title={t('settings.title')} onClose={onClose}>
       {place && <p className="place-name">{place}</p>}
@@ -67,18 +57,6 @@ export function SettingsModal({ save, update, onClose, onLanguage, onReset, onRe
         {volume('sfxVolume', save.sfxEnabled, t('settings.sfx'))}
       </div>
       {toggle('haptics', t('settings.haptics'))}
-      {!onRestart && (
-        <div className="row">
-          <span>{t('settings.mode')}</span>
-          <span className="seg">
-            {(['chill', 'rush'] as const).map((m) => (
-              <button key={m} className={save.mode === m ? 'on' : ''} onClick={() => update({ mode: m })}>
-                {t(`mode.${m}`)}
-              </button>
-            ))}
-          </span>
-        </div>
-      )}
       <button className="row" onClick={onLanguage}>
         <span>{t('settings.language')}</span>
         <span className="inline">
@@ -104,16 +82,15 @@ export function SettingsModal({ save, update, onClose, onLanguage, onReset, onRe
           )}
         </div>
       )}
-      {onRestart ? (
+      {onHome ? (
         <div className="stack">
-          <button className="btn3d btn-primary wide" onClick={onRestart}>{t('settings.restart')}</button>
           <button className="btn3d wide go-map" onClick={onMap}>
             <IconMap /> {t('result.map')}
           </button>
-          <button className="btn3d wide go-home" onClick={() => ask('home')}>
+          <button className="btn3d wide go-home" onClick={onHome}>
             <IconHome /> {t('home.title')}
           </button>
-          <button className="btn3d wide replay-intro" onClick={() => ask('intro')}>{t('intro.replay')}</button>
+          <button className="btn3d wide replay-intro" onClick={onIntro}>{t('intro.replay')}</button>
         </div>
       ) : confirming ? (
         <div className="stack">

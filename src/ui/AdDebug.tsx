@@ -23,9 +23,9 @@ export function AdDebug({ save, update }: { save: SaveData; update(patch: (s: Sa
       {open && (
         <div className="ad-debug-panel">
           <code>mode: {ads.mode}</code>
-          <code data-k="completed">completedLevels: {Object.keys(save.stars).length}</code>
+          <code data-k="completed">completedLevels: {save.merge.cleared.length}</code>
           <code data-k="cooldown">
-            interstitialCooldown: {wait.seconds}s · {wait.levels} màn
+            interstitialCooldown: {wait.seconds}s · {wait.levels} ca
           </code>
           <code data-k="today">rewardedToday: {giftState(save.adStats).used}</code>
           <code data-k="totals">

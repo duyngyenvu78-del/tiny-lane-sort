@@ -1,8 +1,8 @@
 // Splash ngắn: tranh thủ pre-render sprite theo từng mẻ nhỏ, chạm để bỏ qua.
 import { useEffect, useRef, useState } from 'react';
-import { CATALOG } from '../game/catalog';
+import { ALL_ITEMS } from '../game/mergeChains';
 import { useI18n } from '../i18n';
-import { sprite } from '../render/spriteAtlas';
+import { itemIcon } from '../render/itemArt';
 import { Logo } from './Logo';
 import { Mascot } from './Mascot';
 
@@ -22,9 +22,9 @@ export function SplashScreen({ onDone }: { onDone(): void }) {
     let loaded = 0;
     const start = performance.now();
     const frame = (now: number) => {
-      for (const item of CATALOG.slice(loaded, loaded + BATCH)) sprite(item.id);
-      loaded = Math.min(CATALOG.length, loaded + BATCH);
-      const progress = Math.min((now - start) / MIN_MS, loaded / CATALOG.length);
+      for (const id of ALL_ITEMS.slice(loaded, loaded + BATCH)) itemIcon(id);
+      loaded = Math.min(ALL_ITEMS.length, loaded + BATCH);
+      const progress = Math.min((now - start) / MIN_MS, loaded / ALL_ITEMS.length);
       if (bar.current) bar.current.style.transform = `translateX(${(progress - 1) * 100}%)`;
       if (progress >= 1) setLeaving(true);
       else raf = requestAnimationFrame(frame);

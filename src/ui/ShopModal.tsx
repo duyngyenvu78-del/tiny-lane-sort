@@ -1,23 +1,22 @@
 // Cửa hàng 4 tab. Dữ liệu và luật mua nằm ở game/shopCatalog.ts; gói bỏ quảng cáo là stub, CHƯA nối thanh toán.
 import { useEffect, useRef, useState } from 'react';
-import { IconBag, IconCoin, IconGift, IconHint, IconMagnet, IconUndo } from '../components/Icons';
+import { IconCoin } from '../components/Icons';
 import { AD_RULES } from '../game/adConfig';
 import { ads, giftState, today, type Placement } from '../game/ads';
 import { audio } from '../game/audio';
 import { CHEST, grant, isEquipped, isOwned, SHOP_ITEMS, toggleEquip, watched, type ShopItem } from '../game/shopCatalog';
-import type { BoosterId, SaveData } from '../game/types';
+import type { SaveData } from '../game/types';
 import { useI18n } from '../i18n';
 import { FxLayer } from '../render/particles';
 import { Mascot } from './Mascot';
 import { Modal } from './Modal';
 
-const BOOSTER_ICON: Record<BoosterId, () => React.JSX.Element> = { undo: IconUndo, hint: IconHint, magnet: IconMagnet, bag: IconBag };
 const FX_GLYPH = { bubble: '○', leaf: '❦', fireworks: '★', gems: '◆' };
 const FX_COLOR = { bubble: '#ff9d52', leaf: '#2f9d55', fireworks: '#7b6dff', gems: '#e0245e' };
 
-export type ShopTab = 'boosters' | 'decor' | 'fx' | 'coins';
-const TABS: [ShopTab, 'shop.tabBoosters' | 'shop.tabDecor' | 'shop.tabFx' | 'shop.tabCoins'][] = [
-  ['boosters', 'shop.tabBoosters'],
+// Lõi Merge-2 không còn booster nên cửa hàng không bán; shopCatalog giữ nguyên dữ liệu.
+export type ShopTab = 'decor' | 'fx' | 'coins';
+const TABS: [ShopTab, 'shop.tabDecor' | 'shop.tabFx' | 'shop.tabCoins'][] = [
   ['decor', 'shop.tabDecor'],
   ['fx', 'shop.tabFx'],
   ['coins', 'shop.tabCoins'],
@@ -138,7 +137,6 @@ export function ShopModal({ save, initialTab, update, onRewarded, onClose }: Pro
     const stock = item.kind === 'booster' || item.kind === 'pack';
     const owned = !stock && isOwned(save, item);
     const worn = !stock && isEquipped(save, item);
-    const Icon = item.kind === 'booster' ? BOOSTER_ICON[item.give] : null;
     return (
       <article
         key={item.id}
@@ -151,11 +149,7 @@ export function ShopModal({ save, initialTab, update, onRewarded, onClose }: Pro
         {vip && item.rarity === 'promax' && <Shine second />}
         <div className="shop-head">
           <span className="shop-pic">
-            {Icon ? (
-              <Icon />
-            ) : item.kind === 'pack' ? (
-              <IconGift />
-            ) : item.kind === 'accessory' ? (
+            {item.kind === 'accessory' ? (
               <Mascot id="bunny" mood="happy" accessory={item.acc} />
             ) : item.kind === 'frame' ? (
               <i className={`swatch fr-${item.frame}`} />
@@ -167,12 +161,6 @@ export function ShopModal({ save, initialTab, update, onRewarded, onClose }: Pro
           </span>
           <span className="shop-name">
             <b>{t(item.name)}</b>
-            {item.kind === 'booster' && (
-              <small key={save.boosters[item.give]} className="bump">
-                {t('shop.own', { n: save.boosters[item.give] })}
-              </small>
-            )}
-            {item.kind === 'pack' && <small>{t('shop.comboDesc', { n: item.each })}</small>}
             {(vip || item.rarity !== 'common') && (
               <span className="tags">
                 {vip && item.rarity === 'promax' ? (
@@ -251,7 +239,6 @@ export function ShopModal({ save, initialTab, update, onRewarded, onClose }: Pro
         </div>
       )}
 
-      {tab === 'boosters' && <div className="shop-list">{list(['booster', 'pack'])}</div>}
       {tab === 'decor' && <div className="shop-list">{list(['accessory'])}</div>}
       {tab === 'fx' && <div className="shop-list">{list(['frame', 'tapFx'])}</div>}
 

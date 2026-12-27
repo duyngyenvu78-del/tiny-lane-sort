@@ -1,3 +1,7 @@
+> **Cập nhật lõi Merge-2:** id món giờ là `bake-1…6`, `candy-1…4`, `tea-1…6`, `book-1…4`, `flower-1…6`, `ribbon-1…4`
+> và Máy Sinh Đồ `gen-oven`, `gen-flourbin`, `gen-kettle`, `gen-bookcart`, `gen-seedcart`, `gen-kiln` (khai trong `items` của `manifest.json`).
+> Các id món và phòng cũ bên dưới không còn được game dùng; mục `rooms` bỏ trống.
+
 # Prompt ảnh 3D cho Khu Phố Tí Hon
 
 Game đang vẽ toàn bộ bằng Canvas 2D. Thả ảnh WebP render vào `public/assets/sprites/`, khai tên trong

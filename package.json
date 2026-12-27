@@ -6,13 +6,10 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",
-    "solve": "node scripts/run-solver.mjs",
+    "sim": "node scripts/balance-sim.mjs",
     "shots": "node scripts/shots.mjs",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview",
-    "smoke": "node scripts/smoke.mjs",
-    "smoke:ads": "node scripts/smoke-ads.mjs",
-    "smoke:home": "node scripts/smoke-home.mjs"
+    "preview": "vite preview"
   },
   "dependencies": {
     "react": "^19.0.0",

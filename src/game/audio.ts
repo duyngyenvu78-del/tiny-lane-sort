@@ -410,6 +410,20 @@ export const audio = {
   heartbeat: () => sfx((c, o, now) => {
     for (const at of [0, 0.18, 0.75, 0.93]) voice(c, o, 78, { at: now + at, to: 48, dur: 0.14, vol: 0.45 });
   }),
+  /** ghép liên tiếp: pop cao dần Do → Re → Mi → Fa → Sol → La → Si → Đố */
+  mergePop: (step: number) => sfx((c, o, now) => {
+    const semi = [0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19][Math.min(step, 11)];
+    const f = hz(semi, 523.25);
+    voice(c, o, f * 0.7, { at: now, to: f, dur: 0.07, vol: 0.2 });
+    voice(c, o, f, { at: now + 0.04, dur: 0.22, vol: 0.18, type: 'triangle' });
+    voice(c, o, f * 2, { at: now + 0.04, dur: 0.09, vol: 0.05 });
+    hissAt(c, o, now, 0.04, 2600, 1800, 0.05);
+  }),
+  /** xé giấy gói */
+  tear: () => sfx((c, o, now) => {
+    hissAt(c, o, now, 0.16, 1800, 5200, 0.18, 0.7);
+    hissAt(c, o, now + 0.07, 0.12, 4200, 2000, 0.12, 1.4);
+  }),
   /** nút kẹo */
   click: () => sfx((c, o, now) => voice(c, o, 660, { at: now, to: 520, dur: 0.06, vol: 0.1, type: 'triangle' })),
 };

@@ -2,24 +2,21 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { IconGlobe } from '../components/Icons';
 import { audio } from '../game/audio';
-import type { GameMode } from '../game/types';
 import { useI18n } from '../i18n';
 import { NATIVE_NAMES } from '../i18n/detectLocale';
-import { BuildingsArt, DrawerArt, ShineArt } from './introArt';
+import { BuildingsArt, MergeArt, UnwrapArt } from './introArt';
 
 const PAGES = 3;
 const LEAVE_MS = 260;
 
 interface Props {
-  mode: GameMode;
   /** có modal đang mở thì không nhận phím */
   paused: boolean;
-  onMode(m: GameMode): void;
   onLanguage(): void;
   onDone(): void;
 }
 
-export function IntroScreen({ mode, paused, onMode, onLanguage, onDone }: Props) {
+export function IntroScreen({ paused, onLanguage, onDone }: Props) {
   const { t, lang } = useI18n();
   const [page, setPage] = useState(0);
   const [drag, setDrag] = useState(0);
@@ -98,9 +95,9 @@ export function IntroScreen({ mode, paused, onMode, onLanguage, onDone }: Props)
             <section key={n} className={`intro-card ${i === page ? 'on' : ''}`} inert={i !== page} data-card={n}>
               <div className="card-frame">
                 {n === 1 && <BuildingsArt active={page === 0} />}
-                {n === 2 && <DrawerArt active={page === 1} />}
+                {n === 2 && <MergeArt active={page === 1} />}
                 {n === 2 && <span className="tap-hint">{t('intro.tapDemo')}</span>}
-                {n === 3 && <ShineArt active={page === 2} />}
+                {n === 3 && <UnwrapArt active={page === 2} />}
               </div>
               {n === 1 && (
                 <div className="intro-moods">
@@ -111,16 +108,6 @@ export function IntroScreen({ mode, paused, onMode, onLanguage, onDone }: Props)
               )}
               <h2>{t(`intro.title${n}`)}</h2>
               <p>{t(`intro.text${n}`)}</p>
-              {n === 3 && (
-                <div className="modes candy-toggle" data-mode={mode}>
-                  {(['chill', 'rush'] as const).map((m) => (
-                    <button key={m} className={`btn3d ${mode === m ? 'btn-on' : ''}`} aria-pressed={mode === m} onClick={() => onMode(m)}>
-                      <b>{t(`mode.${m}`)}</b>
-                      <small>{t(`mode.${m}Desc`)}</small>
-                    </button>
-                  ))}
-                </div>
-              )}
             </section>
           ))}
         </div>

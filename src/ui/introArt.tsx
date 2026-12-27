@@ -4,10 +4,9 @@ import { audio } from '../game/audio';
 import { useI18n } from '../i18n';
 import { dprCap } from '../render/device';
 import { drawMascot } from '../render/mascots';
-import { layoutFor } from '../game/roomLayout';
-import { drawRoomCard, drawStash } from '../render/isoRoom';
-import { drawMotes, drawRoomMood, ROOM_RECT, ROOMS } from '../render/roomThemes';
-import { drawShapes, INK, sprite } from '../render/spriteAtlas';
+import { INK } from '../render/cel';
+import { itemIcon } from '../render/itemArt';
+import type { ItemKey } from '../game/mergeTypes';
 
 type Draw = (g: CanvasRenderingContext2D, vw: number, vh: number, time: number) => void;
 const PAPERS = ['#ffc83d', '#ff7a2f', '#44c767', '#3ec6f5', '#ff5b6e', '#7b6dff'];
@@ -183,9 +182,9 @@ export function BuildingsArt({ active }: { active: boolean }) {
   const { t } = useI18n();
   const draw: Draw = (g, vw, vh, time) => {
     const houses = [
-      { wall: '#ffe680', roof: '#ff7a2f', sky: ['#a9e6ff', '#e4f8ff'], who: 'fox' as const, plant: 'plants-0' },
-      { wall: '#8b7bff', roof: '#ffc83d', sky: ['#453f9e', '#8d7fe0'], who: 'cat' as const, plant: 'plants-2' },
-      { wall: '#9af0d6', roof: '#ff5b6e', sky: ['#8fe6ff', '#dcfaf2'], who: 'bunny' as const, plant: 'plants-0' },
+      { wall: '#ffe680', roof: '#ff7a2f', sky: ['#a9e6ff', '#e4f8ff'], who: 'fox' as const, item: 'bake-5' as ItemKey },
+      { wall: '#8b7bff', roof: '#ffc83d', sky: ['#453f9e', '#8d7fe0'], who: 'cat' as const, item: 'tea-5' as ItemKey },
+      { wall: '#9af0d6', roof: '#ff5b6e', sky: ['#8fe6ff', '#dcfaf2'], who: 'bunny' as const, item: 'flower-5' as ItemKey },
     ];
     const back = g.createLinearGradient(0, 0, 0, vh);
     back.addColorStop(0, '#fff6d8');
@@ -254,7 +253,7 @@ export function BuildingsArt({ active }: { active: boolean }) {
       }
       // bệ và chậu cây cùng trục với tiệm
       box(g, cx - w / 2 - 4, floor, w + 8, 18, '#fffaf0', 8);
-      g.drawImage(sprite(house.plant), cx - 22, floor + 22, 44, 44);
+      g.drawImage(itemIcon(house.item), cx - 22, floor + 22, 44, 44);
       const bob = Math.abs(Math.sin(time / 340 + i * 1.1)) * 8;
       drawMascot(g, house.who, i === talking ? 'cheer' : 'happy', cx, floor - size * 0.44 - bob, size, time);
       arch(g, x, top, pw, bottom - top);
@@ -292,9 +291,21 @@ export function BuildingsArt({ active }: { active: boolean }) {
 
 const LOOP = 4200;
 
-/** Thẻ 2: chạm → ngăn kéo bật → hai món bay lên khay → 4/6, 5/6, 6/6 → Nice! Chạm để thêm pháo giấy. */
-export function DrawerArt({ active }: { active: boolean }) {
-  const { t } = useI18n();
+function wash(g: CanvasRenderingContext2D, vw: number, vh: number, a: string, b: string) {
+  const grad = g.createLinearGradient(0, 0, 0, vh);
+  grad.addColorStop(0, a);
+  grad.addColorStop(1, b);
+  g.fillStyle = grad;
+  g.fillRect(0, 0, vw, vh);
+}
+
+function card(g: CanvasRenderingContext2D, id: ItemKey, x: number, y: number, size: number, fill: string) {
+  box(g, x - size / 2, y - size / 2, size, size, fill, size * 0.22);
+  g.drawImage(itemIcon(id), x - size * 0.4, y - size * 0.4, size * 0.8, size * 0.8);
+}
+
+/** Thẻ 2: hai món giống nhau trượt vào nhau → lên cấp → bay tới khách. Chạm để thêm pháo giấy. */
+export function MergeArt({ active }: { active: boolean }) {
   const taps = useRef<{ x: number; y: number; at: number }[]>([]);
   const tap = (x: number, y: number) => {
     taps.current = [...taps.current.slice(-5), { x, y, at: performance.now() }];
@@ -304,198 +315,48 @@ export function DrawerArt({ active }: { active: boolean }) {
   const draw: Draw = (g, vw, vh, time) => {
     const p = (time % LOOP) / LOOP;
     const cx = vw / 2;
-    const tray = Math.max(22, vh * 0.15);
-    const low = Math.min(vh - 124, vh * 0.6);
-    const open = spring(clamp((p - 0.17) / 0.13));
-    const flights = [
-      { from: -36, id: 'bakery-2', f: span(p, 0.32, 0.48) },
-      { from: 36, id: 'bakery-4', f: span(p, 0.48, 0.64) },
-    ];
-    const count = 4 + flights.filter((f) => f.f >= 1).length;
-    const full = count === 6;
-
-    // góc quầy tiệm thu nhỏ: cùng cách dựng với sân chơi thật
-    g.save();
-    drawRoomCard(g, ROOMS[2], layoutFor(2, 0), vw, vh, { x: 70, y: -10, w: 220, h: 250 }, false);
-    g.restore();
-
-    // khay mascot
-    const bump = flights.some((f) => f.f > 0.96 && f.f < 1) ? 4 : 0;
-    box(g, cx - 108, tray - bump, 216, 100, full ? '#d4f7c9' : '#fffaf0', 22);
-    canopy(g, cx - 92, tray - bump + 2, 184, 9, '#f5a67e');
-    const jump = full ? Math.abs(Math.sin(time / 130)) * 16 : 0;
-    drawMascot(g, 'bear', full ? 'cheer' : 'happy', cx - 52, tray + 48 - jump, 96, time);
-    g.drawImage(sprite('bakery-0'), cx + 14, tray + 16, 68, 68);
-    box(g, cx + 62, tray - 12 - bump, 62, 32, full ? '#44c767' : '#ff7a2f', 16);
-    g.fillStyle = '#fff';
-    g.font = "800 19px 'Baloo 2', Nunito, system-ui, sans-serif";
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText(`${count}/6`, cx + 93, tray + 5 - bump);
-
-    // tủ ngăn kéo đúng như trong phòng, phóng to
-    const slide = open * 30;
-    g.save();
-    g.translate(cx - 22, low + 40);
-    g.scale(2.3, 2.3);
-    drawStash(g, ROOMS[2], 'drawer', 0, 0, Math.min(1, open));
-    g.restore();
-    for (const f of flights) {
-      if (f.f === 0 && open > 0.2) g.drawImage(sprite(f.id), cx + f.from * 0.8 + 4, low + 24 + (f.from > 0 ? 18 : 0) - open * 6, 54, 54);
-    }
-
-    for (const f of flights) {
-      if (f.f <= 0 || f.f >= 1) continue;
-      const at = (k: number) => {
-        const q = 1 - k;
-        const a = { x: cx + f.from * 0.8 + 31, y: low + 50 };
-        const b = { x: cx + f.from * 4, y: tray + 56 };
-        const c = { x: cx + 48, y: tray + 50 };
-        return { x: q * q * a.x + 2 * q * k * b.x + k * k * c.x, y: q * q * a.y + 2 * q * k * b.y + k * k * c.y };
-      };
-      for (let i = 4; i >= 1; i--) {
-        const s = at(Math.max(0, f.f - i * 0.07));
-        g.globalAlpha = 1 - i * 0.2;
-        star(g, s.x, s.y, 11 - i * 1.6, PAPERS[i % PAPERS.length]);
-      }
-      g.globalAlpha = 1;
-      const pos = at(f.f);
-      const size = 72 - f.f * 16;
-      g.drawImage(sprite(f.id), pos.x - size / 2, pos.y - size / 2, size, size);
-    }
-
-    // bàn tay cartoon
-    if (p < 0.3) {
-      const come = span(p, 0, 0.13);
-      const press = p > 0.13 && p < 0.2;
-      g.save();
-      g.translate(cx + 26 + slide + (1 - come) * 80, low + 62 + slide / 2 + (1 - come) * 55 + (press ? 5 : 0));
-      if (press) {
-        g.strokeStyle = '#fff';
-        g.lineWidth = 5;
-        g.beginPath();
-        g.arc(0, 0, 26, 0, Math.PI * 2);
-        g.stroke();
-      }
-      g.scale(1.15, 1.15);
-      drawShapes(g, [['#ffd9ae', 'M0 2q6-6 10 2l8 16q6-6 10 1q8-3 10 5q8-1 8 8l-3 18q-4 12-18 12H14Q4 60-4 44l-6-12q2-9 12-2l4 6L-1 8q-2-3 1-6Z']]);
-      g.restore();
-    }
-
-    if (full) {
-      const k = spring(clamp((p - 0.64) / 0.12));
-      g.save();
-      g.translate(cx, (tray + 100 + low) / 2);
-      g.rotate(-0.14);
-      g.scale(k, k);
-      g.font = "800 40px 'Baloo 2', Nunito, system-ui, sans-serif";
-      const label = t('hud.nice');
-      const w = g.measureText(label).width + 40;
-      box(g, -w / 2, -30, w, 60, '#44c767', 30);
-      g.lineJoin = 'round';
-      g.lineWidth = 7;
-      g.strokeStyle = INK;
-      g.strokeText(label, 0, 2);
-      g.fillStyle = '#fff';
-      g.fillText(label, 0, 2);
-      g.restore();
-      const age = ((p - 0.64) * LOOP) / 1000;
-      burst(g, cx - 70, (tray + 100 + low) / 2, age);
-      burst(g, cx + 70, (tray + 100 + low) / 2, age);
-    }
+    const low = vh * 0.68;
+    const top = vh * 0.28;
+    wash(g, vw, vh, '#fff6d8', '#ffe2b8');
+    const slide = span(p, 0.12, 0.38);
+    const fly = span(p, 0.6, 0.78);
+    const got = p >= 0.78;
+    drawMascot(g, 'bear', got ? 'cheer' : p > 0.42 ? 'ready' : 'idle', cx, top - (got ? Math.abs(Math.sin(time / 130)) * 12 : 0), 110, time);
+    if (p < 0.4) {
+      card(g, 'bake-3', cx - 80 + slide * 80, low, 76, '#cbe8ff');
+      card(g, 'bake-3', cx + 80, low, 76, '#cbe8ff');
+    } else if (!got) {
+      const k = spring(clamp((p - 0.4) / 0.1));
+      card(g, 'bake-4', cx + fly * 56, low + (top - low) * fly - Math.sin(fly * Math.PI) * 40, 90 * Math.max(0.3, k) * (1 - fly * 0.45), '#e6d8ff');
+    } else burst(g, cx, top, ((p - 0.78) * LOOP) / 1000);
+    burst(g, cx, low, ((p - 0.4) * LOOP) / 1000);
     const now = performance.now();
     for (const tapped of taps.current) burst(g, tapped.x, tapped.y, (now - tapped.at) / 1000);
   };
-  return <Art active={active} still={LOOP * 0.82} draw={draw} onTap={tap} />;
+  return <Art active={active} still={LOOP * 0.55} draw={draw} onTap={tap} />;
 }
 
-const MESS: [string, number, number, number, number, number][] = [
-  // sprite, x bừa, y bừa, góc bừa, x gọn, y gọn
-  ['drinks-0', 60, 230, -0.7, 108, 85],
-  ['fruits-0', 290, 215, 0.6, 156, 85],
-  ['ceramics-3', 120, 262, 0.9, 204, 85],
-  ['sweets-4', 235, 268, -1, 252, 85],
-  ['bakery-3', 172, 218, 0.5, 132, 195],
-  ['plush-0', 318, 272, -0.4, 186, 195],
-];
+const WRAPPED: ItemKey[] = ['bake-2', 'tea-3', 'flower-3', 'candy-2', 'book-2', 'ribbon-3'];
 
-/** phòng riêng của thẻ 3 */
-function drawShineRoom(g: CanvasRenderingContext2D) {
-  const R = ROOM_RECT;
-  // ván gỗ mảnh, mối nối so le
-  for (let row = 0, y = R.y; y < R.y + R.h; row++, y += 30) {
-    g.fillStyle = ['#fbe0b4', '#f8d9a8'][row % 2];
-    g.fillRect(R.x, y, R.w, 30);
-    g.fillStyle = 'rgba(150,95,45,0.1)';
-    g.fillRect(R.x, y + 29, R.w, 1.2);
-    for (let x = R.x + ((row * 67) % 170); x < R.x + R.w; x += 170) g.fillRect(x, y, 1.2, 30);
-  }
-  // thảm tròn giữa phòng
-  const oval = (rx: number, ry: number) => {
-    g.beginPath();
-    g.ellipse(180, 252, rx, ry, 0, 0, Math.PI * 2);
-  };
-  g.fillStyle = 'rgba(75,48,28,0.07)';
-  g.beginPath();
-  g.ellipse(180, 258, 168, 204, 0, 0, Math.PI * 2);
-  g.fill();
-  g.fillStyle = '#dce8c4';
-  oval(166, 202);
-  g.fill();
-  g.fillStyle = '#fff3da';
-  oval(150, 184);
-  g.fill();
-  g.fillStyle = 'rgba(255,252,220,0.3)';
-  for (const [x, w] of [[-40, 62], [58, 26]]) {
-    g.beginPath();
-    g.moveTo(x, -140);
-    g.lineTo(x + w, -140);
-    g.lineTo(x + w + 190, 250);
-    g.lineTo(x + 190, 250);
-    g.closePath();
-    g.fill();
-  }
-  // chút lá ở mép phòng
-  plant(g, 18, 8, 0.55, '#e79a6b');
-  plant(g, 344, 482, 0.55, '#7cc6d8');
-}
-
-function plant(g: CanvasRenderingContext2D, x: number, y: number, k: number, pot: string) {
-  g.save();
-  g.translate(x, y);
-  g.scale(k, k);
-  drawShapes(g, [
-    ['#44c767', 'M0 6Q-34 0-30-30Q-4-28 0 6Z'],
-    ['#44c767', 'M0 6Q34 0 30-30Q4-28 0 6Z'],
-    ['#8ede4e', 'M0 8Q-22-24 0-52Q22-24 0 8Z'],
-    [pot, 'M-20 4H20L14 34Q0 40-14 34Z'],
-    ['#fff0c4', 'M-23-1H23V10H-23Z'],
-  ]);
-  g.restore();
-}
-
-/** Thẻ 3: phòng từ bừa bụi chuyển sang sáng gọn, cây nở hoa. */
-export function ShineArt({ active }: { active: boolean }) {
+/** Thẻ 3: giấy kraft lần lượt được xé, lộ đất trống và món mới. */
+export function UnwrapArt({ active }: { active: boolean }) {
   const draw: Draw = (g, vw, vh, time) => {
     const p = (time % 5200) / 5200;
-    const clean = span(p, 0.14, 0.56) - span(p, 0.9, 1);
-    g.save();
-    g.translate(vw / 2 - 180, (vh - 300) / 2);
-    drawShineRoom(g);
-    drawRoomMood(g, '255,232,110', clean, time);
-    MESS.forEach(([id, x0, y0, rot, x1, y1]) => {
-      g.save();
-      g.translate(x0 + (x1 - x0) * clean, y0 + (y1 - y0) * clean - Math.sin(clean * Math.PI) * 30);
-      g.rotate(rot * (1 - clean));
-      g.drawImage(sprite(id), -31, -31, 62, 62);
-      g.restore();
-    });
-    const bloom = 0.45 + clean * 0.55;
-    g.drawImage(sprite('plants-2'), 52 - 48 * bloom, 222 - 90 * bloom, 96 * bloom, 96 * bloom);
-    drawMascot(g, 'duck', clean > 0.8 ? 'cheer' : 'idle', 306, 180, 88, time);
-    drawMotes(g, '255,232,150', time, 14);
-    g.restore();
+    wash(g, vw, vh, '#dff5ff', '#e9ffd9');
     canopy(g, 0, 0, vw, 18, '#f5a67e');
+    const size = Math.min(78, (vw - 40) / 3 - 8);
+    WRAPPED.forEach((id, i) => {
+      const x = vw / 2 + ((i % 3) - 1) * (size + 10);
+      const y = vh * 0.3 + Math.floor(i / 3) * (size + 10);
+      const open = clamp((p - 0.1 - i * 0.11) / 0.08);
+      card(g, id, x, y, size * (open > 0 ? 0.85 + 0.15 * spring(open) : 1), open >= 1 ? '#fff4d9' : '#dcb47c');
+      if (open < 1) {
+        g.fillStyle = `rgba(214,170,112,${0.7 * (1 - open)})`;
+        g.fillRect(x - size * 0.42, y - size * 0.42, size * 0.84, size * 0.84);
+      }
+      burst(g, x, y, (p * 5200 - (0.1 + i * 0.11) * 5200) / 1000);
+    });
+    drawMascot(g, 'duck', p > 0.78 ? 'cheer' : 'happy', vw / 2, vh - 46, 80, time);
   };
-  return <Art active={active} still={5200 * 0.7} draw={draw} />;
+  return <Art active={active} still={5200 * 0.45} draw={draw} />;
 }

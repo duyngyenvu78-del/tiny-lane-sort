@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { afterAd, ads, canShowInterstitial, type Placement } from './game/ads';
 import { audio, type TrackId } from './game/audio';
-import { BUILDINGS, DESIGNED_LEVELS } from './game/buildings';
-import { UNLOCK_PRICE } from './game/prices';
+import type { ShopId } from './game/mergeTypes';
 import { clearSave, defaultSave, loadSave, writeSave } from './game/storage';
 import type { SaveData } from './game/types';
 import { useI18n } from './i18n';
@@ -10,7 +9,7 @@ import { AdBanner, useBanner } from './ui/AdBanner';
 import { AdDebug } from './ui/AdDebug';
 import { AdOverlay } from './ui/AdOverlay';
 import { Backdrop } from './ui/Backdrop';
-import { BuildingMap, isUnlocked } from './ui/BuildingMap';
+import { BuildingMap, isOpen } from './ui/BuildingMap';
 import { IntroScreen } from './ui/IntroScreen';
 import { LanguageModal } from './ui/LanguageModal';
 import { PlayScreen } from './ui/PlayScreen';
@@ -20,7 +19,7 @@ import { ShopModal, type ShopTab } from './ui/ShopModal';
 import { SplashScreen } from './ui/SplashScreen';
 import { TitleScreen } from './ui/TitleScreen';
 
-type Screen = { name: 'splash' } | { name: 'intro' } | { name: 'title' } | { name: 'map' } | { name: 'play'; index: number; run: number };
+type Screen = { name: 'splash' } | { name: 'intro' } | { name: 'title' } | { name: 'map' } | { name: 'play'; run: number };
 
 // ?intro=1: mỗi lần tải đều đi qua Splash → Intro (để test)
 const forceIntro = new URLSearchParams(location.search).get('intro') === '1';
@@ -30,8 +29,8 @@ export function App() {
   const [save, setSave] = useState<SaveData>(loadSave);
   const [screen, setScreen] = useState<Screen>({ name: 'splash' });
   const [modal, setModal] = useState<'lang' | 'settings' | 'shop' | null>(null);
-  const [shopTab, setShopTab] = useState<ShopTab>('boosters');
-  const openShop = (tab: ShopTab = 'boosters') => {
+  const [shopTab, setShopTab] = useState<ShopTab>('decor');
+  const openShop = (tab: ShopTab = 'decor') => {
     setShopTab(tab);
     setModal('shop');
   };
@@ -85,11 +84,10 @@ export function App() {
     setScreen({ name: 'title' });
   };
 
-  const play = (index: number) => setScreen({ name: 'play', index, run: Date.now() });
-  const nextIndex = Array.from({ length: DESIGNED_LEVELS }, (_, i) => i).find((i) => !save.stars[i]);
-  const bonusIndex = DESIGNED_LEVELS + Object.keys(save.stars).filter((k) => Number(k) >= DESIGNED_LEVELS).length;
-  const current = nextIndex ?? bonusIndex;
-  const building = screen.name === 'play' ? Math.floor(screen.index / 3) % BUILDINGS.length : Math.floor(current / 3) % BUILDINGS.length;
+  const play = (shop?: ShopId) => {
+    if (shop !== undefined) update((s) => ({ merge: { ...s.merge, shop } }));
+    setScreen({ name: 'play', run: Date.now() });
+  };
 
   /** xem quảng cáo có thưởng; true = được cộng thưởng */
   const rewarded = useCallback(
@@ -102,35 +100,25 @@ export function App() {
     },
     [update],
   );
-  const levelEnd = useCallback(
-    () => update((s) => ({ adStats: { ...s.adStats, levelsSinceInterstitial: s.adStats.levelsSinceInterstitial + 1 } })),
-    [update],
-  );
-  /** khoảng nghỉ giữa hai màn (bấm Tầng tiếp / Chơi lại) */
+  /** khoảng nghỉ sau hóa đơn; không bao giờ chen vào Ca 1–2 */
   const interlude = useCallback(async () => {
     const now = saveRef.current;
-    if (!canShowInterstitial(now.adStats, Object.keys(now.stars).length, now.removeAds)) return;
+    if (!canShowInterstitial(now.adStats, now.merge.cleared.length + 1, now.removeAds)) return;
     if (!(await ads.showInterstitial())) return;
     update((s) => ({ adStats: { ...afterAd(s.adStats), totalInterstitialShown: s.adStats.totalInterstitialShown + 1 } }));
   }, [update]);
 
-  const leaving = useRef(false);
-  /** rời màn kết quả: khoá tới khi xong để bấm đúp không nhảy màn sau lưng quảng cáo */
-  const moveOn = async (index: number) => {
-    if (leaving.current) return;
-    leaving.current = true;
-    await interlude();
-    leaving.current = false;
-    play(index);
+  const claimed = async (shop: ShopId, next: ShopId | null, watched: boolean) => {
+    update((s) => ({
+      adStats: { ...s.adStats, levelsSinceInterstitial: s.adStats.levelsSinceInterstitial + 1 },
+      merge: { ...s.merge, shop: next ?? shop, cleared: s.merge.cleared.includes(shop) ? s.merge.cleared : [...s.merge.cleared, shop] },
+    }));
+    if (shop >= 2 && !watched) await interlude();
+    if (next === null) setScreen({ name: 'map' });
+    else play();
   };
 
-  const bonus = async () => {
-    const cleared = Object.keys(save.stars).length;
-    // chưa dọn đủ một tòa: mở tầng thưởng bằng quảng cáo (nếu có)
-    if (cleared >= 3 || !ads.canReward() || (await rewarded('bonusFloor'))) play(bonusIndex);
-  };
-
-  const track: TrackId = screen.name === 'play' ? (['morning', 'lantern', 'seaside'] as const)[building] : 'title';
+  const track: TrackId = screen.name === 'play' ? (['morning', 'lantern', 'seaside'] as const)[save.merge.shop] : 'title';
   useEffect(() => audio.setTrack(track), [track]);
   const banner = useBanner((screen.name === 'map' || screen.name === 'play') && !save.removeAds);
   /** nút loa nhanh: tắt hết / bật lại hết */
@@ -146,21 +134,19 @@ export function App() {
   };
 
   return (
-    <div className="stage" data-building={building}>
-      <Backdrop building={building} />
+    <div className="stage" data-building="0">
+      <Backdrop />
       <div className={`frame ${banner ? 'has-banner' : ''}`}>
         <div className="host">
         {screen.name === 'splash' && <SplashScreen onDone={() => setScreen(forceIntro || !save.hasSeenIntro ? { name: 'intro' } : { name: 'title' })} />}
         {screen.name === 'intro' && (
-          <IntroScreen mode={save.mode} paused={modal !== null} onMode={(mode) => update({ mode })} onLanguage={() => setModal('lang')} onDone={finishIntro} />
+          <IntroScreen paused={modal !== null} onLanguage={() => setModal('lang')} onDone={finishIntro} />
         )}
         {screen.name === 'title' && (
           <TitleScreen
             save={save}
-            levelIndex={current}
-            onPlay={() => play(current)}
+            onPlay={() => play()}
             onMap={() => setScreen({ name: 'map' })}
-            onMode={(mode) => update({ mode })}
             onSound={toggleSound}
             onShop={() => openShop()}
             onLanguage={() => setModal('lang')}
@@ -169,30 +155,17 @@ export function App() {
           />
         )}
         {screen.name === 'map' && (
-          <BuildingMap
-            save={save}
-            onBack={() => setScreen({ name: 'title' })}
-            onPick={(i) => isUnlocked(save, i) && play(i)}
-            onBonus={bonus}
-            onMode={(mode) => update({ mode })}
-            onShop={() => openShop()}
-            onUnlock={(i) => update((s) => (s.coins < UNLOCK_PRICE || isUnlocked(s, i) ? {} : { coins: s.coins - UNLOCK_PRICE, unlockedEarly: [...s.unlockedEarly, i] }))}
-            onEarn={() => openShop('coins')}
-          />
+          <BuildingMap save={save} onBack={() => setScreen({ name: 'title' })} onPick={(shop) => isOpen(save, shop) && play(shop)} onShop={() => openShop()} />
         )}
         {screen.name === 'play' && (
           <PlayScreen
-            key={`${screen.index}-${screen.run}`}
-            index={screen.index}
+            key={screen.run}
             save={save}
             update={update}
             onLanguage={() => setModal('lang')}
             onReset={reset}
-            onReplay={() => play(screen.index)}
-            onNext={() => void moveOn(screen.index + 1)}
-            onRetry={() => void moveOn(screen.index)}
             onRewarded={rewarded}
-            onLevelEnd={levelEnd}
+            onClaimed={(shop, next, watched) => void claimed(shop, next, watched)}
             onMap={() => setScreen({ name: 'map' })}
             onHome={() => setScreen({ name: 'title' })}
             onIntro={showIntro}

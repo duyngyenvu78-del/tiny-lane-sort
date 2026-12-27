@@ -2,7 +2,7 @@
 import type { AccessoryId } from '../game/shopCatalog';
 import type { MascotId, Mood } from '../game/types';
 import { drawAccessory, drawAccessoryBack, replacesTop } from './accessories';
-import { celFill, INK } from './spriteAtlas';
+import { celFill, INK } from './cel';
 
 const TAU = Math.PI * 2;
 
@@ -180,6 +180,7 @@ export function drawMascot(g: CanvasRenderingContext2D, id: MascotId, mood: Mood
   const sway = time ? Math.sin(time / (mood === 'cheer' ? 110 : 380) + phase) * (mood === 'cheer' ? 0.14 : 0.06) : 0;
   const blink = time > 0 && (time + phase) % 3400 < 130;
   const joy = mood === 'happy' || mood === 'cheer';
+  const ready = mood === 'ready';
   g.save();
   g.translate(x - size / 2, y - size / 2);
   g.scale(size / 100, size / 100);
@@ -205,7 +206,12 @@ export function drawMascot(g: CanvasRenderingContext2D, id: MascotId, mood: Mood
   for (const s of [-1, 1]) {
     const ex = 50 + s * 17;
     flat(g, oval(50 + s * 27, 68, 7.5 * puff, 4.8 * puff), 'rgba(255,105,120,0.6)');
-    if (joy) line(g, `M${ex - 7} ${eyeY + 3}q7-11 14 0`, 4.2);
+    if (ready) {
+      // đủ món: mắt to long lanh
+      flat(g, oval(ex, eyeY, 8.4, 9.8), INK);
+      flat(g, new Path2D(`M${ex - 2} ${eyeY - 9}q1 6 6 6q-5 1-6 6q-1-5-6-6q5 0 6-6Z`), '#fff');
+      flat(g, oval(ex + 3, eyeY + 4, 2.2, 2.2), '#fff');
+    } else if (joy) line(g, `M${ex - 7} ${eyeY + 3}q7-11 14 0`, 4.2);
     else if (blink) line(g, `M${ex - 6} ${eyeY}q6 4 12 0`, 3.4);
     else {
       flat(g, oval(ex, eyeY, 6.4, 7.8), INK);
@@ -228,7 +234,7 @@ export function drawMascot(g: CanvasRenderingContext2D, id: MascotId, mood: Mood
     if (mood === 'cheer') {
       part(g, new Path2D('M39 70Q50 72 61 70Q60 86 50 86Q40 86 39 70Z'), '#8c2f2f', 0, 2.8);
       flat(g, oval(50, 81, 6, 3.6), '#ff8a94');
-    } else if (mood === 'happy') {
+    } else if (mood === 'happy' || ready) {
       part(g, new Path2D('M42 70Q50 72 58 70Q56 80 50 80Q44 80 42 70Z'), '#ff5b6e', 0, 2.6);
     } else if (mood === 'impatient') line(g, 'M43 74q3.5-4 7 0t7 0', 2.8);
     else line(g, 'M41 69q4.5 6.5 9 0q4.5 6.5 9 0', 2.8);

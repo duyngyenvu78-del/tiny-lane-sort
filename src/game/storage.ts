@@ -1,9 +1,16 @@
-import type { SaveData } from './types';
+import { RULES } from './mergeChains';
+import { validShop } from './mergeEngine';
+import type { MergeSave, ShopId } from './mergeTypes';
+import { BOOSTER_PRICE } from './prices';
+import type { BoosterId, SaveData } from './types';
 
 const KEY = 'tls.save';
 
 export const defaultSave = (): SaveData => ({
-  version: 2,
+  version: 3,
+  energy: { value: RULES.energyMax, at: 0 },
+  hearts: 0,
+  merge: { shop: 0, shops: {}, cleared: [] },
   musicEnabled: true,
   musicVolume: 0.6,
   sfxEnabled: true,
@@ -35,20 +42,44 @@ export const defaultSave = (): SaveData => ({
   hasSeenIntro: false,
 });
 
-/** Nâng cấp bản lưu cũ: v1 (chưa có version, booster/best) -> v2. */
+/** đọc tiến trình Merge-2, bỏ phần hỏng */
+function readMerge(raw: unknown): MergeSave {
+  const m = (raw ?? {}) as Partial<MergeSave>;
+  const ids: ShopId[] = [0, 1, 2];
+  const shops: MergeSave['shops'] = {};
+  for (const id of ids) if (validShop(m.shops?.[id], id)) shops[id] = m.shops![id];
+  const cleared = Array.isArray(m.cleared) ? ids.filter((id) => m.cleared!.includes(id)) : [];
+  return { shop: ids.includes(m.shop as ShopId) ? m.shop! : 0, shops, cleared };
+}
+
+/** booster đã mua ở bản cũ không còn dùng được: hoàn lại Vàng (trừ 1 cái tặng sẵn mỗi loại) */
+function refundBoosters(owned: Partial<Record<BoosterId, number>> | undefined) {
+  return (Object.keys(BOOSTER_PRICE) as BoosterId[]).reduce((a, id) => a + Math.max(0, (owned?.[id] ?? 0) - 1) * BOOSTER_PRICE[id], 0);
+}
+
+/** Nâng cấp bản lưu cũ: v1 (chưa có version) và v2 (lõi nhặt đồ) -> v3 (Merge-2). */
 export function migrate(raw: unknown): SaveData {
   const base = defaultSave();
   if (!raw || typeof raw !== 'object') return base;
   // bản cũ chỉ có hai công tắc `sound` / `music`
   const { sound, music, ownedAccessories, ...r } = raw as Partial<SaveData> & { sound?: boolean; music?: boolean; ownedAccessories?: string[] };
+  const old = ((r as { version?: number }).version ?? 1) < 3;
+  const coins = Number.isFinite(r.coins) ? r.coins! : base.coins;
+  const energy = r.energy && Number.isFinite(r.energy.value) && Number.isFinite(r.energy.at) ? r.energy : base.energy;
   return {
     ...base,
     ...r,
-    version: 2,
+    version: 3,
+    coins: old ? coins + refundBoosters(r.boosters) : coins,
+    energy,
+    hearts: Number.isFinite(r.hearts) ? r.hearts! : 0,
+    merge: readMerge(r.merge),
+    // người chơi cũ cũng cần gợi ý lại vì cách chơi đã đổi
+    tutorialDone: old ? false : (r.tutorialDone ?? false),
     musicEnabled: r.musicEnabled ?? music ?? base.musicEnabled,
     sfxEnabled: r.sfxEnabled ?? sound ?? base.sfxEnabled,
     adStats: { ...base.adStats, ...(r.adStats ?? {}) },
-    boosters: { ...base.boosters, ...(r.boosters ?? {}) },
+    boosters: old ? { ...base.boosters } : { ...base.boosters, ...(r.boosters ?? {}) },
     // phụ kiện mua ở bản trước vẫn là của người chơi
     ownedItems: [...new Set([...(r.ownedItems ?? []), ...(ownedAccessories ?? [])])],
     equippedAccessory: r.equippedAccessory ?? null,
