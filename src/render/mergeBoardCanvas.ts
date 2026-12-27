@@ -2,7 +2,8 @@
 // Chỉ vẽ và nhận cử chỉ; mọi luật nằm ở game/mergeEngine.
 import { parseItem } from '../game/mergeChains';
 import { canMerge } from '../game/mergeEngine';
-import { COLS, ROWS, type Cell, type ShopState } from '../game/mergeTypes';
+import { RULES } from '../game/mergeChains';
+import { COLS, ROWS, type BubbleCell, type Cell, type ShopState } from '../game/mergeTypes';
 import { dprCap, lowPower } from './device';
 import { itemIcon } from './itemArt';
 
@@ -11,6 +12,8 @@ export interface BoardView {
   selected: number | null;
   /** ô cần nhấp nháy (gợi ý, bàn kín) và mốc hết nhấp nháy */
   flash: { cells: number[]; until: number };
+  /** Giờ Cao Điểm: viền bàn phát sáng */
+  rush: boolean;
 }
 
 export interface BoardEvents {
@@ -308,6 +311,7 @@ export class MergeBoard {
       g.fill();
       return;
     }
+    if (c.t === 'bubble') return this.bubble(c, x, y, s, time);
     // Máy Sinh Đồ: viền ánh vàng + tia sét
     const resting = c.until > Date.now();
     const pad = s * 0.04;
@@ -348,6 +352,36 @@ export class MergeBoard {
     g.restore();
   }
 
+  /** bản sao lấp lửng trong bong bóng, vòng mảnh đếm giờ bao quanh */
+  private bubble(c: BubbleCell, x: number, y: number, s: number, time: number) {
+    const g = this.g;
+    const cx = x + s / 2;
+    const cy = y + s / 2 + (this.still ? 0 : Math.sin(time / 420) * s * 0.045);
+    const r = s * 0.43;
+    const skin = g.createRadialGradient(cx - r * 0.35, cy - r * 0.4, r * 0.1, cx, cy, r);
+    skin.addColorStop(0, 'rgba(255,255,255,0.95)');
+    skin.addColorStop(0.7, 'rgba(190,232,255,0.6)');
+    skin.addColorStop(1, 'rgba(160,190,255,0.85)');
+    g.fillStyle = skin;
+    g.beginPath();
+    g.arc(cx, cy, r, 0, Math.PI * 2);
+    g.fill();
+    g.drawImage(itemIcon(c.id), cx - s * 0.29, cy - s * 0.29, s * 0.58, s * 0.58);
+    g.lineWidth = Math.max(2, s * 0.055);
+    g.strokeStyle = 'rgba(73,40,24,0.14)';
+    g.stroke();
+    g.strokeStyle = c.left < 10_000 ? '#ff6a4d' : '#6f8bff';
+    g.lineCap = 'round';
+    g.beginPath();
+    g.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0.01, c.left / RULES.bubbleMs));
+    g.stroke();
+    g.lineCap = 'butt';
+    g.fillStyle = '#fff';
+    g.beginPath();
+    g.ellipse(cx - r * 0.45, cy - r * 0.5, r * 0.17, r * 0.1, -0.7, 0, Math.PI * 2);
+    g.fill();
+  }
+
   private rim(i: number, color: string, width: number, fill?: string) {
     const g = this.g;
     const o = this.origin(i);
@@ -385,12 +419,21 @@ export class MergeBoard {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, w, h);
     const s = this.cell;
-    const { state, selected, flash } = this.view();
+    const { state, selected, flash, rush } = this.view();
 
     // mặt bàn
     round(g, this.ox - 4, this.oy - 4, s * COLS + 8, s * ROWS + 8, s * 0.3);
     g.fillStyle = '#f3dfc0';
     g.fill();
+    if (rush) {
+      g.save();
+      g.shadowColor = '#ffb100';
+      g.shadowBlur = (this.still ? 16 : 16 + 8 * Math.sin(now / 380)) * dpr;
+      g.strokeStyle = '#ffc733';
+      g.lineWidth = 3.5;
+      g.stroke();
+      g.restore();
+    }
     for (let i = 0; i < state.board.length; i++) {
       const o = this.origin(i);
       round(g, o.x + s * 0.07, o.y + s * 0.07, s * 0.86, s * 0.86, s * 0.2);

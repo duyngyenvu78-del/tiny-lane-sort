@@ -28,7 +28,29 @@ export interface WrapCell {
   t: 'wrap';
   id: ItemKey;
 }
-export type Cell = ItemCell | GenCell | WrapCell | null;
+/** bản sao bọc bong bóng: `left` ms còn lại, chỉ chạy khi đang chơi */
+export interface BubbleCell {
+  t: 'bubble';
+  id: ItemKey;
+  left: number;
+}
+export type Cell = ItemCell | GenCell | WrapCell | BubbleCell | null;
+
+/** hệ số năng lượng mỗi lần chạm Máy Sinh Đồ */
+export type Boost = 1 | 2 | 4;
+
+/** Chuỗi Đỏ Lửa: cấp 1..3, `heat` ms trước khi nguội, `rush` lượt chạm còn được nâng cấp miễn phí */
+export interface Streak {
+  level: number;
+  heat: number;
+  rush: number;
+}
+
+/** Sổ Tay Phố Nhỏ: món đã từng có và món đã nhận thưởng */
+export interface Album {
+  found: ItemKey[];
+  claimed: ItemKey[];
+}
 
 export interface Order {
   /** thứ tự trong ca (0..n-1) */
@@ -55,6 +77,9 @@ export interface ShopState {
   tips: number;
   /** đã nhận hóa đơn chốt ca */
   claimed: boolean;
+  /** chuỗi lửa cao nhất và số lần được nâng cấp miễn phí trong ca */
+  bestStreak?: number;
+  feverUps?: number;
 }
 
 export interface Energy {

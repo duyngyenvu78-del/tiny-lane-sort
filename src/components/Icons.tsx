@@ -42,3 +42,5 @@ export const IconDrawer = () => <Svg><rect x="3" y="4" width="18" height="16" rx
 export const IconBroom = () => <Svg><path d="M20 3l-7 8" strokeWidth="2.6" /><path d="M10 9l6 6-3 6c-4 0-8-3-9-7Z" fill="#ffc83d" /><path d="M7 14l4 4" /></Svg>;
 export const IconCheck = () => <Svg><path d="M4 12.500l5 5L20 7" stroke="#fff8ea" strokeWidth="4" /></Svg>;
 export const IconBolt = () => <Svg><path d="M13.500 2L5 13.500h6L10 22l9-12h-6Z" fill="#ffc83d" /></Svg>;
+export const IconBook = () => <Svg><path d="M3 5c3-1.5 6-1.5 9 .5 3-2 6-2 9-.5v14c-3-1.5-6-1.5-9 .5-3-2-6-2-9-.5Z" fill="#7fd6a6" /><path d="M12 5.5v14" /></Svg>;
+export const IconShop = () => <Svg><path d="M4 11v9h16v-9" fill="#fff6e6" /><path d="M3 10l2-6h14l2 6a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0Z" fill="#ff8f6b" /><path d="M10 20v-5h4v5" /></Svg>;

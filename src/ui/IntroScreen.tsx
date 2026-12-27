@@ -4,7 +4,7 @@ import { IconGlobe } from '../components/Icons';
 import { audio } from '../game/audio';
 import { useI18n } from '../i18n';
 import { NATIVE_NAMES } from '../i18n/detectLocale';
-import { BuildingsArt, MergeArt, UnwrapArt } from './introArt';
+import { MergeArt, ServeArt, TapArt } from './introArt';
 
 const PAGES = 3;
 const LEAVE_MS = 260;
@@ -94,18 +94,11 @@ export function IntroScreen({ paused, onLanguage, onDone }: Props) {
           {([1, 2, 3] as const).map((n, i) => (
             <section key={n} className={`intro-card ${i === page ? 'on' : ''}`} inert={i !== page} data-card={n}>
               <div className="card-frame">
-                {n === 1 && <BuildingsArt active={page === 0} />}
+                {n === 1 && <TapArt active={page === 0} />}
                 {n === 2 && <MergeArt active={page === 1} />}
                 {n === 2 && <span className="tap-hint">{t('intro.tapDemo')}</span>}
-                {n === 3 && <UnwrapArt active={page === 2} />}
+                {n === 3 && <ServeArt active={page === 2} />}
               </div>
-              {n === 1 && (
-                <div className="intro-moods">
-                  <span>{t('intro.mood1')}</span>
-                  <span>{t('intro.mood2')}</span>
-                  <span>{t('intro.mood3')}</span>
-                </div>
-              )}
               <h2>{t(`intro.title${n}`)}</h2>
               <p>{t(`intro.text${n}`)}</p>
             </section>

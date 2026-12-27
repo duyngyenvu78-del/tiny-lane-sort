@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "typecheck": "tsc --noEmit",
+    "i18n": "node scripts/check-i18n.mjs",
     "sim": "node scripts/balance-sim.mjs",
     "shots": "node scripts/shots.mjs",
     "build": "tsc --noEmit && vite build",

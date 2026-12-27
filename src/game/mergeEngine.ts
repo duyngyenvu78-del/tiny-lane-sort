@@ -1,7 +1,7 @@
 // Luật chơi Merge-2. Mọi hàm sửa thẳng ShopState truyền vào; không đụng DOM.
-import { isItemKey, itemKey, nextItem, orderValue, parseItem, RULES, sellValue, SHOPS } from './mergeChains';
+import { CHAIN_MAX, isItemKey, itemKey, nextItem, orderValue, parseItem, RULES, sellValue, SHOPS } from './mergeChains';
 import { ACTIVE_ORDERS, SHIFTS } from './mergeOrders';
-import { BAG_SIZE, CELLS, COLS, ROWS, type Cell, type Energy, type GenCell, type ItemKey, type Order, type ShopId, type ShopState } from './mergeTypes';
+import { BAG_SIZE, CELLS, COLS, ROWS, type Album, type Boost, type Cell, type Energy, type GenCell, type ItemKey, type Order, type ShopId, type ShopState, type Streak } from './mergeTypes';
 import { rng, shuffle } from './rng';
 import type { MascotId } from './types';
 
@@ -32,14 +32,14 @@ export function createShop(shop: ShopId, seed = Date.now()): ShopState {
   def.gens.forEach((g, k) => (board[center[k]] = { t: 'gen', g, uses: 0, until: 0 }));
   // vài món mồi để cú ghép đầu tiên có ngay
   for (let k = 0; k < 4; k++) board[center[def.gens.length + k]] = { t: 'item', id: itemKey(def.main, 1) };
-  const s: ShopState = { shop, board, bag: Array(BAG_SIZE).fill(null), orders: [], called: 0, served: 0, goods: 0, tips: 0, claimed: false };
+  const s: ShopState = { shop, board, bag: Array(BAG_SIZE).fill(null), orders: [], called: 0, served: 0, goods: 0, tips: 0, claimed: false, bestStreak: 1, feverUps: 0 };
   callOrders(s);
   return s;
 }
 
 /** ca mới trên bàn cũ (chơi lại tiệm) */
 export function restartShift(s: ShopState) {
-  Object.assign(s, { orders: [], called: 0, served: 0, goods: 0, tips: 0, claimed: false });
+  Object.assign(s, { orders: [], called: 0, served: 0, goods: 0, tips: 0, claimed: false, bestStreak: 1, feverUps: 0 });
   callOrders(s);
 }
 
@@ -101,28 +101,96 @@ export function recharge(s: ShopState, at: number) {
 }
 
 export type SpawnResult =
-  | { ok: true; at: number; id: ItemKey; energy: Energy; tired: boolean }
+  | { ok: true; at: number; id: ItemKey; energy: Energy; tired: boolean; jackpot: boolean; boosted: boolean }
   | { ok: false; reason: 'full' | 'energy' | 'rest' | 'none' };
 
-/** chạm Máy Sinh Đồ. Bàn kín hoặc máy đang nghỉ thì KHÔNG trừ năng lượng. */
-export function spawn(s: ShopState, genAt: number, energy: Energy, now: number, r: () => number = Math.random): SpawnResult {
+/**
+ * Chạm Máy Sinh Đồ. Bàn kín hoặc máy đang nghỉ thì KHÔNG trừ năng lượng.
+ * ×1 ra C1 (đôi khi C2), ×2 ra C2, ×4 ra C3 (hiếm khi C4). `rush` nâng thêm một cấp.
+ */
+export function spawn(s: ShopState, genAt: number, energy: Energy, now: number, r: () => number = Math.random, mult: Boost = 1, rush = false): SpawnResult {
   const gen = s.board[genAt];
   if (gen?.t !== 'gen') return { ok: false, reason: 'none' };
   const at = nearestEmpty(s, genAt);
   if (at === null) return { ok: false, reason: 'full' };
   if (genResting(gen, now)) return { ok: false, reason: 'rest' };
   const e = energyNow(energy, now);
-  if (e.value < 1) return { ok: false, reason: 'energy' };
+  if (e.value < mult) return { ok: false, reason: 'energy' };
   const def = SHOPS[s.shop];
-  const id = itemKey(r() < RULES.sideRate ? def.side : def.main, r() < RULES.level2Rate ? 2 : 1);
+  const chain = r() < RULES.sideRate ? def.side : def.main;
+  const jackpot = mult === 4 && r() < RULES.jackpotRate;
+  const rolled = mult === 1 ? (r() < RULES.level2Rate ? 2 : 1) : mult === 2 ? 2 : jackpot ? 4 : 3;
+  const level = Math.min(CHAIN_MAX[chain], rolled + (rush ? 1 : 0));
+  const id = itemKey(chain, level);
   s.board[at] = { t: 'item', id };
   if (gen.until) Object.assign(gen, { uses: 0, until: 0 });
   gen.uses++;
   const tired = gen.uses >= RULES.genUses;
   if (tired) gen.until = now + RULES.genRestMs;
   // đang đầy thì đồng hồ hồi bắt đầu từ cú chạm này
-  return { ok: true, at, id, tired, energy: { value: e.value - 1, at: e.value >= RULES.energyMax ? now : e.at } };
+  return { ok: true, at, id, tired, jackpot, boosted: level > rolled, energy: { value: e.value - mult, at: e.value >= RULES.energyMax ? now : e.at } };
 }
+
+// ---------- chuỗi lửa ----------
+
+/** giao một đơn: còn tiền bo, hoặc lửa chưa nguội, thì chuỗi lên một nấc */
+export function feverDeliver(f: Streak, tipped: boolean): Streak {
+  const level = tipped || f.heat > 0 ? Math.min(3, f.level + 1) : 1;
+  return { level, heat: RULES.fireMs, rush: level === 3 ? RULES.rushTaps : f.rush };
+}
+
+export function feverTick(f: Streak, ms: number): Streak {
+  if (!f.heat) return f;
+  const heat = Math.max(0, f.heat - ms);
+  return { ...f, heat, level: heat ? f.level : 1 };
+}
+
+// ---------- bong bóng bản sao ----------
+
+/** sau cú ghép ra món ≥ C4: may mắn thì văng thêm một bản sao bọc bong bóng */
+export function makeBubble(s: ShopState, from: number, r: () => number = Math.random): number | null {
+  const c = s.board[from];
+  if (c?.t !== 'item' || parseItem(c.id).level < 4 || r() >= RULES.bubbleRate) return null;
+  const at = nearestEmpty(s, from);
+  if (at !== null) s.board[at] = { t: 'bubble', id: c.id, left: RULES.bubbleMs };
+  return at;
+}
+
+/** trả về các ô bong bóng vừa hết giờ (đã nổ) */
+export function tickBubbles(s: ShopState, ms: number): number[] {
+  const popped: number[] = [];
+  s.board.forEach((c, i) => {
+    if (c?.t !== 'bubble') return;
+    c.left -= ms;
+    if (c.left > 0) return;
+    s.board[i] = null;
+    popped.push(i);
+  });
+  return popped;
+}
+
+export function openBubble(s: ShopState, at: number): boolean {
+  const c = s.board[at];
+  if (c?.t !== 'bubble') return false;
+  s.board[at] = { t: 'item', id: c.id };
+  return true;
+}
+
+export const bubblePrice = (id: ItemKey) => orderValue(id);
+
+// ---------- sổ tay ----------
+
+/** ghi các món đang có (kèm mọi cấp dưới nó); trả về đúng `album` nếu không có gì mới */
+export function discover(album: Album, ids: ItemKey[]): Album {
+  const found = new Set(album.found);
+  for (const id of ids) {
+    const { chain, level } = parseItem(id);
+    for (let n = 1; n <= level; n++) found.add(itemKey(chain, n));
+  }
+  return found.size === album.found.length ? album : { ...album, found: [...found] };
+}
+
+export const ownedIds = (s: ShopState): ItemKey[] => [...s.board.flatMap((c) => (c?.t === 'item' ? [c.id] : [])), ...s.bag.filter((b): b is ItemKey => !!b)];
 
 // ---------- kéo thả / ghép ----------
 
@@ -134,7 +202,7 @@ export function dropKind(s: ShopState, from: number, to: number): DropKind | nul
   if (from === to || !a || a.t === 'wrap' || to < 0 || to >= CELLS) return null;
   const b = s.board[to];
   if (!b) return 'move';
-  if (a.t === 'item' && b.t !== 'gen' && a.id === b.id && nextItem(a.id)) return b.t === 'wrap' ? 'unwrap' : 'merge';
+  if (a.t === 'item' && (b.t === 'item' || b.t === 'wrap') && a.id === b.id && nextItem(a.id)) return b.t === 'wrap' ? 'unwrap' : 'merge';
   return b.t === 'wrap' ? null : 'swap';
 }
 
@@ -279,7 +347,8 @@ export function validShop(v: unknown, shop: ShopId): v is ShopState {
   if (!s || s.shop !== shop || !Array.isArray(s.board) || s.board.length !== CELLS) return false;
   if (!Array.isArray(s.bag) || s.bag.length !== BAG_SIZE || !s.bag.every((b) => b === null || isItemKey(b))) return false;
   const gens = SHOPS[shop].gens;
-  const cellOk = (c: Cell) => c === null || (c.t === 'gen' ? gens.includes(c.g) : (c.t === 'item' || c.t === 'wrap') && isItemKey(c.id));
+  const cellOk = (c: Cell) =>
+    c === null || (c.t === 'gen' ? gens.includes(c.g) : (c.t === 'item' || c.t === 'wrap' || (c.t === 'bubble' && Number.isFinite(c.left))) && isItemKey(c.id));
   if (!s.board.every(cellOk) || !s.board.some((c) => c?.t === 'gen')) return false;
   if (![s.called, s.served, s.goods, s.tips].every(Number.isFinite)) return false;
   return Array.isArray(s.orders) && s.orders.every((o) => Array.isArray(o.items) && o.items.every(isItemKey) && MASCOT_ORDER.includes(o.mascot));

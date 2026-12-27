@@ -36,7 +36,23 @@ export const RULES = {
   /** tiền bo tối thiểu / tối đa khi thanh còn vàng */
   tipMin: 0.3,
   tipMax: 0.5,
+  /** ×4 nổ tia vàng ra thẳng C4 */
+  jackpotRate: 0.09,
+  /** video nạp năng lượng */
+  adEnergy: 25,
+  /** thanh lửa nguội sau ngần này ms đang chơi */
+  fireMs: 75_000,
+  rushTaps: 3,
+  /** ghép ra ≥ C4 có ngần này cơ hội văng bản sao */
+  bubbleRate: 0.22,
+  bubbleMs: 60_000,
+  bubbleCoins: 2,
 };
+
+/** thưởng Sổ Tay theo cấp 1..6 */
+const ALBUM_COINS = [0, 5, 8, 12, 18, 28, 40];
+const ALBUM_ENERGY = [0, 1, 1, 2, 3, 4, 5];
+export const albumReward = (id: ItemKey) => ({ coins: ALBUM_COINS[parseItem(id).level], energy: ALBUM_ENERGY[parseItem(id).level] });
 
 /** theo cấp 1..6 */
 const ORDER_VALUE = [0, 4, 9, 18, 36, 72, 150];

@@ -1,12 +1,14 @@
 // Màn chơi Merge-2: nối engine thuần với bàn canvas, hàng khách, thanh đáy, âm thanh và hiệu ứng.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { IconBag, IconBolt, IconGear, IconHome, IconMap } from '../components/Icons';
+import { DiscoveryAlbumModal, unclaimed } from '../components/DiscoveryAlbumModal';
+import { IconBag, IconBolt, IconBook, IconGear, IconHome, IconMap, IconShop } from '../components/Icons';
 import { ads, type Placement } from '../game/ads';
 import { audio } from '../game/audio';
-import { parseItem, RULES, sellValue, SHOPS } from '../game/mergeChains';
+import { albumReward, parseItem, RULES, sellValue, SHOPS } from '../game/mergeChains';
 import * as engine from '../game/mergeEngine';
-import { BAG_SIZE, type Energy, type ItemKey, type Order, type ShopId, type ShopState } from '../game/mergeTypes';
+import { BAG_SIZE, type Boost, type Energy, type ItemKey, type Order, type ShopId, type ShopState } from '../game/mergeTypes';
 import type { SaveData } from '../game/types';
+import { unlockedBoosts } from '../game/unlocks';
 import { useI18n, type TKey } from '../i18n';
 import { vibrate } from '../render/device';
 import { itemIcon, itemUrl } from '../render/itemArt';
@@ -70,6 +72,10 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
   const [menu, setMenu] = useState(false);
   const [bag, setBag] = useState(false);
   const [receipt, setReceipt] = useState(false);
+  const [album, setAlbum] = useState(false);
+  const [refill, setRefill] = useState(false);
+  const [bubble, setBubble] = useState<number | null>(null);
+  const streak = useRef(save.streak);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fxRef = useRef<HTMLCanvasElement>(null);
   const board = useRef<MergeBoard | null>(null);
@@ -97,7 +103,17 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
   const commit = useCallback(
     (extra: (s: SaveData) => Partial<SaveData> = () => ({})) => {
       const snapshot = clone(st);
-      update((s) => ({ ...extra(s), merge: { ...s.merge, shops: { ...s.merge.shops, [snapshot.shop]: snapshot } } }));
+      const fire = { ...streak.current };
+      const made = engine.ownedIds(snapshot);
+      update((s) => {
+        const patch = extra(s);
+        return {
+          ...patch,
+          streak: fire,
+          album: engine.discover(patch.album ?? s.album, made),
+          merge: { ...s.merge, shops: { ...s.merge.shops, [snapshot.shop]: snapshot } },
+        };
+      });
       setVersion((v) => v + 1);
     },
     [st, update],
@@ -105,7 +121,17 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
 
   const say = (key: TKey, vars?: Record<string, string | number>) => setToast({ text: t(key, vars), key: performance.now() });
   const buzz = (pattern: number | number[]) => void vibrate(saveRef.current.haptics, pattern);
-  const busy = () => receipt || menu || bag || ads.isShowingAd();
+  const busy = () => receipt || menu || bag || album || refill || bubble !== null || ads.isShowingAd();
+
+  const boosts = unlockedBoosts(save.merge, st.served);
+  const boost = boosts.filter((b) => b <= save.boost).pop() ?? 1;
+  const cycleBoost = () => {
+    if (boosts.length === 1) return say('boost.locked2');
+    const next = boosts[(boosts.indexOf(boost) + 1) % boosts.length];
+    // đang mở ×2 nhưng chưa tới Tiệm 2: nhắc mốc ×4 khi quay về ×1
+    update({ boost: next });
+    say(next === 1 ? (boosts.length === 2 ? 'boost.locked4' : 'boost.x1') : next === 2 ? 'boost.x2' : 'boost.x4');
+  };
 
   const tutorialDone = () => {
     if (!saveRef.current.tutorialDone) update({ tutorialDone: true });
@@ -124,6 +150,11 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
       audio.mergePop(chain.current.step);
       if (kind === 'unwrap') audio.tear();
       board.current?.merged(to, level, kind === 'unwrap');
+      const copy = engine.makeBubble(st, to);
+      if (copy !== null) {
+        board.current?.spawn(to, copy);
+        say('toast.bubble');
+      }
       if (level >= 4) {
         audio.sparkle();
         buzz(35);
@@ -138,14 +169,33 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
 
   const tapGen = (at: number) => {
     setSelected(at);
-    const res = engine.spawn(st, at, energyRef.current, Date.now());
+    const have = engine.energyNow(energyRef.current, Date.now()).value;
+    // không đủ ⚡ cho hệ số đang chọn: hạ về ×1; cạn hẳn thì mời nạp
+    let mult: Boost = boost;
+    if (have < mult && have >= 1) {
+      mult = 1;
+      update({ boost: 1 });
+    }
+    const rush = streak.current.rush > 0;
+    const res = engine.spawn(st, at, energyRef.current, Date.now(), Math.random, mult, rush);
     if (res.ok) {
       energyRef.current = res.energy;
       board.current?.spawn(at, res.at);
-      audio.pop(parseItem(res.id).level - 1);
+      const level = parseItem(res.id).level;
+      audio.pop(level - 1);
       buzz(8);
       flash.current.until = 0;
-      if (res.tired) say('toast.rest');
+      if (rush) {
+        streak.current = { ...streak.current, rush: streak.current.rush - 1 };
+        if (res.boosted) st.feverUps = (st.feverUps ?? 0) + 1;
+      }
+      if (res.jackpot) {
+        audio.sparkle();
+        buzz([20, 40, 30]);
+        board.current?.merged(res.at, level, false);
+        say('toast.jackpot');
+      } else if (mult !== boost) say('boost.lowered');
+      else if (res.tired) say('toast.rest');
       commit(() => ({ energy: res.energy }));
       return;
     }
@@ -154,8 +204,10 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
     audio.knock();
     buzz(30);
     if (res.reason === 'rest') say('toast.rest');
-    else if (res.reason === 'energy') say('toast.energy', { t: clock(energyRef.current.at + RULES.energyMs - Date.now()) });
-    else {
+    else if (res.reason === 'energy') {
+      if (ads.canReward()) setRefill(true);
+      else say('toast.energy', { t: clock(energyRef.current.at + RULES.energyMs - Date.now()) });
+    } else {
       const cells = [...new Set(engine.mergePairs(st).flat())];
       flash.current = { cells, until: Date.now() + 2600 };
       say(cells.length ? 'toast.boardFull' : 'toast.boardFullNoPair');
@@ -167,6 +219,10 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
     const cell = st.board[at];
     const from = selectedRef.current;
     if (cell?.t === 'gen') return tapGen(at);
+    if (cell?.t === 'bubble') {
+      setSelected(null);
+      return setBubble(at);
+    }
     if (cell && from !== null && from !== at && engine.canMerge(st, from, at)) return dropCells(from, at);
     setSelected(cell && from !== at ? at : null);
     if (cell) audio.click();
@@ -189,7 +245,7 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
   };
 
   useEffect(() => {
-    const b = new MergeBoard(canvasRef.current!, () => ({ state: st, selected: selectedRef.current, flash: flash.current }), {
+    const b = new MergeBoard(canvasRef.current!, () => ({ state: st, selected: selectedRef.current, flash: flash.current, rush: streak.current.level === 3 }), {
       onTap: (i) => handlers.current.tap(i),
       onDrop: (a, z) => handlers.current.drop(a, z),
       onDropOutside: (from, x, y) => {
@@ -204,6 +260,7 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
       (window as unknown as { __tls?: unknown }).__tls = {
         state: st,
         board: b,
+        save: () => saveRef.current,
         pairs: () => engine.mergePairs(st),
         ready: () => st.orders.filter((o) => engine.orderSources(st, o)).map((o) => o.n),
       };
@@ -234,17 +291,31 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
     };
   }, [commit]);
 
-  const paused = menu || bag || receipt || adActive || overlay;
+  const paused = menu || bag || receipt || album || refill || bubble !== null || adActive || overlay;
   useEffect(() => {
     let last = performance.now();
     const id = setInterval(() => {
       const time = performance.now();
-      if (!paused && !document.hidden) engine.tickTips(st, Math.min(1000, time - last));
+      if (!paused && !document.hidden) {
+        const ms = Math.min(1000, time - last);
+        engine.tickTips(st, ms);
+        streak.current = engine.feverTick(streak.current, ms);
+        const popped = engine.tickBubbles(st, ms);
+        if (popped.length) {
+          for (const i of popped) {
+            const spot = board.current?.spotOf(i);
+            if (spot) fx.current?.ripple(spot.x, spot.y);
+          }
+          audio.coin();
+          say('toast.popped', { n: popped.length * RULES.bubbleCoins });
+          commit((s) => ({ coins: s.coins + popped.length * RULES.bubbleCoins }));
+        }
+      }
       last = time;
       setNow(Date.now());
     }, 250);
     return () => clearInterval(id);
-  }, [st, paused]);
+  }, [st, paused, commit]);
 
   const done = engine.shiftDone(st);
   useEffect(() => {
@@ -276,6 +347,13 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
     });
     setSelected(null);
     tutorialDone();
+    const before = streak.current.level;
+    streak.current = engine.feverDeliver(streak.current, result.tip > 0);
+    st.bestStreak = Math.max(st.bestStreak ?? 1, streak.current.level);
+    if (streak.current.level === 3) {
+      audio.win();
+      later(500, () => say('toast.rush', { n: RULES.rushTaps }));
+    } else if (streak.current.level > before) later(500, () => say('toast.streak', { n: streak.current.level }));
     commit((s) => ({ coins: s.coins + result.base + result.tip, hearts: s.hearts + result.hearts }));
   };
 
@@ -314,6 +392,46 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
     commit();
   };
 
+  const addEnergy = async () => {
+    if (!(await onRewarded('revive'))) return;
+    const time = Date.now();
+    commit((s) => {
+      const e = engine.energyNow(s.energy, time);
+      return { energy: { value: Math.min(RULES.energyMax, e.value + RULES.adEnergy), at: e.at } };
+    });
+    audio.sparkle();
+    setRefill(false);
+  };
+
+  const popBubble = async (pay: boolean) => {
+    if (bubble === null) return;
+    const c = st.board[bubble];
+    if (c?.t !== 'bubble') return setBubble(null);
+    const price = engine.bubblePrice(c.id);
+    if (pay ? saveRef.current.coins < price : !(await onRewarded('shopItem'))) return;
+    if (!engine.openBubble(st, bubble)) return;
+    audio.sparkle();
+    board.current?.merged(bubble, parseItem(c.id).level, false);
+    setSelected(bubble);
+    setBubble(null);
+    commit(pay ? (s) => ({ coins: s.coins - price }) : undefined);
+  };
+
+  const claimAlbum = (id: ItemKey) => {
+    const time = Date.now();
+    audio.coin();
+    commit((s) => {
+      if (s.album.claimed.includes(id) || !s.album.found.includes(id)) return {};
+      const r = albumReward(id);
+      const e = engine.energyNow(s.energy, time);
+      return {
+        album: { ...s.album, claimed: [...s.album.claimed, id] },
+        coins: s.coins + r.coins,
+        energy: { value: Math.max(e.value, Math.min(RULES.energyMax, e.value + r.energy)), at: e.at },
+      };
+    });
+  };
+
   const firstClear = !save.merge.cleared.includes(st.shop);
   const nextShop = firstClear && st.shop < SHOPS.length - 1 ? ((st.shop + 1) as ShopId) : null;
   const bonus = firstClear ? def.bonus : 0;
@@ -341,6 +459,9 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
   const have = new Set<string>([...st.board.flatMap((c) => (c?.t === 'item' ? [c.id] : [])), ...(st.bag.filter(Boolean) as string[])]);
   const shown = [...leaving, ...st.orders.filter((o) => !leaving.some((l) => l.n === o.n))].sort((a, b) => a.n - b.n).slice(0, Math.max(st.orders.length, 1));
   const name = (id: ItemKey) => t(`item.${id}` as TKey);
+  const fire = streak.current;
+  const news = unclaimed(save.album).length;
+  const bubbled = bubble === null ? null : st.board[bubble];
   const tutorial = !save.tutorialDone && st.shop === 0 && !done ? (engine.mergePairs(st).length ? 'tut.merge' : 'tut.tap') : null;
   const selling = sale && sale.until > now ? sale : null;
 
@@ -430,6 +551,15 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
         <button className="btn-round open-settings" onClick={() => setMenu(true)} aria-label={t('settings.title')}>
           <IconGear />
         </button>
+        {(fire.heat > 0 || fire.rush > 0) && (
+          <span className={`fever fever-${fire.level}`} role="status" aria-label={t('fever.label', { n: fire.level })}>
+            <b>🔥 ×{fire.level}</b>
+            <span>
+              <i style={{ transform: `scaleX(${fire.heat / RULES.fireMs})` }} />
+            </span>
+            {fire.rush > 0 && <em>{t('fever.rush', { n: fire.rush })}</em>}
+          </span>
+        )}
       </header>
 
       <section className="orders" aria-label={t(`floor.${def.key}`)}>
@@ -459,16 +589,27 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
 
       <footer className="dock">
         <div className={`strip ${tutorial && !cell ? 'strip-tutorial' : ''}`}>{strip()}</div>
-        {/* chừa chỗ cho công tắc ⚡×N và nút Sổ ở đợt 2 */}
         <nav className="navrow">
+          <button className={`btn3d boost-btn boost-${boost}`} onClick={cycleBoost} aria-label={t('boost.label', { n: boost })}>
+            <IconBolt />
+            <b>×{boost}</b>
+          </button>
           <button className="btn3d open-bag" data-bag onClick={() => setBag(true)}>
-            <IconBag /> {t('bag.title', { n: engine.bagCount(st), max: BAG_SIZE })}
+            <IconBag />
+            <span>{t('bag.title', { n: engine.bagCount(st), max: BAG_SIZE })}</span>
+          </button>
+          <button className="btn3d open-album" onClick={() => setAlbum(true)}>
+            <IconBook />
+            <span>{t('nav.album')}</span>
+            {news > 0 && <i className="new-dot" aria-label={t('album.new', { n: news })} />}
           </button>
           <button className="btn3d btn-sky open-map" onClick={onMap}>
-            <IconMap /> {t('nav.map')}
+            <IconMap />
+            <span>{t('nav.map')}</span>
           </button>
           <button className="btn3d open-shop" onClick={() => onShop()}>
-            🛒 {t('shop.title')}
+            <IconShop />
+            <span>{t('nav.shop')}</span>
           </button>
         </nav>
       </footer>
@@ -487,6 +628,34 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
           </div>
         </Modal>
       )}
+      {album && <DiscoveryAlbumModal album={save.album} onClaim={claimAlbum} onClose={() => setAlbum(false)} />}
+      {refill && (
+        <Modal title={t('energy.title')} onClose={() => setRefill(false)}>
+          <p className="note">{t('toast.energy', { t: clock(energy.at + RULES.energyMs - now) })}</p>
+          <button className="btn3d btn-sky wide refill-btn" onClick={() => void addEnergy()}>
+            ▶ {t('energy.watch', { n: RULES.adEnergy })}
+          </button>
+        </Modal>
+      )}
+      {bubbled?.t === 'bubble' && (
+        <Modal title={t('bubble.title')} onClose={() => setBubble(null)}>
+          <div className="bubble-view">
+            <img src={itemUrl(bubbled.id)} alt="" />
+            <b>{name(bubbled.id)}</b>
+            <small>{t('bubble.hint', { n: Math.ceil(bubbled.left / 1000) })}</small>
+          </div>
+          <div className="stack">
+            <button className="btn3d btn-primary wide bubble-buy" disabled={save.coins < engine.bubblePrice(bubbled.id)} onClick={() => void popBubble(true)}>
+              {t('bubble.buy', { n: engine.bubblePrice(bubbled.id) })} 🪙
+            </button>
+            {ads.canReward() && (
+              <button className="btn3d btn-sky wide bubble-watch" onClick={() => void popBubble(false)}>
+                ▶ {t('bubble.watch')}
+              </button>
+            )}
+          </div>
+        </Modal>
+      )}
       {menu && (
         <SettingsModal save={save} update={update} onClose={() => setMenu(false)} place={t(`floor.${def.key}`)} onLanguage={onLanguage} onReset={onReset} onMap={onMap} onHome={onHome} onIntro={onIntro} />
       )}
@@ -498,6 +667,8 @@ export function PlayScreen({ save, update, onLanguage, onReset, onMap, onHome, o
           bonus={bonus}
           energy={nextShop === null ? 0 : RULES.openEnergy}
           hearts={save.hearts}
+          streak={st.bestStreak ?? 1}
+          feverUps={st.feverUps ?? 0}
           canAd={ads.canReward()}
           onClaim={(double) => void claim(double)}
         />

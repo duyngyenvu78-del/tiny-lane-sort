@@ -1,5 +1,5 @@
 import type { AccessoryId, FrameId, TapFxId } from './shopCatalog';
-import type { Energy, MergeSave } from './mergeTypes';
+import type { Album, Boost, Energy, MergeSave, Streak } from './mergeTypes';
 
 export type MascotId = 'fox' | 'cat' | 'bunny' | 'bear' | 'owl' | 'duck';
 export type Mood = 'idle' | 'happy' | 'ready' | 'impatient' | 'cheer';
@@ -33,6 +33,10 @@ export interface SaveData {
   /** Tim Phố: +1 mỗi đơn giao khi thanh tiền bo còn vàng */
   hearts: number;
   merge: MergeSave;
+  /** công tắc ⚡ ×1/×2/×4 */
+  boost: Boost;
+  streak: Streak;
+  album: Album;
   musicEnabled: boolean;
   musicVolume: number;
   sfxEnabled: boolean;

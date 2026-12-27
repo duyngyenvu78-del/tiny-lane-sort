@@ -10,11 +10,14 @@ interface Props {
   /** năng lượng tặng khi mở tiệm mới (0 = không) */
   energy: number;
   hearts: number;
+  /** chuỗi lửa cao nhất trong ca và số món được nâng cấp miễn phí nhờ nó */
+  streak: number;
+  feverUps: number;
   canAd: boolean;
   onClaim(double: boolean): void;
 }
 
-export function ShiftReceipt({ place, goods, tips, bonus, energy, hearts, canAd, onClaim }: Props) {
+export function ShiftReceipt({ place, goods, tips, bonus, energy, hearts, streak, feverUps, canAd, onClaim }: Props) {
   const { t, formatNumber } = useI18n();
   const total = goods + tips + bonus;
   return (
@@ -40,6 +43,18 @@ export function ShiftReceipt({ place, goods, tips, bonus, energy, hearts, canAd,
           )}
           <dt>{t('receipt.hearts')}</dt>
           <dd>💗 {formatNumber(hearts)}</dd>
+          {streak > 1 && (
+            <>
+              <dt>{t('receipt.streak')}</dt>
+              <dd>🔥 ×{streak}</dd>
+            </>
+          )}
+          {feverUps > 0 && (
+            <>
+              <dt>{t('receipt.feverUps')}</dt>
+              <dd>+{formatNumber(feverUps)}</dd>
+            </>
+          )}
           <dt className="receipt-total">{t('receipt.total')}</dt>
           <dd className="receipt-total">🪙 {formatNumber(total)}</dd>
         </dl>

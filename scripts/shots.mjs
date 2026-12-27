@@ -11,7 +11,7 @@ await run(OUT, async ({ base, send, evaluate, waitFor, tap, click, shot, step, r
     await send('Page.navigate', { url: `${base}icon.svg` });
     await sleep(200);
     await evaluate(`localStorage.clear(); ${save ? `localStorage.setItem('tls.save', ${JSON.stringify(JSON.stringify(save))})` : ''}`);
-    await send('Page.navigate', { url: `${base}?lang=vi&debug=1${extra}` });
+    await send('Page.navigate', { url: `${base}?${extra.includes('lang=') ? '' : 'lang=vi&'}debug=1${extra}` });
     await waitFor(`document.querySelector('.splash')`);
     await evaluate(`document.querySelector('.splash').click()`);
     await waitFor(`document.querySelector('.play-btn, .intro')`);
@@ -35,10 +35,10 @@ await run(OUT, async ({ base, send, evaluate, waitFor, tap, click, shot, step, r
   /** thẻ khách, nút, bàn đều nằm trọn trong khung, ô đủ to để chạm */
   const layout = async () => {
     const out = await evaluate(`(()=>{const out=[];const f=document.querySelector('.frame').getBoundingClientRect();
-      for(const el of document.querySelectorAll('.topbar>*,.order,.strip,.navrow button,.boardwrap')){const b=el.getBoundingClientRect();
+      for(const el of document.querySelectorAll('.topbar>:not(.fever),.order,.strip,.navrow button,.boardwrap')){const b=el.getBoundingClientRect();
         if(b.left<f.left-1||b.right>f.right+1||b.top<-1||b.bottom>innerHeight+1)out.push('lọt ngoài '+el.className);
         if(!el.matches('.boardwrap,.topbar>*')&&el.scrollWidth>el.clientWidth+2)out.push('tràn ngang '+el.className+' '+el.textContent)}
-      const bar=[...document.querySelectorAll('.topbar>*')].map(e=>e.getBoundingClientRect());
+      const bar=[...document.querySelectorAll('.topbar>:not(.fever)')].map(e=>e.getBoundingClientRect());
       for(let i=1;i<bar.length;i++)if(bar[i-1].right>bar[i].left+0.5)out.push('thanh trên chồng nhau');
       for(const [a,b] of [['.topbar','.orders'],['.orders','.boardwrap'],['.boardwrap','.dock']]){const A=document.querySelector(a).getBoundingClientRect(),B=document.querySelector(b).getBoundingClientRect();
         if(Math.min(A.right,B.right)-Math.max(A.left,B.left)>1&&Math.min(A.bottom,B.bottom)-Math.max(A.top,B.top)>1)out.push('chồng lấn '+a+'/'+b)}
@@ -218,5 +218,154 @@ await run(OUT, async ({ base, send, evaluate, waitFor, tap, click, shot, step, r
     await shot('390-intro3');
     await misses();
   });
+
+  // ---------- Đợt 2 ----------
+  const count = async (sel) => evaluate(`document.querySelectorAll('${sel}').length`);
+  const energyNow = async () => (await saved()).energy.value;
+  const gens = () => cells(`c?.t==='gen'`);
+  const freeCells = () => cells('!c');
+  /** chạm máy và trả về món vừa nhả */
+  const produce = async () => {
+    const before = await evaluate(`JSON.stringify(__tls.state.board)`);
+    const [gen] = await gens();
+    await tapCell(gen);
+    await sleep(450);
+    return evaluate(`(()=>{const old=${before};const i=__tls.state.board.findIndex((c,i)=>c?.t==='item'&&!old[i]);return i<0?null:__tls.state.board[i].id})()`);
+  };
+  const level = (id) => Number(id?.split('-')[1]);
+  const watch = async () => {
+    await waitFor(`document.querySelector('.ad-claim:not(:disabled)')`, 12000);
+    await click('.ad-claim');
+    await sleep(500);
+  };
+  const shop2 = (more = {}) => ({ ...fresh, tutorialDone: true, merge: { shop: 1, shops: {}, cleared: [0] }, ...more });
+
+  await step('bản lưu Đợt 1: mặc định công tắc, chuỗi lửa, sổ tay ghi bù', async () => {
+    await open(shop2());
+    await play();
+    const s = await saved();
+    assert(s.boost === 1 && s.streak.level === 1 && s.album.found.includes('bake-6') && !s.album.claimed.length, JSON.stringify([s.boost, s.streak, s.album.found.length]));
+  });
+  await step('công tắc ×2 khóa tới đơn thứ 3, mở rồi ra cấp 2 tốn 2⚡', async () => {
+    await open({ ...fresh, tutorialDone: true });
+    await play();
+    await click('.boost-btn');
+    assert((await saved()).boost === 1, 'mở quá sớm');
+    await evaluate('__tls.state.served=2');
+    await sleep(400);
+    await click('.boost-btn');
+    assert((await saved()).boost === 2, 'chưa lên ×2');
+    const before = await energyNow();
+    const id = await produce();
+    assert(level(id) === 2 && (await energyNow()) === before - 2, `${id} ${await energyNow()}`);
+    await click('.boost-btn');
+    assert((await saved()).boost === 1, 'Tiệm 1 không được có ×4');
+  });
+  await step('×4 ở Tiệm 2: tốn 4⚡ ra cấp 3–4; thiếu ⚡ thì về ×1', async () => {
+    await open(shop2({ boost: 4 }));
+    await play();
+    const id = await produce();
+    assert(level(id) >= 3 && (await energyNow()) === 96, `${id} ${await energyNow()}`);
+    await open(shop2({ boost: 4, energy: { value: 3, at: Date.now() } }));
+    await play();
+    const low = await produce();
+    const s = await saved();
+    assert(level(low) <= 2 && s.boost === 1 && s.energy.value === 2, JSON.stringify([low, s.boost, s.energy.value]));
+  });
+  await step('cạn ⚡ → popup video +25⚡', async () => {
+    await open(shop2({ energy: { value: 0, at: Date.now() } }));
+    await play();
+    await produce();
+    await waitFor(`document.querySelector('.refill-btn')`);
+    await click('.refill-btn');
+    await watch();
+    assert((await energyNow()) === 25, `⚡ ${await energyNow()}`);
+  });
+  await step('Giờ Cao Điểm: +1 cấp miễn phí, đếm lượt, viền sáng', async () => {
+    await open(shop2({ streak: { level: 3, heat: 70000, rush: 3 } }));
+    await play();
+    assert(await evaluate(`!!document.querySelector('.fever-3')`), 'không có thanh lửa');
+    const id = await produce();
+    const s = await saved();
+    assert(level(id) >= 2 && s.streak.rush === 2 && s.energy.value === 99 && s.merge.shops[1].feverUps === 1, JSON.stringify([id, s.streak, s.merge.shops[1].feverUps]));
+    await shot('390-rush');
+  });
+  await step('bàn ×2 + bong bóng bản sao (ghép ≥ C4)', async () => {
+    await open(shop2({ boost: 2, streak: { level: 2, heat: 60000, rush: 0 } }));
+    await play();
+    await evaluate(`(()=>{const b=__tls.state.board;const e=b.map((c,i)=>c?-1:i).filter(i=>i>=0);b[e[0]]={t:'item',id:'tea-3'};b[e[1]]={t:'item',id:'tea-3'};window.__p=[e[0],e[1]];window.__r=Math.random;Math.random=()=>0.01})()`);
+    const [a, b] = await evaluate('__p');
+    await tapCell(a);
+    await tapCell(b);
+    await evaluate('Math.random=window.__r');
+    await sleep(800);
+    assert((await cells(`c?.t==='bubble'&&c.id==='tea-4'`)).length === 1, 'không có bong bóng');
+    await shot('390-board-x2-bubble');
+    return await layout();
+  });
+  await step('bong bóng: mở bằng Vàng, xem video, hết giờ nổ +2🪙', async () => {
+    const [at] = await cells(`c?.t==='bubble'`);
+    await tapCell(at);
+    await waitFor(`document.querySelector('.bubble-buy')`);
+    await sleep(400);
+    await shot('390-bubble-modal');
+    let coins = (await saved()).coins;
+    await click('.bubble-buy');
+    assert((await saved()).coins === coins - 36 && (await evaluate(`__tls.state.board[${at}].t`)) === 'item', 'mua hỏng ');
+    const [e1, e2] = await freeCells();
+    await evaluate(`__tls.state.board[${e1}]={t:'bubble',id:'tea-4',left:60000}`);
+    await tapCell(e1);
+    coins = (await saved()).coins;
+    await click('.bubble-watch');
+    await watch();
+    assert((await saved()).coins === coins && (await evaluate(`__tls.state.board[${e1}].t`)) === 'item', 'video hỏng');
+    await evaluate(`__tls.state.board[${e2}]={t:'bubble',id:'tea-4',left:400}`);
+    await sleep(1200);
+    assert((await evaluate(`__tls.state.board[${e2}]`)) === null && (await saved()).coins === coins + 2, 'không nổ');
+  });
+  await step('Sổ Tay: chấm đỏ, nhận thưởng, 9 trang', async () => {
+    assert((await count('.open-album .new-dot')) === 1, 'không có chấm đỏ');
+    await click('.open-album');
+    await waitFor(`document.querySelector('.album')`);
+    await sleep(500);
+    assert((await count('.album-tabs button')) === 9, 'thiếu trang');
+    const before = await saved();
+    await click('.album-item.waiting');
+    const s = await saved();
+    assert(s.coins > before.coins && s.album.claimed.length === 1, JSON.stringify([s.coins - before.coins, s.album.claimed]));
+    await shot('390-album');
+    await click('.album-tabs button:nth-child(7)');
+    assert(await evaluate(`!!document.querySelector('.album .soon')`), 'trang 7 phải là Sắp mở');
+    await shot('390-album-soon');
+  });
+  await step('bản đồ: Tiệm 1 lên đèn, Tiệm 2 có tiến độ', async () => {
+    await open(shop2());
+    await click('.title-map');
+    await sleep(700);
+    const looks = await evaluate(`[...document.querySelectorAll('.facade')].map(e=>e.dataset.look).join()`);
+    assert(looks === 'locked,plain,lit', looks);
+    await evaluate(`document.querySelector('.floor[data-shop="0"]').scrollIntoView({block:'end'})`);
+    await sleep(500);
+    await shot('390-map-lit');
+  });
+  await step('12 ngôn ngữ · 375x667: không chữ nào bị cắt ở thanh đáy', async () => {
+    const cut = [];
+    for (const lang of ['vi', 'en', 'ja', 'ko', 'zh-CN', 'zh-TW', 'th', 'id', 'es', 'fr', 'de', 'pt-BR']) {
+      await open(shop2(), 375, 667, `&lang=${lang}`);
+      await play();
+      const out = await evaluate(`[...document.querySelectorAll('.navrow span, .shift')].filter(e=>e.scrollWidth>e.clientWidth+1).map(e=>e.textContent)`);
+      if (out.length) cut.push(`${lang}: ${out.join('/')}`);
+      await layout().catch((e) => cut.push(`${lang}: ${e.message}`));
+    }
+    await misses();
+    assert(!cut.length, cut.join(' · '));
+  });
+  await step('favicon mới', async () => {
+    await resize(390, 390);
+    await send('Page.navigate', { url: `${base}icon.svg` });
+    await sleep(500);
+    await shot('favicon');
+  });
+
   await step('không có request lỗi (404)', async () => assert(!bad.length, bad.slice(0, 3).join(' | ')));
 });
