@@ -9,11 +9,11 @@ import { pathToFileURL } from 'node:url';
 const dir = mkdtempSync(join(existsSync('/dev/shm') ? '/dev/shm' : tmpdir(), 'tls-solver-'));
 const out = join(dir, 'solver.mjs');
 let failed = 0;
-const totals = { stacked: 0, buried: 0, stray: 0 };
+const totals = { stacked: 0, buried: 0, stray: 0, off: 0 };
 try {
   await build({
     stdin: {
-      contents: `export * from './src/game/solver'; export { makeLevel, rng, BANDS } from './src/game/buildings'; export { overlap, covered, SAFE } from './src/game/scatter';`,
+      contents: `export * from './src/game/solver'; export { makeLevel, rng, BANDS } from './src/game/buildings'; export { overlap, covered, rests, SAFE } from './src/game/scatter'; export { layoutFor } from './src/game/roomLayout';`,
       resolveDir: process.cwd(),
       loader: 'ts',
     },
@@ -54,8 +54,11 @@ try {
     floor.forEach((a, i) => floor.slice(i + 1).forEach((b) => { if (Math.max(m.overlap(a, b), m.overlap(b, a)) > 0.6) stacked++; }));
     const buried = floor.filter((i) => m.covered(i, floor) > 0.62).length;
     const stray = floor.filter((i) => i.x < m.SAFE.x0 || i.x > m.SAFE.x1 || i.y < m.SAFE.y0 || i.y > m.SAFE.y1).length;
-    totals.stacked += stacked; totals.buried += buried; totals.stray += stray;
-    const ok = !stacked && !buried && !stray && smart.win && m.countsDivisible(level) && blind.stuck === 0 && blind.winRate >= lo && blind.winRate <= hi;
+    // đáy mỗi món trên sàn phải tì lên một mặt phẳng của phòng
+    const surfaces = m.layoutFor(c.index, level.seed).surfaces;
+    const off = floor.filter((i) => !surfaces.some((s) => m.rests(i, s))).length;
+    totals.stacked += stacked; totals.buried += buried; totals.stray += stray; totals.off += off;
+    const ok = !stacked && !buried && !stray && !off && smart.win && m.countsDivisible(level) && blind.stuck === 0 && blind.winRate >= lo && blind.winRate <= hi;
     if (!ok) failed++;
     const cell = (v, n) => String(v).padStart(n);
     console.log(
@@ -65,7 +68,7 @@ try {
         `${cell(blind.avgPeak.toFixed(1), 12)} ${cell(ms, 8)}`,
     );
   }
-  console.log(`\n${cases.length - failed}/${cases.length} PASS  (SmartBot chơi tất định; BlindBot/MatchBot 50 ván mỗi màn)\ncặp chồng khít >60%: ${totals.stacked} · món bị che >62%: ${totals.buried} · món ngoài vùng an toàn: ${totals.stray}`);
+  console.log(`\n${cases.length - failed}/${cases.length} PASS  (SmartBot chơi tất định; BlindBot/MatchBot 50 ván mỗi màn)\ncặp chồng khít >60%: ${totals.stacked} · món bị che >62%: ${totals.buried} · món ngoài vùng an toàn: ${totals.stray} · món không tì trên mặt phẳng nào: ${totals.off}`);
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

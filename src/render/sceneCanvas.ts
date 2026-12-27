@@ -4,9 +4,11 @@ import { cleanliness, isCovered, isLocked, isWrapped } from '../game/engine';
 import type { Container, GameState } from '../game/types';
 import { dprCap, lowPower } from './device';
 import { drawLock, drawRibbon, keySprite, wrapSprite } from './gadgets';
-import { spread } from '../game/scatter';
-import { drawMotes, drawRoom, drawRoomMood, ROOM_RECT, roomFor, type RoomDef } from './roomThemes';
-import { dimSprite, drawShapes, flatSprite, INK, sprite } from './spriteAtlas';
+import { layoutFor, type Layout } from '../game/roomLayout';
+import { FOOT, spread } from '../game/scatter';
+import { drawIsoRoom, drawStash } from './isoRoom';
+import { drawMotes, drawRoomMood, ROOM_RECT, roomFor, type RoomDef } from './roomThemes';
+import { drawShapes, flatSprite, INK, roomSprite, sprite } from './spriteAtlas';
 
 interface Handlers {
   onItem(uid: number): void;
@@ -36,6 +38,11 @@ export class Scene {
   private roomBgCanvas: HTMLCanvasElement | null = null;
   private bgKey = '';
   private room: RoomDef;
+  private layout: Layout;
+  /** độ giãn ngang của phòng theo khung */
+  private sx = 1;
+  /** hướng nắng: -1 cửa sổ bên trái, 1 bên phải */
+  private light: -1 | 1;
   /** toạ độ x gốc của món và vật chứa, trước khi giãn theo khung */
   private homeItems: number[];
   private homeBoxes: number[];
@@ -63,6 +70,8 @@ export class Scene {
     this.g = canvas.getContext('2d')!;
     this.cleanShown = cleanliness(state);
     this.room = roomFor(state.level);
+    this.layout = layoutFor(state.level.index, state.level.seed);
+    this.light = this.layout.window === 'left' ? -1 : 1;
     this.homeItems = state.level.items.map((it) => it.x);
     this.homeBoxes = state.level.containers.map((c) => c.x);
     this.ro = new ResizeObserver(() => this.resize());
@@ -163,7 +172,8 @@ export class Scene {
     this.oy = (this.H - WORLD_H * this.scale) / 2;
     this.clampPan();
     // đồ trải tới khoảng 9%..91% bề ngang khung
-    this.fit(Math.min(1.75, Math.max(1, (this.W * 0.41) / this.scale / 147)));
+    this.sx = Math.min(1.75, Math.max(1, (this.W * 0.41) / this.scale / 147));
+    this.fit(this.sx);
   }
 
   /** giãn chỗ đứng theo bề ngang; quan hệ che giữa các món không đổi */
@@ -319,14 +329,16 @@ export class Scene {
 
   /** nền phòng vẽ một lần theo (phòng, cỡ khung, dpr), mỗi frame chỉ blit */
   private background(): HTMLCanvasElement {
-    const key = `${this.room.id}:${this.W}x${this.H}@${this.dpr}`;
+    const key = `${this.room.id}:${this.layout.window}:${this.W}x${this.H}@${this.dpr}`;
     if (key !== this.bgKey || !this.roomBgCanvas) {
       const cv = this.roomBgCanvas ?? document.createElement('canvas');
       cv.width = this.canvas.width;
       cv.height = this.canvas.height;
       const g = cv.getContext('2d')!;
-      g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-      drawRoom(g, this.room, this.W, this.H);
+      const k = this.dpr * this.scale;
+      g.setTransform(k, 0, 0, k, this.dpr * this.ox, this.dpr * this.oy);
+      const view = { x: -this.ox / this.scale, y: -this.oy / this.scale, w: this.W / this.scale, h: this.H / this.scale };
+      drawIsoRoom(g, this.room, this.layout, view, this.sx);
       this.roomBgCanvas = cv;
       this.bgKey = key;
     }
@@ -337,78 +349,37 @@ export class Scene {
     const g = this.g;
     const open = this.state.opened[c.id];
     const locked = !open && isLocked(this.state, c.id);
-    const { w, h } = c;
-    const x = c.x - w / 2;
-    const y = c.y - h / 2;
-    const rect = (rx: number, ry: number, rw: number, rh: number, r: number, fill: string, line = true) => {
-      g.fillStyle = fill;
+    // trượt mở ~250ms, chậm dần
+    const at = this.openAt.get(c.id);
+    const t = !open ? 0 : at === undefined ? 1 : Math.min(1, (now - at) / 250);
+    if (!open && !locked) {
+      g.globalAlpha = 0.14 + 0.12 * (0.5 + 0.5 * Math.sin(now / 420 + c.x));
+      g.fillStyle = '#ffe08c';
       g.beginPath();
-      g.roundRect ? g.roundRect(rx, ry, rw, rh, r) : g.rect(rx, ry, rw, rh);
+      g.ellipse(c.x, c.y + 6, c.w * 0.62, c.h * 0.56, 0, 0, Math.PI * 2);
       g.fill();
-      if (!line) return;
-      g.strokeStyle = '#8a5a38';
-      g.lineWidth = 1.6;
-      g.stroke();
-    };
-    if (open) {
-      // vật chứa đã mở: chỉ còn một tấm lót mờ dưới cụm đồ
-      g.globalAlpha = 0.35;
-      rect(x - 8, y - 6, w + 16, h + 12, 22, '#fff4da');
       g.globalAlpha = 1;
-      return;
     }
-    g.globalAlpha = 0.16;
-    g.fillStyle = '#4b301c';
-    g.beginPath();
-    g.ellipse(c.x, y + h - 2, w * 0.56, 9, 0, 0, Math.PI * 2);
-    g.fill();
-    g.globalAlpha = 0.16 + 0.14 * (0.5 + 0.5 * Math.sin(now / 420 + c.x));
-    g.fillStyle = '#ffe08c';
-    g.beginPath();
-    g.ellipse(c.x, c.y, w * 0.68, h * 0.7, 0, 0, Math.PI * 2);
-    g.fill();
-    g.globalAlpha = 1;
-
+    drawStash(g, this.room, c.kind, c.x, c.y, 1 - (1 - t) ** 3);
     if (locked) {
-      // hộp gỗ: nắp + thân, không vẽ thêm gì ngoài huy hiệu khóa
-      rect(x + 5, y + 16, w - 10, h - 20, 9, '#d9a06a');
-      rect(x + 2, y + 6, w - 4, 16, 7, '#e8b57e');
-      rect(x + 12, y + 30, w - 24, 3, 1.5, 'rgba(122,75,40,0.35)', false);
-      rect(x + 12, y + 40, w - 24, 3, 1.5, 'rgba(122,75,40,0.35)', false);
-    } else if (c.kind === 'drawer') {
-      rect(x + 4, y + 6, w - 8, h - 10, 10, '#dca370');
-      for (const dy of [12, 32]) {
-        rect(x + 10, y + dy, w - 20, 17, 5, '#f2c592');
-        rect(c.x - 7, y + dy + 6, 14, 5, 2.5, '#fff0c4');
-      }
-    } else if (c.kind === 'box') {
-      rect(x + 7, y + 18, w - 14, h - 22, 8, '#f6a0a8');
-      rect(x + 4, y + 11, w - 8, 14, 6, '#fbb8be');
-      rect(c.x - 5, y + 11, 10, h - 15, 2, '#fff0c4', false);
-      for (const dir of [-1, 1]) {
-        g.fillStyle = '#fff0c4';
-        g.strokeStyle = '#8a5a38';
-        g.lineWidth = 1.6;
-        g.beginPath();
-        g.ellipse(c.x + dir * 8, y + 8, 8, 5, dir * 0.5, 0, Math.PI * 2);
-        g.fill();
-        g.stroke();
-      }
-    } else {
-      // túi rút dây
-      g.fillStyle = '#a9d8a4';
-      g.strokeStyle = '#8a5a38';
+      g.save();
+      g.translate(c.x, c.y - 2);
+      g.scale(0.78, 0.78);
+      drawLock(g, 0, 0, c.lockCat, now);
+      g.restore();
+    } else if (!open) {
+      // mũi tên nhún mời chạm
+      const y = c.y - c.h / 2 - 12 + Math.abs(Math.sin(now / 320 + c.x)) * 5;
+      g.fillStyle = '#ffc83d';
+      g.strokeStyle = INK;
       g.lineWidth = 1.6;
       g.beginPath();
-      g.moveTo(c.x - 13, y + 17);
-      g.bezierCurveTo(x - 2, y + 30, x + 2, y + h, c.x, y + h - 3);
-      g.bezierCurveTo(x + w - 2, y + h, x + w + 2, y + 30, c.x + 13, y + 17);
-      g.lineTo(c.x + 18, y + 5);
-      g.quadraticCurveTo(c.x, y + 13, c.x - 18, y + 5);
+      g.moveTo(c.x - 7, y - 6);
+      g.lineTo(c.x + 7, y - 6);
+      g.lineTo(c.x, y + 3);
       g.closePath();
       g.fill();
       g.stroke();
-      rect(c.x - 15, y + 15, 30, 7, 3.5, '#fff0c4');
     }
   }
 
@@ -425,19 +396,10 @@ export class Scene {
     this.cleanShown += (cleanliness(s) - this.cleanShown) * 0.04;
     drawRoomMood(g, this.room.glow, this.cleanShown, now);
 
-    for (const c of s.level.containers) {
-      // tủ đóng nhún nhẹ mời chạm
-      const bounce = s.opened[c.id] ? 0 : Math.max(0, Math.sin(now / 300 + c.x)) ** 6 * 0.035;
-      g.save();
-      g.translate(c.x, c.y + c.h / 2);
-      g.scale(1 + bounce * 0.4, 1 + bounce);
-      g.translate(-c.x, -c.y - c.h / 2);
-      this.drawContainer(c, now);
-      g.restore();
-      if (!s.opened[c.id] && isLocked(s, c.id)) drawLock(g, c.x + c.w / 2 - 6, c.y - c.h / 2 + 6, c.lockCat, now);
-    }
+    // vật chứa ở xa vẽ trước
+    for (const c of [...s.level.containers].sort((a, b) => a.y - b.y)) this.drawContainer(c, now);
 
-    const field = s.level.items.filter((it) => s.status[it.uid] === 'field');
+    const field = s.level.items.filter((it) => s.status[it.uid] === 'field').sort((a, b) => a.y - b.y);
     for (let layer = 0; layer <= 3; layer++) {
       for (const it of field) {
         if (it.layer !== layer) continue;
@@ -459,16 +421,21 @@ export class Scene {
         const size = it.size * DRAW_SCALE * grow * (lifted ? 1.14 : 1);
         const covered = this.covered.has(it.uid);
         const special = it.keyFor ? keySprite() : isWrapped(s, it.uid) ? wrapSprite() : null;
-        const img = special ?? (covered ? dimSprite(it.itemId) : sprite(it.itemId));
+        const img = special ?? roomSprite(it.itemId, this.light, covered);
         const x = it.x + dx;
         const y = it.y - (lifted ? 5 : 0);
-        // bóng theo đúng hình món đồ, càng nằm cao càng đổ xa: đọc ngay được món trên, món dưới
-        if (!special) {
+        // bóng tiếp xúc ngay dưới đáy, đổ ra xa cửa sổ
+        g.fillStyle = 'rgba(62,32,28,0.2)';
+        g.beginPath();
+        g.ellipse(x - this.light * 3, it.y + size * FOOT, size * 0.34, size * 0.12, 0, 0, Math.PI * 2);
+        g.fill();
+        // món nằm trên còn đổ bóng theo hình xuống món dưới
+        if (!special && layer > 0) {
           g.save();
-          g.globalAlpha = 0.14;
-          g.translate(x + 1.5 + layer, it.y + 3 + layer * 1.5);
+          g.globalAlpha = 0.18;
+          g.translate(x - this.light * (2 + layer), it.y + 3 + layer * 1.2);
           g.rotate(it.rot);
-          g.drawImage(flatSprite(it.itemId, '#4b301c'), -size / 2, -size / 2, size, size);
+          g.drawImage(flatSprite(it.itemId, '#3a1f22'), -size / 2, -size / 2, size, size);
           g.restore();
         }
         g.save();
@@ -577,8 +544,20 @@ export class Scene {
       g.stroke();
       g.fillStyle = glow ? '#ff7a2f' : '#8d86a8';
       g.beginPath();
-      g.ellipse(x, y, 12, 15, 0, 0, Math.PI * 2);
+      g.ellipse(x, y, 13, 13, 0, 0, Math.PI * 2);
       g.fill();
+      g.stroke();
+      g.beginPath();
+      g.ellipse(x, y, 6, 13, 0, 0, Math.PI * 2);
+      g.stroke();
+      g.fillStyle = '#f2cd77';
+      for (const dy of [-15, 11]) {
+        g.fillRect(x - 7, y + dy, 14, 4);
+        g.strokeRect(x - 7, y + dy, 14, 4);
+      }
+      g.beginPath();
+      g.moveTo(x, y + 15);
+      g.lineTo(x, y + 23);
       g.stroke();
       if (glow) {
         g.fillStyle = `rgba(255,226,120,${0.22 * glow + Math.sin(now / 300 + i) * 0.04})`;

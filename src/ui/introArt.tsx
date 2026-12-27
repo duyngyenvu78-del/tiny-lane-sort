@@ -4,7 +4,9 @@ import { audio } from '../game/audio';
 import { useI18n } from '../i18n';
 import { dprCap } from '../render/device';
 import { drawMascot } from '../render/mascots';
-import { drawMotes, drawRoomMood, ROOM_RECT } from '../render/roomThemes';
+import { layoutFor } from '../game/roomLayout';
+import { drawRoomCard, drawStash } from '../render/isoRoom';
+import { drawMotes, drawRoomMood, ROOM_RECT, ROOMS } from '../render/roomThemes';
 import { drawShapes, INK, sprite } from '../render/spriteAtlas';
 
 type Draw = (g: CanvasRenderingContext2D, vw: number, vh: number, time: number) => void;
@@ -297,19 +299,10 @@ export function DrawerArt({ active }: { active: boolean }) {
     const count = 4 + flights.filter((f) => f.f >= 1).length;
     const full = count === 6;
 
-    // sân khấu gọn: tường chấm bi và bệ gỗ, không có đạo cụ chen vào giữa
-    g.fillStyle = '#ffe07a';
-    g.fillRect(0, 0, vw, vh);
-    g.fillStyle = 'rgba(255,255,255,0.45)';
-    for (let row = 0; row * 34 < vh; row++) {
-      for (let x = (row % 2) * 22; x < vw + 20; x += 44) {
-        g.beginPath();
-        g.arc(x, row * 34 + 14, 5, 0, Math.PI * 2);
-        g.fill();
-      }
-    }
-    box(g, -10, low + 96, vw + 20, vh, '#f4a44c', 0);
-    box(g, -10, low + 96, vw + 20, 16, '#ffc77a', 0);
+    // góc phòng ngủ thu nhỏ: cùng cách dựng với sân chơi thật
+    g.save();
+    drawRoomCard(g, ROOMS[2], layoutFor(2, 0), vw, vh, { x: 70, y: -10, w: 220, h: 250 }, false);
+    g.restore();
 
     // khay mascot
     const bump = flights.some((f) => f.f > 0.96 && f.f < 1) ? 4 : 0;
@@ -324,21 +317,22 @@ export function DrawerArt({ active }: { active: boolean }) {
     g.textBaseline = 'middle';
     g.fillText(`${count}/6`, cx + 93, tray + 5 - bump);
 
-    // tủ ngăn kéo
-    box(g, cx - 90, low, 180, 110, '#e08b45', 16);
-    box(g, cx - 76, low + 13, 152, 84, '#7a4523', 10);
+    // tủ ngăn kéo đúng như trong phòng, phóng to
+    const slide = open * 30;
+    g.save();
+    g.translate(cx - 22, low + 40);
+    g.scale(2.3, 2.3);
+    drawStash(g, ROOMS[2], 'drawer', 0, 0, Math.min(1, open));
+    g.restore();
     for (const f of flights) {
-      if (f.f === 0 && open > 0.2) g.drawImage(sprite(f.id), cx + f.from - 33, low + 38 - 34 - open * 10, 68, 68);
+      if (f.f === 0 && open > 0.2) g.drawImage(sprite(f.id), cx + f.from * 0.8 + 4, low + 24 + (f.from > 0 ? 18 : 0) - open * 6, 54, 54);
     }
-    const slide = open * 36;
-    box(g, cx - 78, low + 13 + slide, 156, 84 - slide * 0.55, '#ffb561', 10);
-    box(g, cx - 24, low + 44 + slide * 0.8, 48, 15, '#ffc83d', 7);
 
     for (const f of flights) {
       if (f.f <= 0 || f.f >= 1) continue;
       const at = (k: number) => {
         const q = 1 - k;
-        const a = { x: cx + f.from, y: low + 20 };
+        const a = { x: cx + f.from * 0.8 + 31, y: low + 50 };
         const b = { x: cx + f.from * 4, y: tray + 56 };
         const c = { x: cx + 48, y: tray + 50 };
         return { x: q * q * a.x + 2 * q * k * b.x + k * k * c.x, y: q * q * a.y + 2 * q * k * b.y + k * k * c.y };
@@ -359,7 +353,7 @@ export function DrawerArt({ active }: { active: boolean }) {
       const come = span(p, 0, 0.13);
       const press = p > 0.13 && p < 0.2;
       g.save();
-      g.translate(cx + 8 + (1 - come) * 80, low + 52 + slide + (1 - come) * 55 + (press ? 5 : 0));
+      g.translate(cx + 26 + slide + (1 - come) * 80, low + 62 + slide / 2 + (1 - come) * 55 + (press ? 5 : 0));
       if (press) {
         g.strokeStyle = '#fff';
         g.lineWidth = 5;

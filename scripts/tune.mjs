@@ -21,24 +21,25 @@ for (const i of only) {
   const t0 = Date.now();
   let best = null;
   let tried = 0;
-  for (let a = 0; a < 3000 && Date.now() - t0 < 45000 && !(i < 2 && best); a++) {
+  const check = (tune, a) => {
+    const level = m.tryLevel(i, spec.seed, a, tune);
+    if (!level) return;
+    tried++;
+    const quick = m.blindPlay(level, 50);
+    if (quick.stuck || quick.winRate < lo || quick.winRate > hi) return;
+    const match = m.matchPlay(level, 60);
+    if (match < FLOOR[i] || (best && i >= 2 && match >= best.match)) return;
+    const long = m.blindPlay(level, 300, 7).winRate;
+    if (long < lo || long > hi) return;
+    const smart = m.smartPlay(level);
+    if (!smart.win || !m.countsDivisible(level)) return;
+    best = { ...tune, attempt: a, match: +match.toFixed(2), blind50: quick.winRate, blind300: +long.toFixed(3) };
+  };
+  for (let a = 0; a < 6000 && Date.now() - t0 < 20000 && !(i < 2 && best); a++) check({}, a);
+  for (let a = 0; a < 3000 && !best && Date.now() - t0 < 60000; a++) {
     for (const extra of i === 0 ? [1, 2] : [0, 1, 2]) {
       for (const bury of BURY) {
-        for (const tall of [0, 0.5]) {
-          const tune = { batches: Math.min(spec.cats + extra, i === 0 ? 6 : 10), bury, avgHeight: spec.avgHeight + tall };
-          const level = m.tryLevel(i, spec.seed, a, tune);
-          if (!level) continue;
-          tried++;
-          const quick = m.blindPlay(level, 50);
-          if (quick.stuck || quick.winRate < lo || quick.winRate > hi) continue;
-          const match = m.matchPlay(level, 60);
-          if (match < FLOOR[i] || (best && i >= 2 && match >= best.match)) continue;
-          const long = m.blindPlay(level, 300, 7).winRate;
-          if (long < lo || long > hi) continue;
-          const smart = m.smartPlay(level);
-          if (!smart.win || !m.countsDivisible(level)) continue;
-          best = { ...tune, attempt: a, match: +match.toFixed(2), blind50: quick.winRate, blind300: +long.toFixed(3), smartPeak: smart.peak };
-        }
+        for (const tall of [0, 0.5]) check({ batches: Math.min(spec.cats + extra, i === 0 ? 6 : 10), bury, avgHeight: spec.avgHeight + tall }, a);
       }
     }
   }

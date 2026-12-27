@@ -6,7 +6,9 @@ import { UNLOCK_PRICE } from '../game/prices';
 import type { GameMode, SaveData } from '../game/types';
 import { useI18n } from '../i18n';
 import { dprCap } from '../render/device';
-import { drawRoom, ROOMS } from '../render/roomThemes';
+import { layoutFor } from '../game/roomLayout';
+import { drawRoomCard } from '../render/isoRoom';
+import { ROOMS } from '../render/roomThemes';
 import { CoinPill } from './CoinPill';
 import { Modal } from './Modal';
 
@@ -35,7 +37,7 @@ function RoomThumb({ index }: { index: number }) {
     cv.height = Math.round(h * dpr);
     const g = cv.getContext('2d')!;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    drawRoom(g, ROOMS[index], w, h, { u: 0.32, decor: false });
+    drawRoomCard(g, ROOMS[index], layoutFor(index, 0), w, h, { x: 40, y: 20, w: 280, h: 340 });
   }, [index]);
   return <canvas ref={ref} className="window" aria-hidden="true" />;
 }

@@ -7,7 +7,9 @@ import { giftState } from '../game/ads';
 import { useI18n } from '../i18n';
 import { dprCap } from '../render/device';
 import { drawMascot } from '../render/mascots';
-import { drawMotes, drawRoom, roomFor } from '../render/roomThemes';
+import { layoutFor } from '../game/roomLayout';
+import { drawRoomCard } from '../render/isoRoom';
+import { drawMotes, roomFor } from '../render/roomThemes';
 import { INK, sprite } from '../render/spriteAtlas';
 import { CoinPill } from './CoinPill';
 import { Awning, Logo } from './Logo';
@@ -65,7 +67,8 @@ function Diorama({ levelIndex, accessory }: { levelIndex: number; accessory: Sav
         backdrop.height = cv.height;
         const bg = backdrop.getContext('2d')!;
         bg.setTransform(dpr, 0, 0, dpr, 0, 0);
-        drawRoom(bg, room, w, h, { u: Math.min(w / 360, h / 640), rug: false, decor: false });
+        // chỉ vỏ phòng (tường, cửa sổ, sàn), để logo và mascot không rối
+        drawRoomCard(bg, room, layoutFor(level.index, level.seed), w, h, { x: 0, y: -60, w: 360, h: 600 }, false);
       }
       g.drawImage(backdrop, 0, 0, w, h);
       // kệ sau lưng bày sẵn đồ, đáy đồ chạm mặt kệ

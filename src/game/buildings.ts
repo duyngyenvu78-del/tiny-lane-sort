@@ -2,7 +2,8 @@
 // Cách sinh: chọn trước một thứ tự nhặt hợp lệ, gán loại đồ theo thứ tự đó rồi "chôn" món của 3 khay đầu
 // xuống dưới món của các khay chưa mở (vẫn giữ lời giải), cuối cùng cho SmartBot chơi thử.
 import { CATEGORIES } from './catalog';
-import { BOX_H, BOX_SPOTS, BOX_W, covered, INSIDE_SIZE, INSIDE_SPOTS, scatter } from './scatter';
+import { layoutFor, SPOT_PREFS, SPOTS, type Layout, type SpotId } from './roomLayout';
+import { BOX_H, BOX_W, covered, INSIDE_SIZE, INSIDE_SPOTS, scatter } from './scatter';
 import { createGame, isLocked, isCovered, openContainer, partnerOf, tapItem } from './engine';
 import { rng, shuffle } from './rng';
 import { smartPlay } from './solver';
@@ -52,39 +53,44 @@ export const BUILDINGS: { id: number; floors: FloorSpec[] }[] = [
   {
     id: 0,
     floors: [
-      { theme: 'bakery', cats: 4, batches: 6, boxes: [['drawer', null]], hidden: 2, maxHeight: 2, avgHeight: 2.3, wrapped: 0, pairs: 0, dim: 0, peak: 5, bury: -1, seed: 101, attempt: 0 },
-      { theme: 'grocery', cats: 4, batches: 6, boxes: [['drawer', null]], hidden: 3, maxHeight: 3, avgHeight: 3.1, wrapped: 0, pairs: 0, dim: 0, peak: 5, bury: 0, seed: 202, attempt: 0 },
-      { theme: 'attic', cats: 5, batches: 5, boxes: [['drawer', 'key'], ['box', null]], hidden: 3, maxHeight: 3, avgHeight: 3.7, wrapped: 0, pairs: 0, dim: 0, peak: 5, bury: -0.2, seed: 303, attempt: 141 },
+      { theme: 'bakery', cats: 4, batches: 6, boxes: [['drawer', null]], hidden: 2, maxHeight: 2, avgHeight: 2.3, wrapped: 0, pairs: 0, dim: 0, peak: 5, bury: -1, seed: 101, attempt: 9 },
+      { theme: 'grocery', cats: 4, batches: 6, boxes: [['drawer', null]], hidden: 3, maxHeight: 3, avgHeight: 3.1, wrapped: 0, pairs: 0, dim: 0, peak: 5, bury: 0, seed: 202, attempt: 5 },
+      { theme: 'attic', cats: 5, batches: 5, boxes: [['drawer', 'key'], ['box', null]], hidden: 3, maxHeight: 3, avgHeight: 3.7, wrapped: 0, pairs: 0, dim: 0, peak: 5, bury: -0.2, seed: 303, attempt: 610 },
     ],
   },
   {
     id: 1,
     floors: [
-      { theme: 'drinkbar', cats: 5, batches: 5, boxes: [['curtain', null], ['drawer', null]], hidden: 3, maxHeight: 3, avgHeight: 2.3, wrapped: 2, pairs: 0, dim: 0, peak: 5, bury: -1, seed: 404, attempt: 128 },
-      { theme: 'snacks', cats: 6, batches: 6, boxes: [['drawer', null], ['box', 'cat']], hidden: 3, maxHeight: 3, avgHeight: 2.9, wrapped: 2, pairs: 0, dim: 2, peak: 5, bury: -0.7, seed: 505, attempt: 66 },
-      { theme: 'rooftop', cats: 7, batches: 7, boxes: [['box', 'cat'], ['drawer', 'key'], ['curtain', null]], hidden: 3, maxHeight: 4, avgHeight: 4, wrapped: 4, pairs: 0, dim: 0, peak: 5, bury: -1, seed: 606, attempt: 38 },
+      { theme: 'drinkbar', cats: 5, batches: 5, boxes: [['curtain', null], ['drawer', null]], hidden: 3, maxHeight: 3, avgHeight: 2.3, wrapped: 2, pairs: 0, dim: 0, peak: 5, bury: -1, seed: 404, attempt: 427 },
+      { theme: 'snacks', cats: 6, batches: 6, boxes: [['drawer', null], ['box', 'cat']], hidden: 3, maxHeight: 3, avgHeight: 2.9, wrapped: 2, pairs: 0, dim: 2, peak: 5, bury: -0.7, seed: 505, attempt: 525 },
+      { theme: 'rooftop', cats: 7, batches: 7, boxes: [['box', 'cat'], ['drawer', 'key'], ['curtain', null]], hidden: 3, maxHeight: 4, avgHeight: 4, wrapped: 4, pairs: 0, dim: 0, peak: 5, bury: -1, seed: 606, attempt: 825 },
     ],
   },
   {
     id: 2,
     floors: [
-      { theme: 'beach', cats: 7, batches: 7, boxes: [['box', null], ['curtain', 'cat'], ['drawer', 'key']], hidden: 3, maxHeight: 4, avgHeight: 3.6, wrapped: 4, pairs: 2, dim: 0, peak: 5, bury: -1, seed: 707, attempt: 30 },
-      { theme: 'workshop', cats: 8, batches: 8, boxes: [['drawer', 'cat'], ['drawer', 'key'], ['box', 'cat'], ['curtain', null]], hidden: 3, maxHeight: 4, avgHeight: 2.8, wrapped: 5, pairs: 3, dim: 0, peak: 5, bury: -1, seed: 808, attempt: 1 },
-      { theme: 'keepsake', cats: 9, batches: 9, boxes: [['drawer', 'key'], ['curtain', 'cat'], ['box', 'cat'], ['drawer', null]], hidden: 3, maxHeight: 4, avgHeight: 3, wrapped: 6, pairs: 4, dim: 0, peak: 5, bury: 0, seed: 909, attempt: 1 },
+      { theme: 'beach', cats: 7, batches: 7, boxes: [['box', null], ['curtain', 'cat'], ['drawer', 'key']], hidden: 3, maxHeight: 4, avgHeight: 3.6, wrapped: 4, pairs: 2, dim: 0, peak: 5, bury: -1, seed: 707, attempt: 516 },
+      { theme: 'workshop', cats: 8, batches: 8, boxes: [['drawer', 'cat'], ['drawer', 'key'], ['box', 'cat'], ['curtain', null]], hidden: 3, maxHeight: 4, avgHeight: 2.8, wrapped: 5, pairs: 3, dim: 0, peak: 5, bury: -1, seed: 808, attempt: 48 },
+      { theme: 'keepsake', cats: 9, batches: 9, boxes: [['drawer', 'key'], ['curtain', 'cat'], ['box', 'cat'], ['drawer', null]], hidden: 3, maxHeight: 4, avgHeight: 3, wrapped: 6, pairs: 4, dim: 0, peak: 5, bury: 0, seed: 909, attempt: 10 },
     ],
   },
 ];
 
 function makeContainers(kinds: [ContainerKind, Lock][], r: () => number): Container[] {
-  const spots = shuffle(BOX_SPOTS.slice(), r);
+  const taken = new Set<SpotId>();
   return kinds.map(([kind, lock], i) => {
-    return { id: `c${i}`, kind, x: spots[i].x, y: spots[i].y, w: BOX_W, h: BOX_H, lockKey: lock === 'key' || undefined, lockCat: lock === 'cat' ? 'bakery' : undefined };
+    // mỗi loại ưa một kiểu chỗ; hai chỗ đầu danh sách đổi bên ngẫu nhiên
+    const prefs = SPOT_PREFS[kind];
+    const order = [...shuffle(prefs.slice(0, 2), r), ...prefs.slice(2)];
+    const spot = order.find((id) => !taken.has(id))!;
+    taken.add(spot);
+    return { id: `c${i}`, kind, ...SPOTS[spot], w: BOX_W, h: BOX_H, lockKey: lock === 'key' || undefined, lockCat: lock === 'cat' ? 'bakery' : undefined };
   });
 }
 
 type Slot = Omit<LevelItem, 'cat' | 'itemId'>;
 
-function layout(spec: FloorSpec, containers: Container[], r: () => number): Slot[] | null {
+function layout(spec: FloorSpec, room: Layout, containers: Container[], r: () => number): Slot[] | null {
   const keys = containers.filter((c) => c.lockKey);
   const total = spec.batches * 6 + keys.length;
   const slots: Slot[] = [];
@@ -96,9 +102,9 @@ function layout(spec: FloorSpec, containers: Container[], r: () => number): Slot
   }
   const field = total - slots.length;
   const base = Math.min(field, Math.max(Math.round(field / spec.avgHeight), Math.ceil(field / spec.maxHeight)));
-  const spots = scatter(field, base, spec.maxHeight, containers, r);
+  const spots = scatter(field, base, spec.maxHeight, room.surfaces, containers, r);
   if (!spots) return null;
-  for (const p of spots) slots.push({ uid: slots.length, x: p.x, y: p.y, size: p.size, layer: p.layer as Layer, rot: (r() - 0.5) * 0.62 });
+  for (const p of spots) slots.push({ uid: slots.length, x: p.x, y: p.y, size: p.size, layer: p.layer as Layer, rot: (r() - 0.5) * 0.56 * room.surfaces[p.surface!].tilt });
   // chìa khóa nằm dưới lớp đồ khác
   const floor = slots.filter((s) => !s.hiddenInsideContainerId);
   const buried = shuffle(floor.filter((s) => s.layer === 0 && covered(s, floor) >= 0.38), r);
@@ -206,7 +212,7 @@ function pickCats(spec: FloorSpec, r: () => number): CategoryId[] {
 function build(index: number, spec: FloorSpec, seed: number, attempt: number): LevelDef | null {
   const r = rng(seed * 1009 + attempt);
   const containers = makeContainers(spec.boxes, r);
-  const slots = layout(spec, containers, r);
+  const slots = layout(spec, layoutFor(index, seed), containers, r);
   if (!slots) return null;
   const items: LevelItem[] = slots.map((s) => ({ ...s, cat: 'bakery', itemId: 'bakery-0' }));
   const queue = pickCats(spec, r);
