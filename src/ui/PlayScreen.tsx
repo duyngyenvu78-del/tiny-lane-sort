@@ -229,14 +229,13 @@ export function PlayScreen(props: Props) {
   }, []);
   const place = index < DESIGNED_LEVELS ? t(`floor.${game.level.theme}`) : t('map.bonus');
 
-  /** màn 1 dạy bằng bàn tay: một cú nhặt đúng khay (đang đè món khác) rồi ngăn kéo */
+  /** màn 1 chỉ gợi ý cú chạm đầu tiên (một món nhặt được, đúng khay), sau đó để người chơi tự nhìn */
   const updateTutorial = () => {
     if (!scene.current) return;
     const active = index === 0 && !saveRef.current.tutorialDone && !game.over;
     const match = () =>
       engine.accessibleItems(game).find((u) => engine.trayFor(game, game.level.items[u].cat) >= 0) ?? null;
-    scene.current.tutorialUid = active && taps.current < 2 ? match() : null;
-    scene.current.tutorialBox = active && taps.current >= 2 ? game.level.containers[0].id : null;
+    scene.current.tutorialUid = active && taps.current < 1 ? match() : null;
   };
 
   const handlers = useRef({ item: (_: number) => {}, box: (_: string) => {} });
@@ -294,7 +293,7 @@ export function PlayScreen(props: Props) {
     if (fx.current) fx.current.style = save.equippedTapFx;
   }, [save.equippedTapFx, game]);
 
-  // màn làm quen: đứng yên 5 giây hoặc khay chờ 5/7 thì nháy một món đang lộ, đúng khay
+  // màn làm quen: trước cú chạm đầu, đứng yên 5 giây thì nháy một món đang lộ, đúng khay
   const [beat, setBeat] = useState(0);
   const idleSince = useRef(performance.now());
   useEffect(() => {
@@ -303,12 +302,11 @@ export function PlayScreen(props: Props) {
     return () => clearInterval(id);
   }, [index]);
   useEffect(() => {
-    if (index !== 0 || game.over || menu || shop || overlay || adActive) {
+    if (index !== 0 || taps.current > 0 || game.over || menu || shop || overlay || adActive) {
       idleSince.current = performance.now();
       return;
     }
-    const crowded = game.waiting.length >= game.capacity - 2;
-    if (!crowded && performance.now() - idleSince.current < 5000) return;
+    if (performance.now() - idleSince.current < 5000) return;
     const uid = engine.accessibleItems(game).find((u) => engine.trayFor(game, game.level.items[u].cat) >= 0 && !engine.isWrapped(game, u));
     if (uid === undefined) return;
     scene.current?.highlight([uid], 1800);

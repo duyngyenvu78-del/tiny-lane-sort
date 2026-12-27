@@ -1,9 +1,9 @@
 // 3 Tòa Tiệm × 3 tầng + màn vô hạn theo seed.
-// Cách sinh: chọn trước một thứ tự nhặt hợp lệ, gán loại đồ theo thứ tự đó rồi "chôn" món của 3 khay đầu
-// xuống dưới món của các khay chưa mở (vẫn giữ lời giải), cuối cùng cho SmartBot chơi thử.
+// Cách sinh: xếp cụm, chọn trước một thứ tự nhặt hợp lệ, gán loại đồ theo thứ tự đó rồi đổi chỗ loại đồ
+// cho tới khi độ lộ và số bẫy của 3 khay đầu đúng ý đồ từng màn (vẫn giữ lời giải), cuối cùng cho SmartBot chơi thử.
 import { CATEGORIES } from './catalog';
 import { layoutFor, SPOT_PREFS, SPOTS, type Layout, type SpotId } from './roomLayout';
-import { BOX_H, BOX_W, covered, INSIDE_SIZE, INSIDE_SPOTS, scatter } from './scatter';
+import { BOX_H, BOX_W, covered, INSIDE_SIZE, INSIDE_SPOTS, overlap, scatter } from './scatter';
 import { createGame, isLocked, isCovered, openContainer, partnerOf, tapItem } from './engine';
 import { rng, shuffle } from './rng';
 import { smartPlay } from './solver';
@@ -25,15 +25,18 @@ interface FloorSpec {
   batches: number;
   boxes: [ContainerKind, Lock][];
   hidden: number;
+  /** số tầng tối đa và số món mỗi cụm */
   maxHeight: number;
-  avgHeight: number;
+  pile: number;
+  /** tỉ lệ món của 3 khay đầu lộ ngay lúc mở màn, và số món loại đó bị món khay sau đè */
+  open: number;
+  traps: number;
+  squeeze: number;
   wrapped: number;
   pairs: number;
   dim: number;
   /** khay chờ cao nhất của lời giải mẫu */
   peak: number;
-  /** mức chôn món của khay đầu (-1..1) */
-  bury: number;
   seed: number;
   /** lần sinh đã kiểm chứng (màn thiết kế không cần chạy bot lúc chơi) */
   attempt?: number;
@@ -44,34 +47,34 @@ export const DIFFICULTY = [1, 1, 2, 2, 2, 2, 3, 3, 3];
 
 /** dải tỉ lệ thắng mong muốn của BlindBot (bấm bừa) cho 9 màn; màn vô hạn giữ ≤ 10% */
 export const BANDS: [number, number][] = [
-  [0.85, 0.95], [0.65, 0.8], [0.45, 0.6],
-  [0.35, 0.45], [0.25, 0.35], [0.18, 0.28],
-  [0.15, 0.22], [0, 0.15], [0, 0.1],
+  [0.75, 0.85], [0.5, 0.65], [0.3, 0.45],
+  [0.18, 0.3], [0.14, 0.25], [0.1, 0.2],
+  [0.02, 0.1], [0, 0.1], [0, 0.08],
 ];
 
 export const BUILDINGS: { id: number; floors: FloorSpec[] }[] = [
   {
     id: 0,
     floors: [
-      { theme: 'bakery', cats: 4, batches: 6, boxes: [['drawer', null]], hidden: 2, maxHeight: 2, avgHeight: 2.3, wrapped: 0, pairs: 0, dim: 0, peak: 5, bury: -1, seed: 101, attempt: 9 },
-      { theme: 'grocery', cats: 4, batches: 6, boxes: [['drawer', null]], hidden: 3, maxHeight: 3, avgHeight: 3.1, wrapped: 0, pairs: 0, dim: 0, peak: 5, bury: 0, seed: 202, attempt: 5 },
-      { theme: 'attic', cats: 5, batches: 5, boxes: [['drawer', 'key'], ['box', null]], hidden: 3, maxHeight: 3, avgHeight: 3.7, wrapped: 0, pairs: 0, dim: 0, peak: 5, bury: -0.2, seed: 303, attempt: 610 },
+      { theme: 'bakery', cats: 4, batches: 6, boxes: [['drawer', null]], hidden: 2, maxHeight: 3, pile: 3, open: 0.7, traps: 2, squeeze: 1, wrapped: 0, pairs: 0, dim: 0, peak: 5, seed: 101, attempt: 4 },
+      { theme: 'grocery', cats: 4, batches: 6, boxes: [['drawer', null]], hidden: 3, maxHeight: 3, pile: 4, open: 0.52, traps: 3, squeeze: 1, wrapped: 0, pairs: 0, dim: 0, peak: 5, seed: 202, attempt: 12 },
+      { theme: 'attic', cats: 5, batches: 5, boxes: [['drawer', 'key'], ['box', null]], hidden: 3, maxHeight: 3, pile: 4, open: 0.53, traps: 3, squeeze: 2, wrapped: 0, pairs: 0, dim: 0, peak: 5, seed: 303, attempt: 390 },
     ],
   },
   {
     id: 1,
     floors: [
-      { theme: 'drinkbar', cats: 5, batches: 5, boxes: [['curtain', null], ['drawer', null]], hidden: 3, maxHeight: 3, avgHeight: 2.3, wrapped: 2, pairs: 0, dim: 0, peak: 5, bury: -1, seed: 404, attempt: 427 },
-      { theme: 'snacks', cats: 6, batches: 6, boxes: [['drawer', null], ['box', 'cat']], hidden: 3, maxHeight: 3, avgHeight: 2.9, wrapped: 2, pairs: 0, dim: 2, peak: 5, bury: -0.7, seed: 505, attempt: 525 },
-      { theme: 'rooftop', cats: 7, batches: 7, boxes: [['box', 'cat'], ['drawer', 'key'], ['curtain', null]], hidden: 3, maxHeight: 4, avgHeight: 4, wrapped: 4, pairs: 0, dim: 0, peak: 5, bury: -1, seed: 606, attempt: 825 },
+      { theme: 'drinkbar', cats: 5, batches: 5, boxes: [['curtain', null], ['drawer', null]], hidden: 3, maxHeight: 4, pile: 4, open: 0.42, traps: 4, squeeze: 3, wrapped: 2, pairs: 0, dim: 0, peak: 6, seed: 404, attempt: 309 },
+      { theme: 'snacks', cats: 5, batches: 5, boxes: [['drawer', null], ['box', 'cat']], hidden: 3, maxHeight: 4, pile: 4, open: 0.39, traps: 4, squeeze: 4, wrapped: 2, pairs: 0, dim: 2, peak: 6, seed: 505, attempt: 1228 },
+      { theme: 'rooftop', cats: 6, batches: 6, boxes: [['box', 'cat'], ['drawer', 'key'], ['curtain', null]], hidden: 3, maxHeight: 4, pile: 4, open: 0.37, traps: 3, squeeze: 1, wrapped: 4, pairs: 0, dim: 0, peak: 6, seed: 606, attempt: 424 },
     ],
   },
   {
     id: 2,
     floors: [
-      { theme: 'beach', cats: 7, batches: 7, boxes: [['box', null], ['curtain', 'cat'], ['drawer', 'key']], hidden: 3, maxHeight: 4, avgHeight: 3.6, wrapped: 4, pairs: 2, dim: 0, peak: 5, bury: -1, seed: 707, attempt: 516 },
-      { theme: 'workshop', cats: 8, batches: 8, boxes: [['drawer', 'cat'], ['drawer', 'key'], ['box', 'cat'], ['curtain', null]], hidden: 3, maxHeight: 4, avgHeight: 2.8, wrapped: 5, pairs: 3, dim: 0, peak: 5, bury: -1, seed: 808, attempt: 48 },
-      { theme: 'keepsake', cats: 9, batches: 9, boxes: [['drawer', 'key'], ['curtain', 'cat'], ['box', 'cat'], ['drawer', null]], hidden: 3, maxHeight: 4, avgHeight: 3, wrapped: 6, pairs: 4, dim: 0, peak: 5, bury: 0, seed: 909, attempt: 10 },
+      { theme: 'beach', cats: 6, batches: 6, boxes: [['box', null], ['curtain', 'cat'], ['drawer', 'key']], hidden: 3, maxHeight: 4, pile: 4, open: 0.27, traps: 5, squeeze: 5, wrapped: 4, pairs: 2, dim: 0, peak: 6, seed: 707, attempt: 409 },
+      { theme: 'workshop', cats: 8, batches: 8, boxes: [['drawer', 'cat'], ['drawer', 'key'], ['box', 'cat'], ['curtain', null]], hidden: 3, maxHeight: 4, pile: 4, open: 0.24, traps: 5, squeeze: 5, wrapped: 5, pairs: 3, dim: 0, peak: 6, seed: 808, attempt: 48 },
+      { theme: 'keepsake', cats: 9, batches: 9, boxes: [['drawer', 'key'], ['curtain', 'cat'], ['box', 'cat'], ['drawer', null]], hidden: 3, maxHeight: 4, pile: 4, open: 0.22, traps: 5, squeeze: 3, wrapped: 6, pairs: 4, dim: 0, peak: 6, seed: 909, attempt: 52 },
     ],
   },
 ];
@@ -101,8 +104,7 @@ function layout(spec: FloorSpec, room: Layout, containers: Container[], r: () =>
     }
   }
   const field = total - slots.length;
-  const base = Math.min(field, Math.max(Math.round(field / spec.avgHeight), Math.ceil(field / spec.maxHeight)));
-  const spots = scatter(field, base, spec.maxHeight, room.surfaces, containers, r);
+  const spots = scatter(field, { pile: spec.pile, layers: spec.maxHeight }, room.surfaces, containers, r);
   if (!spots) return null;
   for (const p of spots) slots.push({ uid: slots.length, x: p.x, y: p.y, size: p.size, layer: p.layer as Layer, rot: (r() - 0.5) * 0.56 * room.surfaces[p.surface!].tilt });
   // chìa khóa nằm dưới lớp đồ khác
@@ -191,14 +193,83 @@ function replayPeak(level: LevelDef, order: number[], limit: number): number {
   return s.over === 'win' ? s.peakWaiting : 99;
 }
 
-/** Điểm "bị chôn": món của đợt sau nằm càng sớm (càng trên mặt) càng cao; lộ ngay đầu ván cao nhất. */
-function burial(cats: CategoryId[], queue: CategoryId[], surface: number[]): number {
-  let score = 0;
-  for (let i = 0; i < cats.length; i++) {
-    const wave = queue.indexOf(cats[i]);
-    if (wave >= 3) score += (cats.length - i) * (i < surface.length && surface[i] ? 3 : 1) * Math.min(3, wave - 2);
-  }
-  return score;
+export interface Tactics {
+  /** tỉ lệ món 3 khay đầu đang lộ ngay lúc mở màn (kể cả món trong tủ vào mẫu số) */
+  exposed: number;
+  /** món 3 khay đầu bị món khay sau đè: phải cất tạm vào khay chờ mới moi được */
+  traps: number;
+  /** trong đó bị món "Kế tiếp" đè */
+  next: number;
+  /** món 3 khay đầu giấu trong tủ */
+  stashed: number;
+  /** khay đầu "rẻ" nhất vẫn phải dọn chừng này món nhóm sau đè bên trên: sức ép lên khay chờ */
+  squeeze: number;
+}
+
+/** quan hệ che lúc mở màn chỉ phụ thuộc hình học: tính một lần, rồi đo lại nhanh sau mỗi lần đổi loại đồ */
+function meter(level: LevelDef, want = 0): () => Tactics & { load: number } {
+  const s = createGame(level, 'chill');
+  const opening = level.queue.slice(0, 3);
+  const floor = level.items.filter((it) => !it.hiddenInsideContainerId);
+  const info = level.items.map((it) => {
+    const shown = s.status[it.uid] === 'field';
+    const stuck = shown && isCovered(s, it.uid);
+    const above = stuck ? floor.filter((o) => o.layer > it.layer && !o.keyFor && overlap(it, o) > 0) : [];
+    return { it, free: shown && !stuck, above, hidden: !!it.hiddenInsideContainerId };
+  });
+  // mọi món nằm chồng phía trên, kể cả gián tiếp
+  const over = new Map<LevelItem, Set<LevelItem>>();
+  const stack = (it: LevelItem): Set<LevelItem> => {
+    let set = over.get(it);
+    if (!set) {
+      set = new Set();
+      over.set(it, set);
+      if (!it.hiddenInsideContainerId) {
+        for (const o of floor) {
+          if (o.layer > it.layer && overlap(it, o) > 0.15) {
+            set.add(o);
+            for (const q of stack(o)) set.add(q);
+          }
+        }
+      }
+    }
+    return set;
+  };
+  level.items.forEach(stack);
+  return () => {
+    let mine = 0;
+    let free = 0;
+    let traps = 0;
+    let next = 0;
+    let stashed = 0;
+    for (const x of info) {
+      if (x.it.keyFor || !opening.includes(x.it.cat)) continue;
+      mine++;
+      if (x.free) free++;
+      if (x.hidden) stashed++;
+      if (x.above.some((o) => !opening.includes(o.cat))) traps++;
+      if (x.above.some((o) => o.cat === level.queue[3])) next++;
+    }
+    let squeeze = Infinity;
+    let load = 0;
+    for (const cat of opening) {
+      const dig = new Set<LevelItem>();
+      for (const x of info) if (!x.it.keyFor && x.it.cat === cat) for (const o of stack(x.it)) if (!o.keyFor && !opening.includes(o.cat)) dig.add(o);
+      squeeze = Math.min(squeeze, dig.size);
+      load += Math.min(dig.size, want);
+    }
+    return { exposed: free / mine, traps, next, stashed, squeeze, load };
+  };
+}
+
+export const tactics = (level: LevelDef): Tactics => meter(level)();
+
+/** càng cao càng đúng ý đồ của tầng */
+function tacticScore(t: Tactics & { load: number }, index: number, spec: FloorSpec): number {
+  const stash = index === 0 ? 0 : Math.min(t.stashed, 2) * 8 - Math.max(0, t.stashed - 4) * 3;
+  // màn vô tận chỉ sinh ngẫu nhiên, không chọn lọc được: độ lộ phải nặng hơn hẳn các bẫy
+  const weight = index < DESIGNED_LEVELS ? 200 : 900;
+  return -Math.abs(t.exposed - spec.open) * weight + Math.min(t.traps, spec.traps) * 6 + Math.min(t.next, 3) * 4 + Math.min(t.squeeze, spec.squeeze) * 8 + t.load * 4 + stash;
 }
 
 function pickCats(spec: FloorSpec, r: () => number): CategoryId[] {
@@ -234,30 +305,38 @@ function build(index: number, spec: FloorSpec, seed: number, attempt: number): L
   const order = peelOrder(level, r);
   if (!order) return null;
   const itemOrder = order.filter((u) => !level.items[u].keyFor);
-  // vị trí nào trong thứ tự đang lộ ngay từ đầu
   const fresh = createGame(level, 'chill');
-  const surface = itemOrder.map((u) => (fresh.status[u] === 'field' && !isCovered(fresh, u) ? 1 : 0));
 
   // lời giải dễ nhất: nhóm 3 đợt khách một, trộn trong nhóm
   const cats: CategoryId[] = [];
-  for (let g = 0; g < queue.length; g += 3) {
-    cats.push(...shuffle(queue.slice(g, g + 3).flatMap((c) => Array<CategoryId>(6).fill(c)), r));
+  let solvable = false;
+  for (let tries = 0; !solvable && tries < 8; tries++) {
+    cats.length = 0;
+    for (let g = 0; g < queue.length; g += 3) {
+      cats.push(...shuffle(queue.slice(g, g + 3).flatMap((c) => Array<CategoryId>(6).fill(c)), r));
+    }
+    assign(level, order, cats, false);
+    solvable = replayPeak(level, order, spec.peak) !== 99;
   }
-  assign(level, order, cats, false);
-  if (replayPeak(level, order, spec.peak) === 99) return null;
+  if (!solvable) return null;
 
-  let score = burial(cats, queue, surface);
-  // bury âm: dìm món đợt sau xuống đáy (chỉ dùng cho màn làm quen)
-  const steps = Math.round(cats.length * 14 * Math.abs(spec.bury));
-  const dir = Math.sign(spec.bury);
-  for (let n = 0; n < steps; n++) {
+  // đổi chỗ loại đồ cho tới khi độ lộ và số bẫy đúng ý đồ; mỗi bước đều giữ lời giải mẫu
+  const measure = meter(level, spec.squeeze);
+  let score = tacticScore(measure(), index, spec);
+  // màn vô tận dựng ngay lúc chơi nên dò ngắn hơn (màn thiết kế chỉ dựng đúng một lần sinh đã chọn)
+  const rounds = cats.length * (index < DESIGNED_LEVELS ? 12 : 12);
+  for (let n = 0, stale = 0; n < rounds && stale < cats.length * (index < DESIGNED_LEVELS ? 3 : 8); n++, stale++) {
     const i = Math.floor(r() * cats.length);
     const j = Math.floor(r() * cats.length);
     if (cats[i] === cats[j]) continue;
     [cats[i], cats[j]] = [cats[j], cats[i]];
-    const next = burial(cats, queue, surface);
-    if ((next - score) * dir > 0 && (assign(level, order, cats, false), replayPeak(level, order, spec.peak) !== 99)) score = next;
-    else [cats[i], cats[j]] = [cats[j], cats[i]];
+    assign(level, order, cats, false);
+    const next = tacticScore(measure(), index, spec);
+    // đi ngang thỉnh thoảng để thoát kẹt
+    if ((next > score || (next === score && r() < 0.12)) && replayPeak(level, order, spec.peak) !== 99) {
+      if (next > score) stale = 0;
+      score = next;
+    } else [cats[i], cats[j]] = [cats[j], cats[i]];
   }
   assign(level, order, cats, true);
 
@@ -296,12 +375,14 @@ function endlessSpec(index: number): FloorSpec {
     boxes: kinds.map((k, i) => [k, (['cat', 'key', null] as Lock[])[i]]),
     hidden: 3,
     maxHeight: 4,
-    avgHeight: 2.3,
+    pile: 4,
+    open: 0.22,
+    traps: 5,
+    squeeze: 5,
     wrapped: 4 + (n % 3),
     pairs: 2 + (n % 2),
     dim: n % 3 === 1 ? 2 : 0,
-    peak: 5,
-    bury: 1,
+    peak: 6,
     seed: 5000 + index * 31,
   };
 }
@@ -328,9 +409,9 @@ export function makeLevel(index: number, seedOverride?: number): LevelDef {
     const made = build(index, spec, seed, attempt);
     if (made && smartPlay(made, 4, 8).win) level = made;
   }
-  // phương án cuối: bớt chôn, chắc chắn giải được
+  // phương án cuối: bớt bẫy, chắc chắn giải được
   for (let attempt = 0; !level && attempt < 200; attempt++) {
-    const made = build(index, { ...spec, bury: 0.2, peak: 4, pairs: 0 }, seed, attempt);
+    const made = build(index, { ...spec, open: 0.45, traps: 2, squeeze: 1, peak: 4, pairs: 0 }, seed, attempt);
     if (made && smartPlay(made).win) level = made;
   }
   if (!level) throw new Error(`Không dựng được màn ${index}`);

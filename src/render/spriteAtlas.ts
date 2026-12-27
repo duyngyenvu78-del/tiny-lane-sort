@@ -383,9 +383,46 @@ export function roomSprite(id: string, light: -1 | 1, covered = false): HTMLCanv
     g.fillStyle = 'rgba(73,40,40,0.17)';
     g.fillRect(0, 0, SPRITE_PX, SPRITE_PX);
   }
-  cv = canvas;
+  cv = balance(canvas);
   rooms.set(key, cv);
   return cv;
+}
+
+/** khổ chuẩn (cạnh dài của phần có hình) để vỏ sò, mỏ neo, bình, chùm nho trông cân nhau */
+const TARGET = SPRITE_PX * 0.82;
+function balance(src: HTMLCanvasElement): HTMLCanvasElement {
+  const { data } = src.getContext('2d')!.getImageData(0, 0, SPRITE_PX, SPRITE_PX);
+  let x0 = SPRITE_PX, y0 = SPRITE_PX, x1 = 0, y1 = 0;
+  for (let y = 0; y < SPRITE_PX; y++) {
+    for (let x = 0; x < SPRITE_PX; x++) {
+      if (data[(y * SPRITE_PX + x) * 4 + 3] < 40) continue;
+      x0 = Math.min(x0, x);
+      x1 = Math.max(x1, x);
+      y0 = Math.min(y0, y);
+      y1 = Math.max(y1, y);
+    }
+  }
+  if (x1 <= x0 || y1 <= y0) return src;
+  // lấy trung bình nhân hai cạnh để món dài mảnh không bị phóng quá tay
+  const w = x1 - x0 + 1;
+  const h = y1 - y0 + 1;
+  const k = Math.min(1.16, Math.max(0.88, (TARGET * 0.92) / Math.sqrt(w * h)), (SPRITE_PX - 4) / Math.max(w, h));
+  const [out, g] = blank();
+  g.drawImage(src, x0, y0, w, h, (SPRITE_PX - w * k) / 2, (SPRITE_PX - h * k) / 2, w * k, h * k);
+  return out;
+}
+
+const masks = new Map<string, Uint8ClampedArray>();
+/** tại điểm (u, v) ∈ 0..1 của sprite trong phòng có hình hay không, để chạm đúng món đang thấy */
+export function opaqueAt(id: string, light: -1 | 1, u: number, v: number): boolean {
+  if (u < 0 || u >= 1 || v < 0 || v >= 1) return false;
+  const key = `${id}:${light}`;
+  let data = masks.get(key);
+  if (!data) {
+    data = roomSprite(id, light).getContext('2d')!.getImageData(0, 0, SPRITE_PX, SPRITE_PX).data;
+    masks.set(key, data);
+  }
+  return data[(Math.floor(v * SPRITE_PX) * SPRITE_PX + Math.floor(u * SPRITE_PX)) * 4 + 3] > 60;
 }
 
 const stickers = new Map<string, string>();

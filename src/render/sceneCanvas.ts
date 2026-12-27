@@ -8,7 +8,7 @@ import { layoutFor, type Layout } from '../game/roomLayout';
 import { FOOT, spread } from '../game/scatter';
 import { drawIsoRoom, drawStash } from './isoRoom';
 import { drawMotes, drawRoomMood, ROOM_RECT, roomFor, type RoomDef } from './roomThemes';
-import { drawShapes, flatSprite, INK, roomSprite, sprite } from './spriteAtlas';
+import { drawShapes, flatSprite, INK, opaqueAt, roomSprite, sprite } from './spriteAtlas';
 
 interface Handlers {
   onItem(uid: number): void;
@@ -64,7 +64,6 @@ export class Scene {
   private holdTimer = 0;
   private lit: number[] = [];
   tutorialUid: number | null = null;
-  tutorialBox: string | null = null;
 
   constructor(private canvas: HTMLCanvasElement, private state: GameState, private handlers: Handlers) {
     this.g = canvas.getContext('2d')!;
@@ -313,6 +312,22 @@ export class Scene {
     const w = this.toWorld(sx, sy);
     const items = this.state.level.items.filter((it) => this.state.status[it.uid] === 'field');
     const dist = (it: { x: number; y: number }) => Math.hypot(w.x - it.x, w.y - it.y);
+    // trúng đúng nét vẽ: lấy món đang nằm trên cùng tại điểm đó, đúng như mắt thấy trong cụm
+    const seen = items
+      .filter((it) => {
+        const size = it.size * DRAW_SCALE;
+        const cos = Math.cos(it.rot);
+        const sin = Math.sin(it.rot);
+        const dx = w.x - it.x;
+        const dy = w.y - it.y;
+        const u = (dx * cos + dy * sin) / size + 0.5;
+        const v = (dy * cos - dx * sin) / size + 0.5;
+        // chìa khóa và gói giấy có hình riêng: tính theo ô vuông
+        if (it.keyFor || isWrapped(this.state, it.uid)) return Math.abs(u - 0.5) < 0.4 && Math.abs(v - 0.5) < 0.4;
+        return opaqueAt(it.itemId, this.light, u, v);
+      })
+      .sort((a, b) => b.layer - a.layer || b.y - a.y);
+    if (seen.length) return { type: 'item', uid: seen[0].uid };
     // ưu tiên món chưa bị che, rồi tầng cao nhất, rồi gần tâm ngón tay nhất; trúng chính xác trước, sau đó nới 10px
     for (const tol of [0, 10 / (this.scale * this.zoom)]) {
       const hits = items.filter((it) => Math.abs(w.x - it.x) <= it.size / 2 + tol && Math.abs(w.y - it.y) <= it.size / 2 + tol);
@@ -361,26 +376,60 @@ export class Scene {
       g.globalAlpha = 1;
     }
     drawStash(g, this.room, c.kind, c.x, c.y, 1 - (1 - t) ** 3);
-    if (locked) {
+  }
+
+  /** ổ khóa, hoặc huy hiệu "bấm để mở" phát sáng nhún dịu; vẽ sau đồ để luôn thấy */
+  private drawBadge(c: Container, now: number) {
+    const g = this.g;
+    if (this.state.opened[c.id]) return;
+    if (isLocked(this.state, c.id)) {
       g.save();
       g.translate(c.x, c.y - 2);
-      g.scale(0.78, 0.78);
+      g.scale(0.86, 0.86);
       drawLock(g, 0, 0, c.lockCat, now);
       g.restore();
-    } else if (!open) {
-      // mũi tên nhún mời chạm
-      const y = c.y - c.h / 2 - 12 + Math.abs(Math.sin(now / 320 + c.x)) * 5;
-      g.fillStyle = '#ffc83d';
-      g.strokeStyle = INK;
-      g.lineWidth = 1.6;
-      g.beginPath();
-      g.moveTo(c.x - 7, y - 6);
-      g.lineTo(c.x + 7, y - 6);
-      g.lineTo(c.x, y + 3);
-      g.closePath();
-      g.fill();
-      g.stroke();
+      return;
     }
+    const pulse = 0.5 + 0.5 * Math.sin(now / 300 + c.x);
+    // quầng sáng ở tay nắm mặt tiền
+    if (c.kind === 'drawer') {
+      const hx = c.x + (c.x < 180 ? 17 : -17);
+      const glow = g.createRadialGradient(hx, c.y - 1, 0, hx, c.y - 1, 15);
+      glow.addColorStop(0, `rgba(255,236,130,${0.55 + 0.4 * pulse})`);
+      glow.addColorStop(1, 'rgba(255,236,130,0)');
+      g.fillStyle = glow;
+      g.fillRect(hx - 15, c.y - 16, 30, 30);
+    }
+    const y = c.y - c.h / 2 - 12 - pulse * 3;
+    g.save();
+    g.translate(c.x, y);
+    g.strokeStyle = `rgba(255,224,110,${0.75 - 0.5 * pulse})`;
+    g.lineWidth = 3;
+    g.beginPath();
+    g.arc(0, 0, 15 + pulse * 3, 0, Math.PI * 2);
+    g.stroke();
+    g.fillStyle = '#ffc83d';
+    g.strokeStyle = INK;
+    g.lineWidth = 2;
+    g.beginPath();
+    g.arc(0, 0, 13, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+    // hình ngăn kéo đang kéo ra
+    g.fillStyle = '#fffaf0';
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.rect(-7, -6, 14, 7);
+    g.fill();
+    g.stroke();
+    g.beginPath();
+    g.moveTo(-2.5, -2.5);
+    g.lineTo(2.5, -2.5);
+    g.moveTo(-4, 4);
+    g.lineTo(0, 8);
+    g.lineTo(4, 4);
+    g.stroke();
+    g.restore();
   }
 
   private frame = (now: number) => {
@@ -451,6 +500,7 @@ export class Scene {
       }
     }
 
+    for (const c of s.level.containers) this.drawBadge(c, now);
     this.drawDim(now);
 
     for (const it of field) {
@@ -497,8 +547,7 @@ export class Scene {
     }
 
     const tu = this.tutorialUid;
-    const box = s.level.containers.find((c) => c.id === this.tutorialBox && !s.opened[c.id]);
-    const spot = tu !== null && s.status[tu] === 'field' ? s.level.items[tu] : box;
+    const spot = tu !== null && s.status[tu] === 'field' ? s.level.items[tu] : undefined;
     if (spot) {
       const it = spot;
       const bob = Math.abs(Math.sin(now / 320)) * 9;
